@@ -4165,7 +4165,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		var file = this;
 
 		if(EDITOR.currentFile != file) {
-			console.warn( "File.scrollTo: Scrolling in a file that is not the current file! file.path=" + file.path + " EDITOR.currentFile.path=" + (EDITOR.currentFile && EDITOR.currentFile.path) );
+			//console.warn( "File.scrollTo: Scrolling in a file that is not the current file! file.path=" + file.path + " EDITOR.currentFile.path=" + (EDITOR.currentFile && EDITOR.currentFile.path) );
 			// If the file is not in view, just set the state.
 			if( UTIL.isNumeric(x) ) file.startColumn = parseInt(x);
 			if( UTIL.isNumeric(y) ) file.startRow = parseInt(y);
@@ -4186,7 +4186,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			return;
 		}
 		
-		console.log("File.scrollTo: scrollTo: x=" + x + " y=" + y + " file.startColumn=" + file.startColumn + " file.startRow=" + file.startRow + " file.partStartRow=" + file.partStartRow + " callsite: " + UTIL.getStack("scroll"));
+		//console.log("File.scrollTo: scrollTo: x=" + x + " y=" + y + " file.startColumn=" + file.startColumn + " file.startRow=" + file.startRow + " file.partStartRow=" + file.partStartRow + " callsite: " + UTIL.getStack("scroll"));
 		
 		if(x != undefined) startColumn = parseInt(x);
 		

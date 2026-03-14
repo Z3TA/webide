@@ -1070,17 +1070,17 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				else {
 					// We want to save the last *successfully* saved hash to the client - so that we can check if it's safe to overwrite the server version later
 
-					console.log("saveServerString: id=" + id + " string=" + string + " type=" + typeof string + " hash=" + hash);
+					//console.log("saveServerString: id=" + id + " string=" + string + " type=" + typeof string + " hash=" + hash);
 
 					// Update and repack the local value
 					var currentLocalString = EDITOR.localStorage.getItem(id);
 
-					console.log("saveServerString: currentLocalString=" + currentLocalString);
+					//console.log("saveServerString: currentLocalString=" + currentLocalString);
 
 
 					var currentLocalPackage = _unpack(currentLocalString);
 					
-					console.log("saveServerString: currentLocalPackage=" + currentLocalPackage);
+					//console.log("saveServerString: currentLocalPackage=" + currentLocalPackage);
 
 					if(currentLocalPackage === null) currentLocalPackage = _unpack(string);
 
@@ -7219,7 +7219,7 @@ console.warn(err.message);
 	}
 	
 	EDITOR.glyphWidth = function() {
-		console.warn("glyphWidth not yet initiated!");
+		//console.warn("glyphWidth not yet initiated!");
 		return 1;
 	}
 
@@ -8359,6 +8359,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			}
 		}
 		
+		//console.log("Adding test: " + UTIL.getFunctionName(fun) + " order=" + order);
 		EDITOR.tests.push({fun: fun, text: funName, order: order, parallel: parallel});
 		
 	}
@@ -9718,9 +9719,18 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 	
 	}
 
-	EDITOR.loadScript = function loadScript(src, dontAsk, callback) {
-	
-		//console.log("EDITOR.loadScript: src=" + src);
+	EDITOR.loadScript = function loadScript(src, options, callback) {
+		
+		console.log("EDITOR.loadScript: src=" + src + " options=" + JSON.stringify(options));
+
+		if(typeof options == "object") {
+			var dontAsk = options.dontAsk;
+			var esmodule = options.esmodule;
+		}
+		else if(typeof options == "boolean") {
+			var dontAsk = options;
+			var esmodule = false;
+		}
 
 		if(typeof dontAsk == "function" && callback == undefined) {
 			callback = dontAsk;
@@ -9756,6 +9766,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			//console.log("EDITOR.loadScript: Creating script element for src=" + src);
 			var script = document.createElement('script');
 			script.setAttribute("async", "true");
+
+			if(esmodule) script.setAttribute("type", "module");
 
 			if(callback) {
 				script.onload = function () {
@@ -11848,6 +11860,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		// TEST-CODE-START
 
+		//console.log("runTests_5616458984153156: onlyOne=" + onlyOne + " allInSync=" + allInSync + " maxTests=" + maxTests + " allTestsDoneCallback=" + allTestsDoneCallback);
+
 		if(EDITOR.openDialogs.length > 0) return alert("Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
 		
 		EDITOR.dashboard.hide(true);
@@ -11855,6 +11869,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var maxParallel = 3; // Running too many tests at once will cause timeout issues
 		var abortOnError = false;
 		
+		var testFirstTest = false;
 		if(onlyOne) testFirstTest = true;
 		
 		/*
@@ -11867,9 +11882,10 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		// Sort the tests by parallel and order
 		EDITOR.tests.sort(function sortTests(a, b) {
-			if(a.parallel===false && b.parallel!==false) return -1; // Tests with parallel==false should be first!
-			if(b.parallel===false && a.parallel!==false) return 1;
-			
+			if(!allInSync) {
+				if(a.parallel===false && b.parallel!==false) return -1; // Tests with parallel==false should be first!
+				if(b.parallel===false && a.parallel!==false) return 1;
+			}
 			if(a.order < b.order) return -1;
 			if(b.order < a.order) return 1;
 			
@@ -11922,6 +11938,19 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var firstTest;
 			var waitTime = 240; // Time to wait between sync tests
 
+			//console.log("doTheTests: testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
+
+			/*
+				var testFunctions = [];
+				for (var i=0; i<testsToRun; i++) {
+				testFunctions.push(EDITOR.tests[i]);
+				}
+				testFunctions = testFunctions.map(function(f) {
+				return UTIL.getFunctionName(f.fun) + " (" + f.order + ") parallel=" + f.parallel + ": " + f.text;
+				});
+				console.log("doTheTests: testFunctions=" + JSON.stringify(testFunctions, null, 2));
+			*/
+
 		if(testsToRun == 1) {
 			for (var i=0; i<EDITOR.tests.length; i++) {
 				if(EDITOR.tests[i].order < firstTestOrder) {
@@ -11947,7 +11976,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		function testLoop() {
 
-				console.warn("testInfo: testLoop! currently running: " + stillRunning.join(", "));
+				//console.warn("testInfo: testLoop! currently running: " + stillRunning.join(", "));
 
 			if(waitingForSync) {
 					console.log("testInfo: Waiting for " + currentRunningTest + " ...");
@@ -11981,7 +12010,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			if( (testsToRun / finished) < 1.1 ) {
 				// 90% of tests are done, show those that are still not finished
 				
-					console.log("testInfo: Not finished: " + stillRunning.join(", "));
+					//console.log("testInfo: Not finished: " + stillRunning.join(", "));
 				
 			}
 
@@ -12003,7 +12032,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 			currentRunningTest = test.text;
 			
-			console.log("testInfo: Running test:" + test.text + " test.parallel=" + test.parallel + " waitingForSync=" + waitingForSync + " started=" + started + " testsToRun=" + testsToRun + " finished=" + finished + " currentlyInParallel=" + currentlyInParallel);
+			//console.log("testInfo: Running test:" + test.text + " test.parallel=" + test.parallel + " waitingForSync=" + waitingForSync + " started=" + started + " testsToRun=" + testsToRun + " finished=" + finished + " currentlyInParallel=" + currentlyInParallel);
 			
 			if(!test.parallel && currentlyInParallel > 0) {
 				throw new Error("No other test is allowed to be running while a non-parallel test is about to run! waitingForSync=" + waitingForSync + " currentlyInParallel=" + currentlyInParallel + " test.text=" + test.text);
@@ -12025,7 +12054,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			function testResult(result) {
 				currentlyInParallel--;
 				
-				console.log("testInfo: Testresult: " + test.text + " result:" + (result ? "SUCCESS" : "FAIL!"));
+				//console.log("testInfo: Testresult: " + test.text + " result:" + (result ? "SUCCESS" : "FAIL!"));
 				
 				if(testsCompleted.indexOf(test.text) != -1) {
 					throw new Error("Test called callback more then once, or there's two tests with the same name: " + test.text);
@@ -12038,12 +12067,12 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				
 				stillRunning.splice(stillRunning.indexOf(test.text), 1);
 				
-				console.log("testInfo: finished=" + finished + " started=" + started + " testsToRun=" + testsToRun + " currentlyInParallel=" + currentlyInParallel + " waitingForSync=" + waitingForSync);
+				//console.log("testInfo: finished=" + finished + " started=" + started + " testsToRun=" + testsToRun + " currentlyInParallel=" + currentlyInParallel + " waitingForSync=" + waitingForSync);
 				
 				if(result !== true) testFail(test.text, result);
 				
 				if(waitingForSync) {
-					console.log("testInfo: " + currentRunningTest + " completed. Continuing test loop ...");
+					//console.log("testInfo: " + currentRunningTest + " completed. Continuing test loop ...");
 					waitingForSync = false;
 				}
 				
@@ -12059,7 +12088,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				return;
 			}
 			
-			console.warn("testInfo: All tests done!");
+			//console.warn("testInfo: All tests done!");
 			
 			EDITOR.runningTests = false;
 			allDone = true;
@@ -12074,9 +12103,9 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 			EDITOR.openFile("testresults.txt", testResults.join("\n"), function(err, file) {
 				
-					console.log("testInfo: testresults.txt opened!");
+					//console.log("testInfo: testresults.txt opened!");
 
-					console.log("testInfo: allTestsDoneCallback=" + typeof allTestsDoneCallback);
+					//console.log("testInfo: allTestsDoneCallback=" + typeof allTestsDoneCallback);
 
 					if(typeof allTestsDoneCallback == "function") {
 						allTestsDoneCallback(null, finished, fails, testResults);

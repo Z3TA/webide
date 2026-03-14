@@ -156,6 +156,15 @@ function createElement(elementType) {
 		el.attributes.class = classNames.join(" ");
 	}
 
+
+	el.addAttribute = function(name) {
+		el.attributes[name] = true;
+	}
+	el.removeAttribute = function(name) {
+		delete el.attributes[name]
+	}
+
+
 	el.getElementsByClassName = function getElementsByClassName(className) {
 		var allChildren = findAllChildren(el.childNodes);
 		return allChildren.filter( el => el.attributes.class.hasOwnProperty(className) );
@@ -243,6 +252,7 @@ function createElement(elementType) {
 
 	el.focus = function() {
 		//console.log("Element " + el.tagName + " id=" + el.id + " should be in focus");
+		interfaceContext.document.activeElement = el;
 	}
 
 	el.getBoundingClientRect = function() {
@@ -312,7 +322,14 @@ function watchScriptSrc(element) {
 		get: function getSrc() { return src; },
 		set: function setSrc(newValue) {
 			src = newValue;
-			dynamicLoadScript("client" + src);
+
+			var path = "client" + src;
+			// Check for relative paths like ../
+			if(src.slice(0,3) == "../") {
+				path = "client" +  src.slice(2);
+			}
+			
+			dynamicLoadScript(path);
 		},
 		enumerable: true
 	});
@@ -362,7 +379,8 @@ interfaceContext.document = {
 	createElement: createElement,
 	createTextNode: createTextNode,
 	addEventListener: addGlobalEventListener,
-	head: globalElements.head
+	head: globalElements.head,
+	activeElement: globalElements.head
 };
 
 interfaceContext.navigator = {
@@ -462,6 +480,18 @@ interfaceContext.setInterval = setInterval;
 interfaceContext.clearInterval = clearInterval;
 interfaceContext.setTimeout = setTimeout;
 interfaceContext.clearTimeout = clearTimeout;
+
+
+interfaceContext.WebAssembly = WebAssembly;
+interfaceContext.fetch = function(file, options) {
+	console.log("fetch: " + JSON.stringify(arguments));
+	
+	var url = "http://127.0.0.1:80/tree-sitter/" + file;
+
+	console.log("fetch url=" + url);
+
+	return fetch(url, options);
+};
 
 
 interfaceContext.console = {
@@ -599,8 +629,8 @@ function doYourThing() {
 	var maxTests = 41;
 	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {
 
-		console.log("finished=" + finished);
-		console.log("fails=" + fails);
+		//console.log("finished=" + finished);
+		//console.log("fails=" + fails);
 
 		var exitCode = 0;
 		if(fails > 0) exitCode = 1;
@@ -611,7 +641,7 @@ function doYourThing() {
 			console.log(file.text);
 		}
 
-		if(testResults) console.log(testResults);
+		//if(testResults) console.log(testResults);
 
 		process.exit(exitCode);
 
@@ -623,7 +653,7 @@ function dynamicLoadScript(src) {
 
 	if(src == null) showError(new Error("Script has no source!"));
 
-	//console.log("Dynamic script load: " + src);
+	console.log("Dynamic script load: " + src);
 
 	includes.push({
 		path: src

@@ -1074,7 +1074,7 @@
 		
 		EDITOR.localStorage.getItem("openedFiles", function(err, openedFilesString) {
 			if(openedFilesString == null || openedFilesString == "") {
-				console.warn("reopenFiles: No open files!?");
+				//console.warn("reopenFiles: No open files!?");
 				if(callback) callback(null);
 				return;
 			}

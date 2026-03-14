@@ -158,7 +158,7 @@ leftColumn.removeChild(functionListWrap);
 		
 		
 
-		console.log("winMenuFunctionList=", winMenuFunctionList);
+		//console.log("winMenuFunctionList=", winMenuFunctionList);
 
 		if(winMenuFunctionList.text.firstChild) winMenuFunctionList.text.removeChild(winMenuFunctionList.text.firstChild); // Remove the text
 		winMenuFunctionList.text.appendChild(functionListSelect);
@@ -642,7 +642,7 @@ functionListSelect.setAttribute("filePath", file.path);
 			
 		*/
 		
-		console.warn("buildFunctionList!");
+		//console.warn("buildFunctionList!");
 
 		//console.time("buildFunctionList");
 		

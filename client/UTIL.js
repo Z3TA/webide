@@ -196,7 +196,9 @@ var UTIL = {
 		if(lastSlash == -1) {
 			// Probably an unsaved file like "new file" or "db-query_0"
 			//throw new Error("Unable to get directory of path=" + path + " (does not contain a slash)")
-			console.warn("UTIL.getDirectoryFromPath: Unable to get directory of path=" + path + " (does not contain a slash)");
+			
+			//console.warn("UTIL.getDirectoryFromPath: Unable to get directory of path=" + path + " (does not contain a slash)");
+			
 			//if(EDITOR.settings.devMode) alertBox("UTIL.getDirectoryFromPath: Unable to get directory of path=" + path + " (does not contain a slash)");
 			return EDITOR.workingDirectory || "/"; // Better then null!?
 			//return UTIL.trailingSlash(EDITOR.workingDirectory);
@@ -928,7 +930,7 @@ if(protocolIndex != -1) slashes = slashes - 2;
 		}
 		else {
 			// Text has no line breaks. Use the default: (cr lf in windows)
-			console.warn("determineLineBreakCharacters: Text has no line breaks! navigator.platform=" + navigator.platform);
+			//console.warn("determineLineBreakCharacters: Text has no line breaks! navigator.platform=" + navigator.platform);
 			if(typeof navigator != "undefined" && navigator.platform.match(/Win/i) ) {
 				//console.log("determineLineBreakCharacters: Using CRLF (Because it's Windows)");
 				return "\r\n";

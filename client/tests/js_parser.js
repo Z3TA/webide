@@ -2,13 +2,13 @@
 EDITOR.setTestPriority(1);
 
 EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
-	console.log("Test: dontPanicWhenReturningVoid yoyo");
+	//console.log("Test: dontPanicWhenReturningVoid yoyo");
 	EDITOR.openFile("dontPanicWhenReturningVoid.js", '{\nreturn;\n}\n', function(err, file) {
 		
 		// bug: Will throw an error: Cannot read property 'returns' of undefined
 		// Only when returning void, outside of a function.
 		
-		console.log("File opened successfully");
+		//console.log("File opened successfully");
 
 		EDITOR.closeFile(file.path);
 		
@@ -568,7 +568,7 @@ EDITOR.addTest(function nameOfArrowFunction(callback) {
 		// Will crash right away: Uncaught TypeError: Cannot read property 'variables' of undefined
 		
 		// Also make sure we get the proper name (function name was "b.onclick = e")
-		console.log("Functions: " + JSON.stringify(file.parsed.functions, null, 2));
+		//console.log("Functions: " + JSON.stringify(file.parsed.functions, null, 2));
 		
 		UTIL.assert(file.parsed.functions[0].name, "window.onload");
 		UTIL.assert(file.parsed.functions[0].subFunctions[0].name, "b.onclick");
