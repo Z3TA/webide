@@ -23,7 +23,7 @@
 			}
 			
 			function checkInitService() {
-				console.log("nodejs_deploy: Checking of node_init service is available...");
+				//console.log("nodejs_deploy: Checking of node_init service is available...");
 				CLIENT.cmd("nodejs_init_ping", {}, function(err, resp) {
 					if(err) {
 						console.warn("nodejs_deploy: Init serivice problem: " + err.message);
@@ -35,11 +35,7 @@
 						return;
 					}
 					
-					if(!resp.online) {
-						console.warn("nodejs_deploy: Init serivice not online! " + JSON.stringify(resp));
-					}
-					else {
-						
+					if(resp.online) {
 						var keyF1 = 112;
 						var keyF3 = 114;
 						EDITOR.bindKey({desc: S("deploy_current_nodejs_project"), fun: prodDeployFile, charCode: keyF1, combo: CTRL});
@@ -62,6 +58,7 @@
 						
 						activated = true;
 					}
+					//else console.warn("nodejs_deploy: Init serivice not online! " + JSON.stringify(resp));
 				});
 			}
 			},

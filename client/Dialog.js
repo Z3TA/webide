@@ -131,7 +131,7 @@ function Dialog(msg, options) {
 	}
 	// TEST-CODE-END
 
-	console.log("Dialog: appending div to body!");
+	//console.log("Dialog: appending div to body!");
 	body.appendChild(div);
 	
 	dialog.openedDate = new Date();
@@ -170,7 +170,7 @@ function Dialog(msg, options) {
 	if(windowHeight < 500 || windowWidth < 500) {
 		dialog.fullScreen = true;
 		
-		console.warn("Dialog: Show full screen dialog!");
+		//console.warn("Dialog: Show full screen dialog!");
 
 		// Keep dialogs position=absolute so that they always stay on top of other elements
 		div.style.border="0px solid";

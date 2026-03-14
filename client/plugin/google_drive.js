@@ -30,7 +30,7 @@ EDITOR.plugin({
 			
 			EDITOR.registerAltKey({char: "&", alt:3, label: "Google Drive", fun: toggleGoogleDrive});
 			
-			console.log("googleDrive: Loaded Google Drive plugin!");
+			//console.log("googleDrive: Loaded Google Drive plugin!");
 
 },
 		unload: function unloadGoogleDriveSupport() {

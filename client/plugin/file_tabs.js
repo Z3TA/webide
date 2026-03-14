@@ -396,16 +396,16 @@ function switchTabInStandaloneMode() {
 		
 		if(tabList !== null) {
 			// Empty the list
-			console.warn("buildTabs: emptying list...");
+			//console.warn("buildTabs: emptying list...");
 			while(tabList.firstChild ) {
 				tabList.removeChild( tabList.firstChild );
 			}
-			console.warn("buildTabs: Done emptying list! tabList=" + JSON.stringify(tabList));
+			//console.warn("buildTabs: Done emptying list! tabList=" + JSON.stringify(tabList));
 		}
 		
 		var fileList = EDITOR.sortFileList(); // An array of files sorted by file.order
 		
-		console.warn("buildTabs: excludeFile=" + excludeFile + " fileList=" + JSON.stringify(fileList.map(function(f) {return f.path})));
+		//console.warn("buildTabs: excludeFile=" + excludeFile + " fileList=" + JSON.stringify(fileList.map(function(f) {return f.path})));
 		
 		if(excludeFile) {
 			if(fileList.indexOf(excludeFile) == -1) throw new Error("The file we want to exclude is not in the file list! excludeFile.path=" + excludeFile.path);

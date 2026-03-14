@@ -934,6 +934,7 @@ var SockJS = (function(){
 	*/
 	
 	var SockJS = function(url, dep_protocols_whitelist, options) {
+		//console.log("SockJS: url=" + url);
 		if (this === _window) {
 			// makes `new` optional
 			return new SockJS(url, dep_protocols_whitelist, options);
@@ -946,6 +947,9 @@ var SockJS = (function(){
 			utils.objectExtend(that._options, options);
 		}
 		that._base_url = utils.amendUrl(url);
+
+		//console.log("SockJS: that._base_url=" + that._base_url);
+
 		that._server = that._options.server || utils.random_number_string(1000);
 		if (that._options.protocols_whitelist &&
 		that._options.protocols_whitelist.length) {
@@ -1210,8 +1214,11 @@ var SockJS = (function(){
 		that.url = url;
 		var Constructor = _window.WebSocket || _window.MozWebSocket;
 		
+		//console.log("SockJS: that.url=" + that.url);
+
 		that.ws = new Constructor(that.url);
 		that.ws.onmessage = function(e) {
+			//console.log("SockJS: that.ws.onmessage: " + e.data);
 			that.ri._didMessage(e.data);
 		};
 		// Firefox has an interesting bug. If a websocket connection is
@@ -1222,11 +1229,13 @@ var SockJS = (function(){
 		// https://bugzilla.mozilla.org/show_bug.cgi?id=696085
 		that.unload_ref = utils.unload_add(function(){that.ws.close()});
 		that.ws.onclose = function() {
+			//console.log("SockJS: that.ws.onclose!");
 			that.ri._didMessage(utils.closeFrame(1006, "WebSocket connection broken"));
 		};
 	};
 	
 	WebSocketTransport.prototype.doSend = function(data) {
+		//console.log("SockJS: WebSocketTransport.prototype.doSend: " + data);
 		this.ws.send('[' + data + ']');
 	};
 	
@@ -1269,6 +1278,7 @@ var SockJS = (function(){
 		that.sender = sender;
 	};
 	BufferedSender.prototype.doSend = function(message) {
+		//console.log("SockJS: BufferedSender.prototype.doSend: " + message);
 		var that = this;
 		that.send_buffer.push(message);
 		if (!that.send_stop) {

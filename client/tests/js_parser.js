@@ -1,4 +1,6 @@
 
+EDITOR.setTestPriority(1);
+
 EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 	console.log("Test: dontPanicWhenReturningVoid yoyo");
 	EDITOR.openFile("dontPanicWhenReturningVoid.js", '{\nreturn;\n}\n', function(err, file) {
@@ -10,7 +12,7 @@ EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 
 		EDITOR.closeFile(file.path);
 		
-		console.log("File closed successfully");
+		//console.log("File closed successfully");
 
 		callback(true);
 	});
@@ -656,3 +658,6 @@ EDITOR.addTest(function regexInObj(callback) {
 	});
 	});
 */
+
+
+EDITOR.setTestPriority(0);

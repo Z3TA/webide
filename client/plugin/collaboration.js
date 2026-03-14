@@ -3357,7 +3357,7 @@ isPlaying = true;
 			f({change: "delete", index: 0, text: "0"});
 			if(file.text != "abc\nde\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			
-			// note: Testing for edit's at the same time need to be async, we'll test edit's ad the same time in another test!
+			// note: Testing for edit's at the same time need to be async, we'll test edit's at the same time in another test!
 			file.moveCaret(6);
 			EDITOR.mock("typing", "f");
 			f({change: "insert", index: 7, text: "z"});
@@ -3465,7 +3465,7 @@ isPlaying = true;
 					
 					// Undo/redo in colaboration mode
 					EDITOR.mock("keydown", {char: "Z", ctrlKey: true}); // Undo insert c
-					if(file.text != "ab\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text) + " expected abLF (becode we undid the insertion of c)");
+					if(file.text != "ab\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text) + " expected abLF (because we undid the insertion of c)");
 					
 				}, function() {
 					

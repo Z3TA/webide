@@ -52,7 +52,7 @@
 				renameProject();
 			}, "bottom");
 
-			console.log("projects:loadProjects!");
+			//console.log("projects:loadProjects!");
 		},
 
 		unload: function unloadProjects() {
@@ -87,7 +87,7 @@
 		projectSettings.projects.forEach(addMenuItem);
 
 		function addMenuItem(project) {
-			console.warn("projects:addMenuItem: project=" + JSON.stringify(project, null, 2));
+			//console.warn("projects:addMenuItem: project=" + JSON.stringify(project, null, 2));
 			menuItems[project.name] = EDITOR.windowMenu.add(project.name, [S("File"), S("Project/session"), 100, 300 + ++projectsMenuOrder], function(file, combo, character, charCode, direction, clickEvent) {
 				
 				console.log("projects:addMenuItem: Click on menu item! project=" + JSON.stringify(project, null, 2));
@@ -160,7 +160,7 @@
 	function loadedProjectSettings(settings) {
 		projectSettings = settings;
 
-		console.log("projects:loadedProjectSettings: settings=" + JSON.stringify(settings, null, 2));
+		//console.log("projects:loadedProjectSettings: settings=" + JSON.stringify(settings, null, 2));
 
 		// Don't load the last project when editor starts, let the "reopenFiles" plugin reopen the files,
 		// and if the user wants to load a particular project he/she does so manually

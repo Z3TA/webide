@@ -29,7 +29,7 @@ EDITOR.plugin({
 load: function loadDictate() {
 
 			if(typeof SpeechRecognition == "undefined") {
-				console.warn("Speech recognition (dictate) not supported in " + BROWSER);
+				//console.warn("Speech recognition (dictate) not supported in " + BROWSER);
 				return;
 			}
 			

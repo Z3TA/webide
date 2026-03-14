@@ -175,7 +175,7 @@
 			// Save state when exiting the editor
 
 			// problem: Sometimes there is already an exit event called saveStateOfOpenFiles!
-			console.log("reopen_file:  reopenFilesMain: Adding exit event: saveStateOfOpenFiles! EDITOR.files=" + EDITOR.sortFileList());
+			//console.log("reopen_file:  reopenFilesMain: Adding exit event: saveStateOfOpenFiles! EDITOR.files=" + EDITOR.sortFileList());
 			EDITOR.on("exit", saveStateOfOpenFiles);
 			
 
@@ -195,7 +195,7 @@
 	
 	function reopenFilesMain(reopenFilesCallback) {
 		
-		console.log("reopenFiles: ... reopenFilesMain");
+		//console.log("reopenFiles: ... reopenFilesMain");
 		
 		/*
 			What might have happaned:
@@ -383,7 +383,7 @@
 					}
 				}
 
-				console.log("reopenFiles: allFilesOpened: fileShown=" + fileShown + " Object.keys(EDITOR.files).length=" + Object.keys(EDITOR.files).length + " ");
+				//console.log("reopenFiles: allFilesOpened: fileShown=" + fileShown + " Object.keys(EDITOR.files).length=" + Object.keys(EDITOR.files).length + " ");
 
 				if(!fileShown && Object.keys(EDITOR.files).length > 0) {
 					fileShown = EDITOR.showFile(EDITOR.lastChangedFile());
@@ -873,7 +873,7 @@
 		
 		if(typeof filePath == "object" && filePath != null && typeof filePath.path == "string") filePath = filePath.path;
 		
-		console.log(UTIL.getStack( "reopenFiles: Removing file from openedFiles path='" + filePath + "' EDITOR.files=" + JSON.stringify(Object.keys(EDITOR.files)) ));
+		//console.log(UTIL.getStack( "reopenFiles: Removing file from openedFiles path='" + filePath + "' EDITOR.files=" + JSON.stringify(Object.keys(EDITOR.files)) ));
 		
 		EDITOR.localStorage.getItem("openedFiles", function gotItemFromLocalStorage(err, openedFilesString) {
 			if(err) {

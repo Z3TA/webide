@@ -6,7 +6,7 @@
 
 //EDITOR.on("start", mock);
 
-	console.log("testDialog: Loaded the file!");
+	//console.log("testDialog: Loaded the file!");
 
 	// Add plugin to editor
 	EDITOR.plugin({
@@ -14,7 +14,7 @@
 		load: function loadTestDialog() {
 			var charCode_D = 68;
 
-			console.log("testDialog: Loading dialog testing plugin!");
+			//console.log("testDialog: Loading dialog testing plugin!");
 
 			EDITOR.bindKey({desc: "Show a dialog window", charCode: charCode_D, combo: ALT + SHIFT, fun: testDialogs});
 			

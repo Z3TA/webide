@@ -10,8 +10,8 @@ var EDITOR = {};
 EDITOR.version = 0; // Populated by release.sh, DO NOT ALTER!
 EDITOR.dist = "repo"; // Populated by release.sh, DO NOT ALTER!
 
-console.log("EDITOR.version=" + EDITOR.version);
-if(!EDITOR.version) console.warn("EDITOR.version=" + EDITOR.version + " not populated!");
+//console.log("EDITOR.version=" + EDITOR.version);
+//if(!EDITOR.version) console.warn("EDITOR.version=" + EDITOR.version + " not populated!");
 
 EDITOR.sessionId = Math.random().toString(36).substring(7); // A hopefully unique ID for this session 
 
@@ -353,7 +353,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 	var speechRecognitionListeners = [];
 	if(typeof SpeechRecognition == "undefined") {
 		if(typeof webkitSpeechRecognition == "undefined") {
-			console.warn("Speech Recognition not supported!");
+			//console.warn("Speech Recognition not supported!");
 		}
 		else var SpeechRecognition = webkitSpeechRecognition;
 	}
@@ -505,7 +505,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				}
 				var oldEndingColumn = _endingColumn;
 				_endingColumn = newEndingColumn;
-				console.log(UTIL.getStack("Did set oldEndingColumn=" + oldEndingColumn + " to newEndingColumn=" + newEndingColumn + " ... EDITOR.currentFile.path=" + (EDITOR.currentFile && EDITOR.currentFile.path) + " EDITOR.currentFile.startColumn=" + (EDITOR.currentFile && EDITOR.currentFile.startColumn) + " EDITOR.view=" + JSON.stringify(EDITOR.view) + ""));
+				//console.log(UTIL.getStack("Did set oldEndingColumn=" + oldEndingColumn + " to newEndingColumn=" + newEndingColumn + " ... EDITOR.currentFile.path=" + (EDITOR.currentFile && EDITOR.currentFile.path) + " EDITOR.currentFile.startColumn=" + (EDITOR.currentFile && EDITOR.currentFile.startColumn) + " EDITOR.view=" + JSON.stringify(EDITOR.view) + ""));
 			},
 			enumerable: true // if this property shows up during enumeration of the properties
 		});
@@ -712,9 +712,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 					}
 				});
 			}
-			else {
-				console.warn("Server storage had no item with id=" + id);
-			}
+			//else {console.warn("Server storage had no item with id=" + id);}
 			
 			delete _serverStorage[id];
 			// delete always return true, even if the key did not exist
@@ -789,7 +787,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				
 			if(value === undefined) throw new Error("Failed to get value from localStorage! value=" + value); // Sanity check
 				
-			// note: if nothing is safed it will return null
+			// note: if nothing is saved it will return null
 
 			if(callback) callback(null, value);
 			else return value;
@@ -1000,7 +998,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		
 		if(string == undefined || string == "undefined" || typeof string != "string") throw new Error("Error when stringifying value=" + value + " string=" + string);
 		
-		//console.log("settings: save: settings=" + settings + " str=" + str + " ...");
+		//console.log("settings: save: settings=" + settings + " string=" + string + " ...");
 		
 
 		var clientStringsToSave = 0;
@@ -1036,7 +1034,8 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			else EDITOR.once("storageReady", saveSettingOnceStorageReady);
 
 			function saveSettingOnceStorageReady() {
-				//console.log("settings: save: settings=" + settings + " str=" + str + " !");
+				//console.log("settings: save: settings=" + settings + " packageStrServer=" + packageStrServer + " packageStrClient=" + packageStrClient);
+				
 				saveServerString(settings, packageStrServer, hash);
 			}
 
@@ -1071,9 +1070,20 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				else {
 					// We want to save the last *successfully* saved hash to the client - so that we can check if it's safe to overwrite the server version later
 
+					console.log("saveServerString: id=" + id + " string=" + string + " type=" + typeof string + " hash=" + hash);
+
 					// Update and repack the local value
 					var currentLocalString = EDITOR.localStorage.getItem(id);
+
+					console.log("saveServerString: currentLocalString=" + currentLocalString);
+
+
 					var currentLocalPackage = _unpack(currentLocalString);
+					
+					console.log("saveServerString: currentLocalPackage=" + currentLocalPackage);
+
+					if(currentLocalPackage === null) currentLocalPackage = _unpack(string);
+
 					currentLocalPackage.lastServerhash = hash;
 					currentLocalString= JSON.stringify(currentLocalPackage);
 					EDITOR.localStorage.setItem(id, currentLocalString);
@@ -1390,7 +1400,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 	
 	EDITOR.changeWorkingDir = function(workingDir) {
 		
-		console.warn("Changing working directory to: " + workingDir);
+		//console.warn("Changing working directory to: " + workingDir);
 		
 		if( workingDir == "/" || workingDir == "/home/") {
 			throw new Error("Tried to change working directory to workingDir=" + workingDir + " How did this bug happen?")
@@ -1695,7 +1705,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			
 			if(err) return fileOpenError(err);
 			
-			console.log("Loading file (isImage=" + isImage + ") to editor: " + path);
+			//console.log("Loading file (isImage=" + isImage + ") to editor: " + path);
 			
 			if(!notFromDisk && path != pathToBeOpened) throw new Error("path=" + path + " not pathToBeOpened=" + pathToBeOpened + " notFromDisk=" + notFromDisk + " tooBig=" + tooBig);
 			
@@ -1771,27 +1781,24 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				}
 				
 				var f = EDITOR.eventListeners.fileOpen.map(funMap);
-				console.log("Calling fileOpen listeners (" + f.length + ") path=" + path);
+				//console.log("Calling fileOpen listeners (" + f.length + ") path=" + path);
 				for(var i=0; i<f.length; i++) {
 					//console.log("function " + UTIL.getFunctionName(f[i]));
 					f[i](file); // Call function
 				}
-				console.log("Done calling fileOpen listeners!");
+				//console.log("Done calling fileOpen listeners!");
 
 				
 				//console.warn("EDITOR.openFile: state?" + !!state + " state.show=" + (state && state.show) + " showFile=" + showFile + " path=" + path);
 				if( (!state || state.show !== false) && (showFile == undefined || showFile == path) ) {
 					// Switch to this file
-					console.log("EDITOR.openFile: Showing file.path=" + file.path + " " + UTIL.getStack("showing file"));
+					//console.log("EDITOR.openFile: Showing file.path=" + file.path + " " + UTIL.getStack("showing file"));
 					EDITOR.showFile(file);
 				}
 				else if(showFile != undefined) {
 					console.warn("Not switching to " + path + " because showFile is set to " + showFile);
 				}
 				
-				console.log("Here I go again...");
-				console.log("Here I go again... err=" + err + " fileLoadError=" + fileLoadError);
-
 				if(err || fileLoadError) throw new Error("err=" + err + " fileLoadError=" + fileLoadError);
 				
 				removeFromQueue(path);
@@ -1848,7 +1855,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		}
 		
 		function callCallbacks(err, file) {
-			console.log("EDITOR.openFile: Calling callbacks...");
+			//console.log("EDITOR.openFile: Calling callbacks...");
 
 			if(callback) {
 				callback(err, file); // after fileOpen even: reasoning: some plugin might want to add fileopen events AFTER they have opened a particular file
@@ -2006,7 +2013,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		}
 		else {
 			
-			console.log("Closing file: path=" + path);
+			//console.log("Closing file: path=" + path);
 			
 			var file = EDITOR.files[path];
 			
@@ -2122,7 +2129,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		// Queue reads to prevent plugins from reading 1000 files at once
 		readFromDiskQueue.push([path, returnBuffer, encoding, callback]);
 
-		console.log("EDITOR.readFromDisk: readFromDiskQueue.length=" + readFromDiskQueue.length);
+		//console.log("EDITOR.readFromDisk: readFromDiskQueue.length=" + readFromDiskQueue.length);
 
 		if( readFromDiskQueue.length == 1) setTimeout(runReadFromDiskQueue, 1); // Make it async so that callers that run in sync will queu up
 		else if(runReadFromDiskQueueInterval ===  null) runReadFromDiskQueueInterval = setInterval(runReadFromDiskQueue, 250);
@@ -2141,7 +2148,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			var encoding = arr[2];
 			var callback = arr[3];
 
-			console.log("EDITOR.readFromDisk: runReadFromDiskQueue: path=" + path);
+			//console.log("EDITOR.readFromDisk: runReadFromDiskQueue: path=" + path);
 
 			var protocol = UTIL.urlProtocol(path);
 			if(protocol == "" || EDITOR.remoteProtocols.indexOf(protocol) != -1) {
@@ -3667,7 +3674,7 @@ ca 20ms to render, ca 13ms to render without creating new objects
 			return;
 		}
 		
-		console.warn(UTIL.getStack("EDITOR.resize!"));
+		//console.warn(UTIL.getStack("EDITOR.resize!"));
 		
 		EDITOR.shouldResize = false; // Prevent this function from running again
 		
@@ -4228,9 +4235,7 @@ throw new Error("Second or third argument to EDITOR.on: callback=" + callback + 
 			recognition.grammars = speechRecognitionList;
 		}
 		
-		if(eventName == "voiceCommand" && !recognition) {
-			console.warn("Speech Recognition not supported in browser=" + BROWSER + "!");
-		}
+		//if(eventName == "voiceCommand" && !recognition) {console.warn("Speech Recognition not supported in browser=" + BROWSER + "!");}
 		
 		if(eventName == "registerAltKey" && EDITOR.registeredAltKeys.length > 0) {
 			for (var i=0; i<EDITOR.registeredAltKeys.length; i++) {
@@ -4450,7 +4455,7 @@ element.activate = function() {EDITOR.discoveryBar.activate(element)};
 		show: function showDiscoveryBar() {
 			// Shows the whole discovery bar
 
-			console.warn("discoveryBar.show");
+			//console.warn("discoveryBar.show");
 
 			if(!EDITOR.discoveryBar.enabled) {
 				throw new Error("Discovery bar not enabled!");
@@ -7651,7 +7656,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 	
 	EDITOR.showFile = function(fileOrFilePath, focus, overrideShowFile) {
 		
-		console.warn("EDITOR.showFile!");
+		//console.warn("EDITOR.showFile!");
 
 		if(fileOrFilePath instanceof File) {
 			var file = fileOrFilePath;
@@ -8227,12 +8232,12 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 			if(plugin.desc == desc) {
 
-				console.warn("EDITOR.disablePlugin: Found plugin.desc=" + plugin.desc + " plugin.loaded=" + plugin.loaded);
+				//console.warn("EDITOR.disablePlugin: Found plugin.desc=" + plugin.desc + " plugin.loaded=" + plugin.loaded);
 
 				if(plugin.loaded) {
 					if(typeof plugin.unload != "function") throw new Error("The plugin has already been loaded, and it does not have an unload method! So you have to disable this plugin before it's loaded!");
 					
-					console.log("EDITOR.disablePlugin: Attempting to unload plugin " + desc + " ...");
+					//console.log("EDITOR.disablePlugin: Attempting to unload plugin " + desc + " ...");
 					try {
 						plugin.unload();
 					}
@@ -8286,9 +8291,23 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		return false;
 	}
 	
+	var _testPriority = 0;
+	var _testPriorityCounter = 0
+	EDITOR.setTestPriority = function(order) {
+		
+		if(!order) {
+			console.log("Added " + _testPriorityCounter + " tests with priority " + _testPriority);
+			_testPriorityCounter = 0; 
+		}
+
+		_testPriority = order;
+	}
+
 	EDITOR.addTest = function(order, parallel, fun) {
 		
-		var defaultTestOrder = 1000;
+		if(_testPriority) _testPriorityCounter++;
+
+		var defaultTestOrder = _testPriority || 1000;
 		var defaultParallel = true;
 		
 		//console.log("addTest: (" + (typeof order) + ", " + (typeof parallel) + ", " + (typeof fun) + ") fun==undefined?" + (fun==undefined));
@@ -8566,7 +8585,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		var protocol = UTIL.urlProtocol(pathToFolder);
 		
-		console.log("EDITOR.listFiles: protocol=" + protocol + " pathToFolder=" + pathToFolder + " protocol=" + protocol);
+		//console.log("EDITOR.listFiles: protocol=" + protocol + " pathToFolder=" + pathToFolder + " protocol=" + protocol);
 		
 		if(protocol != "" && EDITOR.remoteProtocols.indexOf(protocol) == -1) {
 
@@ -9170,9 +9189,14 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		}
 	}
 	
-	EDITOR.runTests = function runTests(onlyOne, allInSync, callback) {
+	EDITOR.runTests = function runTests(onlyOne, allInSync, maxTests, callback) {
 		
-		if(EDITOR.workingDirectory.indexOf("/wwwpub/") == -1 && !onlyOne && DISPLAY_MODE != "headless") {
+		if(typeof maxTests == "function") {
+			callback = maxTests;
+			maxTests = 0;
+		}
+
+		if(EDITOR.workingDirectory.indexOf("/wwwpub/") == -1 && !onlyOne) {
 			var msg = "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)";
 			callback(new Error(msg));
 			alertBox(msg);
@@ -9181,7 +9205,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		//if(!onlyOne) EDITOR.changeWorkingDir("/");
 		
-		runTests_5616458984153156(onlyOne, allInSync, callback);
+		runTests_5616458984153156(onlyOne, allInSync, maxTests, callback);
 		return true;
 	}
 	
@@ -10468,9 +10492,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 		}
 	}
-	else {
-		console.warn("Speech Synthesis not available! browser=" + BROWSER + "");
-	}
+	//else {console.warn("Speech Synthesis not available! browser=" + BROWSER + "");}
 
 
 	/*
@@ -10735,7 +10757,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var evalWorker = new Worker("safeEval.js");
 	}
 	catch(err) {
-		console.error(err);
+		//console.error(err);
 		var workerInitError = err;
 	}
 	var evalWorkerCounter = 0;
@@ -11172,9 +11194,9 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			connectToBackend(server, nat_code);
 
 			function connectToBackend(server, nat_code) {
-				console.log("Connecting to backend server=" + JSON.stringify(server) + " ...");
+				//console.log("Connecting to backend server=" + JSON.stringify(server) + " ...");
 				CLIENT.connect(server, function connectedToServer(err, url) {
-					console.log("Connected to backend!? err=" + err + " url=" + url);
+					//console.log("Connected to backend!? err=" + err + " url=" + url);
 
 					if(err) {
 						loginMessage.innerText = err.message;
@@ -11200,7 +11222,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 					function loginMaybe() {
 
-						console.log("loginMaybe: QUERY_STRING.user=" + QUERY_STRING.user + " QUERY_STRING.pw=" + QUERY_STRING.pw + " stored.editorServerUser=" + stored.editorServerUser + " stored.editorServerPw=" + stored.editorServerPw + " locally=" + locally + " DEFAULT_USERNAME=" + DEFAULT_USERNAME + " DEFAULT_PASSWORD=" + DEFAULT_PASSWORD);
+						//console.log("loginMaybe: QUERY_STRING.user=" + QUERY_STRING.user + " QUERY_STRING.pw=" + QUERY_STRING.pw + " stored.editorServerUser=" + stored.editorServerUser + " stored.editorServerPw=" + stored.editorServerPw + " locally=" + locally + " DEFAULT_USERNAME=" + DEFAULT_USERNAME + " DEFAULT_PASSWORD=" + DEFAULT_PASSWORD);
 
 						if(QUERY_STRING.user && QUERY_STRING.pw) return attemptLogin(QUERY_STRING.user, QUERY_STRING.pw);
 						if(stored.editorServerUser && stored.editorServerPw) return attemptLogin(stored.editorServerUser, stored.editorServerPw);
@@ -11397,9 +11419,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(fileSaveAs) {
 			fileSaveAs.addEventListener('change', chooseSaveAsPath, false);
 		}
-		else {
-			console.warn("No fileSaveAs dialog!");
-		}
+		//else {console.warn("No fileSaveAs dialog!");}
 	
 		// Handle file open dialog
 		fileOpenHtmlElement = document.getElementById("fileInput");
@@ -11480,7 +11500,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 				_serverStorage = json.storage;
 			
-				console.log("_serverStorage=", _serverStorage);
+				//console.log("_serverStorage=", _serverStorage);
 
 				var discoveryBarDisabledByQueryString = QUERY_STRING["disable"] && QUERY_STRING["disable"].indexOf("discoveryBar") != -1;
 
@@ -11824,11 +11844,11 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		}
 	}
 	
-	function runTests_5616458984153156(onlyOne, allInSync, allTestsDoneCallback) { // Random numbers to make sure it's unique
+	function runTests_5616458984153156(onlyOne, allInSync, maxTests, allTestsDoneCallback) { // Random numbers to make sure it's unique
 		
 		// TEST-CODE-START
 
-		if(EDITOR.openDialogs.length > 0) return alert("Close all open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
+		if(EDITOR.openDialogs.length > 0) return alert("Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
 		
 		EDITOR.dashboard.hide(true);
 		
@@ -11891,7 +11911,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var started = 0;
 		var testsCompleted = []; // Prevent same test to make several callbacks
 		var allDone = false; // Prevent calling allTestsDone twice
-		var testsToRun = testFirstTest ? 1 : EDITOR.tests.length;
+			var testsToRun = testFirstTest ? 1 : Math.min(maxTests, EDITOR.tests.length);
 		//var testsToRun = 5;
 		var waitingForSync = false;
 		var currentRunningTest;
@@ -11936,7 +11956,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			}
 			
 			if(finished == testsToRun) return allTestsDone();
-			
+				if(maxTests && finished >= maxTests) return allTestsDone();
+
 			if(aborted) {
 					//console.log("testInfo: testLoop: Tests aborted!");
 				return;
@@ -12058,7 +12079,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 					console.log("testInfo: allTestsDoneCallback=" + typeof allTestsDoneCallback);
 
 					if(typeof allTestsDoneCallback == "function") {
-						allTestsDoneCallback(null);
+						allTestsDoneCallback(null, finished, fails, testResults);
 						allTestsDoneCallback = null;
 					}
 				});

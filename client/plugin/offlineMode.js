@@ -31,6 +31,9 @@
 			Offline mode is only helpful if you want to use https://webide.se as an "native" editor. If you run webide locally (npx webide.se) everything works "offline".'
 		*/
 
+		//console.log("checkIfOnline: CLIENT.connected=" + CLIENT.connected + " CLIENT.isConnecting=" + CLIENT.isConnecting);
+		if(CLIENT.isConnecting) return setTimeout(checkIfOnline, 250);
+
 		var runningLocally = window.location.origin.indexOf(":8099") != -1; // 
 
 		if(!navigator.onLine && !CLIENT.connected && !runningLocally) {

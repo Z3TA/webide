@@ -46,6 +46,7 @@ var CLIENT = {}; // Client object is global
 	})();
 	
 	CLIENT.connected = false;
+	CLIENT.isConnecting = false;
 	CLIENT.ping = -1;
 	CLIENT.pingInterval = 15000; // How long time to wait until sendng next ping
 	CLIENT.pingTimeout = 10000;
@@ -59,15 +60,13 @@ var CLIENT = {}; // Client object is global
 	var checkEditorInterval = setInterval(checkEditor, 2000);
 	
 	CLIENT.connect = function(server, callback) {
-		
 		var loc = UTIL.getLocation(window.location.href);
 		
-
 		var protocol = loc.protocol;
 
 		if(!protocol) throw new Error("Unable to get protocol from window.location.href=" + window.location.href);
 
-		console.log("CLIENT: Connecting... protocol=" + protocol + " loc=" + JSON.stringify(loc, null, 2));
+		//console.log("CLIENT: Connecting... protocol=" + protocol + " loc=" + JSON.stringify(loc, null, 2));
 
 		var defaultURL = loc.protocol + "://" + loc.host + "/webide"; // loc.host includes port!
 		
@@ -79,7 +78,7 @@ var CLIENT = {}; // Client object is global
 			defaultURL = "https://webide.se/webide";
 		}
 		else if(navigator.userAgent=="headless") {
-			defaultURL = "http://localhost:8099/webide/";
+			defaultURL = "http://localhost:80/webide/";
 		}
 		
 		//console.log("CLIENT: defaultURL=" + defaultURL);
@@ -95,12 +94,15 @@ var CLIENT = {}; // Client object is global
 		
 		CLIENT.ping = -1;
 
+		CLIENT.isConnecting = true;
+
 		//var sockJsOptions = {debug: true};
 		connection = new SockJS(url, sockJsReservedQuirk); 
 		//connection = new SockJS(url, sockJsReservedQuirk, sockJsOptions); 
 		connection.onopen = function serverConnected() {
 			//console.log("CLIENT: connected to server=" + JSON.stringify(server));
 			CLIENT.connected = true;
+			CLIENT.isConnecting = false;
 			CLIENT.url = url;
 			
 			lastUsedserver = server;
@@ -126,6 +128,7 @@ var CLIENT = {}; // Client object is global
 		connection.onclose = function serverDisconnected() {
 			//console.log("CLIENT: connection closed! url=" + url);
 			CLIENT.connected = false;
+			CLIENT.isConnecting = false;
 			CLIENT.lastUrl = CLIENT.url; // If we have disconnected but want to know where where disconnected from
 			CLIENT.url = null;
 			
@@ -166,6 +169,7 @@ var CLIENT = {}; // Client object is global
 		//console.log("CLIENT: Disconnecting from editor server url=" + CLIENT.url);
 		connection.close();
 		CLIENT.connected = false;
+		CLIENT.isConnecting = false;
 		stopPing();
 	}
 	

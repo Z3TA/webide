@@ -21,7 +21,7 @@
 		desc: "Web Native File System Access",
 		load: function loadWebNativeFs() {
 
-			console.log("localfs: loadWebNativeFs!");
+			//console.log("localfs: loadWebNativeFs!");
 
 			EDITOR.addProtocol(protocol, {
 				list: localListFiles, 

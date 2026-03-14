@@ -88,7 +88,7 @@ return;
 			function checkDbService() {
 				CLIENT.cmd("mysql.query", {database: selectedDb, query: "SELECT 1+1"}, function(err, resp) {
 					if(err) {
-						console.log("loadSqldb: No database service available!? " + err.message);
+						//console.log("loadSqldb: No database service available!? " + err.message);
 }
 else {
 						//console.log("loadSqldb: query resp:", resp);

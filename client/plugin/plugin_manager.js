@@ -73,7 +73,7 @@
 
 			}
 
-			console.log("plugin_manager: Loaded the plugin manager!");
+			//console.log("plugin_manager: Loaded the plugin manager!");
 
 		},
 		unload: function unloadPluginManager() {
@@ -85,13 +85,13 @@
 	});
 
 	function loadTests() {
-		console.log("plugin_manager: Loading tests...");
+		//console.log("plugin_manager: Loading tests...");
 		tests.forEach(EDITOR.loadScript);
 
 	}
 
 	function loadOpt() {
-		console.log("plugin_manager: Loading optional plugins...");
+		//console.log("plugin_manager: Loading optional plugins...");
 		opt.forEach(EDITOR.loadScript);
 	}
 
@@ -100,7 +100,7 @@
 	}
 
 	function loadDev() {
-		console.log("plugin_manager: Loading development plugins...");
+		//console.log("plugin_manager: Loading development plugins...");
 		if(LOW_RAM) {
 			// Only load the first listed
 			EDITOR.loadScript(dev[0]);

@@ -252,7 +252,7 @@
 	/* ### end: Helper code for parse worker */
 	
 	if(typeof Worker=="undefined") {
-		console.warn("Web Worker not supported on " + BROWSER);
+		//console.warn("Web Worker not supported on " + BROWSER);
 	}
 	else if(typeof URL=="undefined") {
 		console.warn("URL object not supported on " + BROWSER);

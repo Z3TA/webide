@@ -904,7 +904,7 @@ if(protocolIndex != -1) slashes = slashes - 2;
 		//console.log("determineLineBreakCharacters text=" + text);
 		
 		if(text.length == 0) {
-			console.warn("determineLineBreakCharacters: Can't determine line breaks without any text!");
+			//console.warn("determineLineBreakCharacters: Can't determine line breaks without any text!");
 			if(typeof EDITOR != "undefined") return EDITOR.settings.defaultLineBreakCharacter;
 			else return "\n";
 		}
@@ -928,13 +928,13 @@ if(protocolIndex != -1) slashes = slashes - 2;
 		}
 		else {
 			// Text has no line breaks. Use the default: (cr lf in windows)
-			console.warn("determineLineBreakCharacters: Text has no line breaks!");
-			if(typeof navigator != "undefined" && navigator.platform.indexOf("Win") > -1) {
-				console.log("determineLineBreakCharacters: Using CRLF (Because it's Windows)");
+			console.warn("determineLineBreakCharacters: Text has no line breaks! navigator.platform=" + navigator.platform);
+			if(typeof navigator != "undefined" && navigator.platform.match(/Win/i) ) {
+				//console.log("determineLineBreakCharacters: Using CRLF (Because it's Windows)");
 				return "\r\n";
 			}
 			else {
-				console.log("determineLineBreakCharacters: Using LF (Assuming it's Not Windows)");
+				//console.log("determineLineBreakCharacters: Using LF (Assuming it's Not Windows)");
 				return "\n";
 			}
 		}
@@ -2586,102 +2586,102 @@ else {
 
 		function firstSplit (str, splitter) {
 			var array;
-            if (str.indexOf(splitter) !== -1) {
-                array = [str.substring(0, str.indexOf(splitter)), str.substring(str.indexOf(splitter) + splitter.length)];
-                return array;
-            }
-            return ["", str];
-        }
+			if (str.indexOf(splitter) !== -1) {
+				array = [str.substring(0, str.indexOf(splitter)), str.substring(str.indexOf(splitter) + splitter.length)];
+				return array;
+			}
+			return ["", str];
+		}
 			
-        function lastSplit(str, splitter) {
-            var array;
-            if (str.lastIndexOf(splitter) !== -1) {
-                array = [str.substring(str.lastIndexOf(splitter) + splitter.length), str.substring(0, str.lastIndexOf(splitter))];
-                return array;
-            }
-            return ["", str];
-        }
+		function lastSplit(str, splitter) {
+			var array;
+			if (str.lastIndexOf(splitter) !== -1) {
+				array = [str.substring(str.lastIndexOf(splitter) + splitter.length), str.substring(0, str.lastIndexOf(splitter))];
+				return array;
+			}
+			return ["", str];
+		}
 			
-        function checkerBadCharater(str) {
-            for (var index = 0; index < badCharater.length; index++) {
-                if (str.indexOf(badCharater[index]) != -1) {
-                    return false;
-                }
-            }
-            return true;
-        }
+		function checkerBadCharater(str) {
+			for (var index = 0; index < badCharater.length; index++) {
+				if (str.indexOf(badCharater[index]) != -1) {
+					return false;
+				}
+			}
+			return true;
+		}
 			
-        function parsing(uri, splitter, flag) {
-            if (flag == null) {
-                flag = false;
-            }
-            switch (splitter) {
-                case "#":
-                    if ((uri.lastIndexOf("#" + lastSplit(uri, splitter)[0]) == uri.length - lastSplit(uri, splitter)[0].length - splitter.length) && (checkerBadCharater(lastSplit(uri, splitter)[0]) == true)) {
-                        urlObject.hash = lastSplit(uri, splitter)[0];
-                        parsing(lastSplit(uri, splitter)[1], "@");
-                    } else {
-                        urlObject.hash = null;
-                        parsing(uri, "@");
-                    }
-                    break;
-                case "?":
-                    urlObject.query = {};
-                    lastSplit(uri, splitter)[0].split("&").forEach(function (elem) {
-                        var element;
-                        element = elem.split("=");
-                        if (element[0] !== "") {
-                            urlObject.query[element[0]] = element[1];
-                        }
-                    });
-                    parsing(lastSplit(uri, splitter)[1], "/");
-                    break;
-                case "/":
-                    if (firstSplit(uri, splitter)[0] === "") {
-                        parsing(firstSplit(uri, splitter)[1], ":", true);
-                        urlObject.pathname = "/" + firstSplit(uri, splitter)[0];
-                    } else {
-                        parsing(firstSplit(uri, splitter)[0], ":", true);
-                        urlObject.pathname = "/" + firstSplit(uri, splitter)[1];
-                    }
-                    break;
-                case "://":
-                    if (protoArray.indexOf(firstSplit(uri, splitter)[0].toLowerCase()) !== -1) {
-                        urlObject.protocol = firstSplit(uri, splitter)[0];
-                    } else {
-                        urlObject.protocol = null;
-                    }
-                    parsing(firstSplit(uri, splitter)[1], "#");
-                    break;
-                case "@":
-                    if (lastSplit(uri, splitter)[0] !== "") {
-                        parsing(lastSplit(uri, splitter)[1], ":");
-                        parsing(lastSplit(uri, splitter)[0], "?");
-                    } else {
-                        parsing(lastSplit(uri, splitter)[1], "?");
-                    }
-                    break;
-                case ":":
-                    if (flag) {
-                        if (firstSplit(uri, splitter)[0] === "") {
-                            urlObject.host = firstSplit(uri, splitter)[1];
-                        } else {
-                            urlObject.host = firstSplit(uri, splitter)[0];
-                            urlObject.port = firstSplit(uri, splitter)[1];
-                        }
-                    } else {
-                        if (firstSplit(uri, splitter)[0] === "") {
-                            urlObject.user = firstSplit(uri, splitter)[1];
-                        } else {
-                            urlObject.user = firstSplit(uri, splitter)[0];
-                            urlObject.password = firstSplit(uri, splitter)[1];
-                        }
-                    }
-                    break;
-            }
-        };
-        parsing(url, "://");
-        urlObject.origin = (urlObject.protocol !== "" ? urlObject.protocol + "://" : "") + urlObject.host + (urlObject.port !== "" ? ":" + urlObject.port : "");
+		function parsing(uri, splitter, flag) {
+			if (flag == null) {
+				flag = false;
+			}
+			switch (splitter) {
+				case "#":
+				if ((uri.lastIndexOf("#" + lastSplit(uri, splitter)[0]) == uri.length - lastSplit(uri, splitter)[0].length - splitter.length) && (checkerBadCharater(lastSplit(uri, splitter)[0]) == true)) {
+					urlObject.hash = lastSplit(uri, splitter)[0];
+					parsing(lastSplit(uri, splitter)[1], "@");
+				} else {
+					urlObject.hash = null;
+					parsing(uri, "@");
+				}
+				break;
+				case "?":
+				urlObject.query = {};
+				lastSplit(uri, splitter)[0].split("&").forEach(function (elem) {
+					var element;
+					element = elem.split("=");
+					if (element[0] !== "") {
+						urlObject.query[element[0]] = element[1];
+					}
+				});
+				parsing(lastSplit(uri, splitter)[1], "/");
+				break;
+				case "/":
+				if (firstSplit(uri, splitter)[0] === "") {
+					parsing(firstSplit(uri, splitter)[1], ":", true);
+					urlObject.pathname = "/" + firstSplit(uri, splitter)[0];
+				} else {
+					parsing(firstSplit(uri, splitter)[0], ":", true);
+					urlObject.pathname = "/" + firstSplit(uri, splitter)[1];
+				}
+				break;
+				case "://":
+				if (protoArray.indexOf(firstSplit(uri, splitter)[0].toLowerCase()) !== -1) {
+					urlObject.protocol = firstSplit(uri, splitter)[0];
+				} else {
+					urlObject.protocol = null;
+				}
+				parsing(firstSplit(uri, splitter)[1], "#");
+				break;
+				case "@":
+				if (lastSplit(uri, splitter)[0] !== "") {
+					parsing(lastSplit(uri, splitter)[1], ":");
+					parsing(lastSplit(uri, splitter)[0], "?");
+				} else {
+					parsing(lastSplit(uri, splitter)[1], "?");
+				}
+				break;
+				case ":":
+				if (flag) {
+					if (firstSplit(uri, splitter)[0] === "") {
+						urlObject.host = firstSplit(uri, splitter)[1];
+					} else {
+						urlObject.host = firstSplit(uri, splitter)[0];
+						urlObject.port = firstSplit(uri, splitter)[1];
+					}
+				} else {
+					if (firstSplit(uri, splitter)[0] === "") {
+						urlObject.user = firstSplit(uri, splitter)[1];
+					} else {
+						urlObject.user = firstSplit(uri, splitter)[0];
+						urlObject.password = firstSplit(uri, splitter)[1];
+					}
+				}
+				break;
+			}
+		};
+		parsing(url, "://");
+		urlObject.origin = (urlObject.protocol !== "" ? urlObject.protocol + "://" : "") + urlObject.host + (urlObject.port !== "" ? ":" + urlObject.port : "");
 		
 		if(urlObject.port && urlObject.host) urlObject.host += ":" + urlObject.port; // host should include the port, to be the same as the browser's window.location.host
 		
@@ -2690,8 +2690,8 @@ else {
 
 
 		/* Can not find user:name@ auth
-		var match = href.match(/^(https?\:)\/\/(([^:\/?#]*)(?:\:([0-9]+))?)([\/]{0,1}[^?#]*)(\?[^#]*|)(#.*|)$/);
-		return match && {
+			var match = href.match(/^(https?\:)\/\/(([^:\/?#]*)(?:\:([0-9]+))?)([\/]{0,1}[^?#]*)(\?[^#]*|)(#.*|)$/);
+			return match && {
 			protocol: match[1],
 			host: match[2],
 			hostname: match[3],
@@ -2699,7 +2699,7 @@ else {
 			pathname: match[5],
 			search: match[6],
 			hash: match[7]
-		}
+			}
 		*/
 	},
 

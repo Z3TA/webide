@@ -78,7 +78,7 @@ var suggestWord = null; // Used to prevent double lookups
 			// Can populate err even if some dictionaries succeeded!
 			
 			if( (typeof dictsLoaded == "number" && dictsLoaded == 0) || (err && err.code == "MODULE_MISSING")) {
-				console.warn("All dictionaries failed to load. Unloading the spellcheker plugin");
+				//console.warn("All dictionaries failed to load. Unloading the spellcheker plugin");
 				EDITOR.disablePlugin("Spellcheck");
 			}
 			else if(err) {

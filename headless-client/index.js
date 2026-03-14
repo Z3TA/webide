@@ -1,7 +1,17 @@
+/*
+	Run the server in Docker:
+	docker build .
+	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -p 80:80 cloudide bash
+	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 172.17.0.2
+	(note: we still connect to 127.0.0.1:80 to reach the server from the host)
+
+	Start the headless client:
+	node headless-client/index.js "user=ltest1&pw=123"
+
+*/
+
 var vm = require('node:vm');
 var UTIL = require("../client/UTIL.js");
-
-
 
 var scriptTags = 0;
 var scriptTagsLoaded = 0;
@@ -12,7 +22,6 @@ var allElements = [];
 
 // Some elements that the editor expects (in index.htm)
 var globalElements = {
-	
 	fileInput: createElement("input"),
 	directoryInput: createElement("input"),
 	contextmenuGeneral: createElement("ul"),
@@ -43,8 +52,6 @@ var globalElements = {
 	loginButton: createElement("button"),
 };
 
-
-
 function createCanvas(element) {
 	if(element == undefined) element = createElement("canvas");
 
@@ -60,6 +67,18 @@ function createCanvas(element) {
 
 		},
 		fillRect: function() {
+
+		},
+		clearRect: function () {
+
+		},
+		moveTo: function () {
+
+		},
+		lineTo: function () {
+
+		},
+		stroke: function () {
 
 		},
 		fillText: function() {
@@ -163,6 +182,8 @@ function createElement(elementType) {
 	el.appendChild = function(childElement) {
 		el.childNodes.push(childElement);
 		el.firstChild = el.childNodes[0];
+
+		childElement.parentNode = el;
 	}
 
 	el.removeChild = function(childElement) {
@@ -337,7 +358,7 @@ interfaceContext.document = {
 	getElementsByClassName: function getElementsByClassName(className) {
 		return allElements.filter( el => el.attributes.class.hasOwnProperty(className) );
 	},
-	cookie: "",
+	cookie: "deviceAlias=headless;",
 	createElement: createElement,
 	createTextNode: createTextNode,
 	addEventListener: addGlobalEventListener,
@@ -351,7 +372,7 @@ interfaceContext.navigator = {
 
 interfaceContext.location = {
 	search: process.argv.join("&"),
-	href: "ws://localhost:8099/webide/",
+	href: "http://localhost/webide/",
 	hostname: "localhost",
 	hash: "",
 	origin: "headless"
@@ -382,6 +403,8 @@ interfaceContext.localStorage.getItem = function (name) {
 }
 interfaceContext.localStorage.setItem = function (name, value) {
 	//console.log("Set localStorage item=" + name);
+	// Local storage always stores strings!?
+	value = "" + value;
 	interfaceContext.localStorage[name] = value;
 }
 interfaceContext.localStorage.removeItem = function (name) {
@@ -514,7 +537,7 @@ globalEvents["load"].forEach(function (fun) {
 	fun();
 });
 
-console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
+//console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
 
 var waitTimeout;
 
@@ -522,16 +545,22 @@ wait();
 
 function wait() {
 	clearTimeout(waitTimeout);
-	console.log("waiting...");
+	//console.log("waiting...");
 
-	console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
+	//console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
 
 	waitTimeout = setTimeout(check, 250);
 
 	function check() {
+		
+//console.log("scriptTags=" + scriptTags);
+
 		if(scriptTags < 20) return wait();
 
 		if(scriptTags == scriptTagsLoaded) doYourThing();
+		else {
+			console.log("Waiting for scriptTags=" + scriptTags + " to reach scriptTagsLoaded=" + scriptTagsLoaded);
+		}
 
 	}
 
@@ -548,50 +577,53 @@ function doYourThing() {
 
 	var EDITOR = interfaceContext.EDITOR;
 
-	console.log("Closing the following open dialogs:");
-	
+	//console.log("Closing the following open dialogs:");
+	EDITOR.openDialogs.forEach(function closeIt(dialog) {
+		//console.log("dialog: " + dialog.message);
+		dialog.close();
+	});
+
+	EDITOR.changeWorkingDir("/home/ltest1/wwwpub/");
+
+	//console.log("CLIENT.connected=" + interfaceContext.CLIENT.connected);
+
+	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
+
 	EDITOR.openDialogs.forEach(function closeIt(dialog) {
 		console.log("dialog: " + dialog.message);
 		dialog.close();
 	});
 
-	//EDITOR.changeWorkingDir("/wwwpub/");
+	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
 
-	// Connect to server
+	var maxTests = 41;
+	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {
 
-	console.log("CLIENT.connected=" + interfaceContext.CLIENT.connected);
+		console.log("finished=" + finished);
+		console.log("fails=" + fails);
 
+		var exitCode = 0;
+		if(fails > 0) exitCode = 1;
 
-	function runTests() {
-
-	interfaceContext.EDITOR.runTests(onlyOne, allInSync, function(result, description) {
-
-		//console.log("ALL TESTS DONE!!?=?!?!?!!??!");
-
-		var exitCode = 1;
-
-		if(interfaceContext.EDITOR.currentFile) {
-			var file = interfaceContext.EDITOR.currentFile;
+		if(EDITOR.currentFile) {
+			var file = EDITOR.currentFile;
 			console.log("============== " + file.path + " ==============");
 			console.log(file.text);
-			exitCode = 0;
 		}
 
-		if(description) console.log(description);
+		if(testResults) console.log(testResults);
 
-		if(result) console.error(result);
-
-		//process.exit(exitCode);
+		process.exit(exitCode);
 
 	});
-	}
+	
 }
 
 function dynamicLoadScript(src) {
 
 	if(src == null) showError(new Error("Script has no source!"));
 
-	console.log("Dynamic script load: " + src);
+	//console.log("Dynamic script load: " + src);
 
 	includes.push({
 		path: src
@@ -610,7 +642,7 @@ function loadScript(includeFile) {
 	includeFile.startLine = lines;
 	includeFile.endLine = lines + fileLines;
 
-	console.log("EVALUATING " + includeFile.path);
+	//console.log("EVALUATING " + includeFile.path);
 	try {
 		vm.runInContext(code, interfaceContext, {filename: includeFile.path});
 	}
