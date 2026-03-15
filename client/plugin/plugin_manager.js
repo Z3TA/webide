@@ -38,6 +38,7 @@
 	var tests = [
 		"/tests/autocomplete_js.js",
 		"/tests/js_parser.js",
+		"/tests/treesitter2.js",
 		"/tests/scroll_nope_del_selection.js",
 		"/tests/textDiff.js",
 		"/tests/core_tests.js",
