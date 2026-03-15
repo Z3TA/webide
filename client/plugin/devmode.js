@@ -11,7 +11,7 @@
 	var toggleDevmodeMenuItem;
 	var toggleDevmodeMenuItemPosition = 0;
 	
-	var runTestsMenuItem;
+	var runTestsMenuItem, runTestsMenuItem2;
 	
 	var winMenuReloadEditor, winMenuToggleDevMode;
 	
@@ -77,7 +77,8 @@
 			
 			EDITOR.ctxMenu.remove(toggleDevmodeMenuItem);
 			if(runTestsMenuItem) EDITOR.ctxMenu.remove(runTestsMenuItem);
-			
+			if(runTestsMenuItem2) EDITOR.ctxMenu.remove(runTestsMenuItem2);
+
 			EDITOR.unbindKey(reloadEditor);
 			EDITOR.unbindKey(toggleDevMode);
 			EDITOR.unbindKey(testErrorHandler);
@@ -118,7 +119,8 @@
 		EDITOR.ctxMenu.update(toggleDevmodeMenuItem, false, "Editor debugmode");
 		
 		if(runTestsMenuItem) EDITOR.ctxMenu.remove(runTestsMenuItem);
-		
+		if(runTestsMenuItem2) EDITOR.ctxMenu.remove(runTestsMenuItem2);
+
 		// Disable console.log
 		//console.log = console.time = console.timeEnd = console.warn = function() {} // Eaten by the void
 		console.log = function() {}; // Perf mode
@@ -165,6 +167,7 @@ console.time = console.timeEnd = function() {};
 		
 		// TEST-CODE-START
 		runTestsMenuItem = EDITOR.ctxMenu.add("Run tests", runTests, 19);
+		runTestsMenuItem2 = EDITOR.ctxMenu.add("Run single tests", runOneTest, 20);
 		// TEST-CODE-END
 
 		console.log = consoleLogOriginal;
@@ -278,7 +281,7 @@ alert("Debug mode enabled!");
 		}
 	
 	function runOneTest() {
-		EDITOR.runTests(true); // Only runs one test (the one with highest prio)
+		EDITOR.runTests(true, false); // Only runs one test (the one with highest prio)
 		return false; // Prevent browser default
 	}
 	

@@ -9199,7 +9199,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 		if(EDITOR.workingDirectory.indexOf("/wwwpub/") == -1 && !onlyOne) {
 			var msg = "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)";
-			callback(new Error(msg));
+			if(typeof callback == "function") callback(new Error(msg));
 			alertBox(msg);
 			return;
 		}
@@ -11943,7 +11943,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var firstTest;
 			var waitTime = 240; // Time to wait between sync tests
 
-			//console.log("doTheTests: testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
+			//console.log("doTheTests: allInSync=" + allInSync + " testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
 
 			
 			var testFunctions = [];
