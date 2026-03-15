@@ -34,6 +34,14 @@ if(QUERY_STRING["treesitter2"] != "true") {
 	// Not activated — register nothing
 }
 else {
+	var parserControl = {
+		canParse: function treeSitter2CanParse(file) {
+			if(shouldParse(file)) return {fullAutoIndentation: true};
+			return false;
+		},
+		fileExtensions: ["js", "mjs", "jsx", "ts", "tsx", "htm", "html", "", "jsp", "php"]
+	};
+
 	EDITOR.plugin({
 		desc: "Treesitter2 JavaScript parser",
 		load: loadTreeSitter2,
@@ -45,6 +53,7 @@ else {
 async function loadTreeSitter2() {
 	EDITOR.on("fileOpen", onFileOpen);
 	EDITOR.on("fileChange", onFileChange, 100);
+	EDITOR.addParser(parserControl);
 
 	console.log("treesitter2: Loading tree-sitter...");
 
@@ -70,6 +79,7 @@ async function loadTreeSitter2() {
 function unloadTreeSitter2() {
 	EDITOR.removeEvent("fileOpen", onFileOpen);
 	EDITOR.removeEvent("fileChange", onFileChange);
+	EDITOR.removeParser(parserControl);
 
 	// Clean up trees
 	for(var path in trees) {
@@ -97,11 +107,11 @@ function shouldParse(file) {
 	return isJsFile(file) || isHtmlFile(file);
 }
 
-function onFileOpen(file) {
+function onFileOpen(file, options) {
 	if(!shouldParse(file)) return;
 
 	if(isHtmlFile(file)) {
-		file.haveParsed(parseHtmlData(file));
+		parseHtmlFile(file, options);
 		return;
 	}
 
@@ -110,34 +120,117 @@ function onFileOpen(file) {
 		return;
 	}
 
-	parseFile(file);
+	parseFile(file, options);
 }
 
 function onFileChange(file, type, characters, caretIndex, row, col) {
 	if(!shouldParse(file)) return;
 
 	if(isHtmlFile(file)) {
-		file.haveParsed(parseHtmlData(file));
+		parseHtmlFile(file);
 		return;
 	}
 
 	if(!treeSitterReady) return;
 
-	// For now, do a full reparse on every change.
-	// A future optimization could use tree.edit() for incremental parsing.
+	// Apply incremental edit hint to the existing tree so tree-sitter can reuse nodes
+	var oldTree = trees[file.path];
+	if(oldTree) {
+		var editInfo = computeTreeEditInfo(type, characters, caretIndex, row, col);
+		if(editInfo) {
+			oldTree.edit(editInfo);
+		} else {
+			// Full reparse needed (e.g. reload) — discard old tree so parseFile won't reuse it
+			oldTree.delete();
+			delete trees[file.path];
+		}
+	}
+
 	parseFile(file);
 }
 
-function parseHtmlData(file) {
+function computeTreeEditInfo(type, characters, caretIndex, row, col) {
+	if(type == "insert" || type == "linebreak") {
+		return {
+			startIndex: caretIndex,
+			oldEndIndex: caretIndex,
+			newEndIndex: caretIndex + characters.length,
+			startPosition: {row: row, column: col},
+			oldEndPosition: {row: row, column: col},
+			newEndPosition: treePositionAfter(row, col, characters)
+		};
+	}
+	if(type == "delete" || type == "deleteTextRange" || type == "removeRow") {
+		return {
+			startIndex: caretIndex,
+			oldEndIndex: caretIndex + characters.length,
+			newEndIndex: caretIndex,
+			startPosition: {row: row, column: col},
+			oldEndPosition: treePositionAfter(row, col, characters),
+			newEndPosition: {row: row, column: col}
+		};
+	}
+	// For "reload", "text", etc.: no incremental hint, full reparse
+	return null;
+}
+
+function treePositionAfter(startRow, startCol, text) {
+	var r = startRow, c = startCol;
+	for(var i = 0; i < text.length; i++) {
+		if(text[i] == '\n') { r++; c = 0; }
+		else c++;
+	}
+	return {row: r, column: c};
+}
+
+function parseHtmlFile(file, options) {
 	var text = file.text;
 	var xmlTags = [];
 	var quotes = [];
 	var comments = [];
 	var i = 0;
 	var n = text.length;
+	// Tags that DO affect indentation depth (from editor settings)
+	var indentTags = {};
+	var indentAfterTagsList = EDITOR.settings.indentAfterTags || [];
+	for(var ti = 0; ti < indentAfterTagsList.length; ti++) indentTags[indentAfterTagsList[ti]] = 1;
+	var voidTags = {area:1, base:1, br:1, col:1, embed:1, hr:1, img:1, input:1, link:1, meta:1, param:1, source:1, track:1, wbr:1};
+	// Per-line indentation: computed during a second pass below
+	var lineDepths = [];
+	var depth = 0;
+	var inScript = false;
+	var scriptEndTag = '</script>';
+	var row = 0;
+	var lineStart = 0;
+	var pendingOpenDepth = 0; // depth to apply on start of next line
+
+	function finishLine(endPos) {
+		lineDepths[row] = depth;
+		row++;
+		lineStart = endPos + 1;
+	}
 
 	while(i < n) {
-		// HTML comment: <!-- ... -->
+		// Newlines → track rows for indentation
+		if(text[i] == '\n') {
+			finishLine(i);
+			i++;
+			continue;
+		}
+
+		// Inside <script> block: skip until </script>
+		if(inScript) {
+			if(text[i] == '<' && text.slice(i, i + scriptEndTag.length).toLowerCase() == scriptEndTag) {
+				inScript = false;
+				if(indentTags["script"] && depth > 0) depth--;
+				i += scriptEndTag.length;
+				continue;
+			}
+			i++;
+			continue;
+		}
+
+		// HTML comment
 		if(text[i] == '<' && text.slice(i, i+4) == '<!--') {
 			var end = text.indexOf('-->', i+4);
 			if(end == -1) end = n - 3;
@@ -145,39 +238,50 @@ function parseHtmlData(file) {
 			i = end + 3;
 			continue;
 		}
-		// HTML tag: <tagname> or </tagname> or <tagname ... />
+
+		// HTML tag
 		if(text[i] == '<') {
 			var j = i + 1;
 			var isClosing = j < n && text[j] == '/';
 			if(isClosing) j++;
-			// Must be a letter to be a valid tag
 			if(j < n && /[a-zA-Z!]/.test(text[j])) {
 				var nameStart = j;
+				if(j < n && text[j] == '!') j++; // Allow ! at start of tag name (for <!DOCTYPE>)
 				while(j < n && /[a-zA-Z0-9_\-:]/.test(text[j])) j++;
 				var tagName = text.slice(nameStart, j);
 				if(tagName == "!DOCTYPE" || tagName == "!--") { i++; continue; }
-				// Skip attributes, handling quoted values
+				var lname = tagName.toLowerCase();
+				// Skip attributes (handle quotes inside)
 				while(j < n && text[j] != '>') {
-					if(text[j] == '"') {
-						j++;
-						while(j < n && text[j] != '"') j++;
-						if(j < n) j++;
-					}
-					else if(text[j] == "'") {
-						j++;
-						while(j < n && text[j] != "'") j++;
-						if(j < n) j++;
-					}
+					if(text[j] == '"') { j++; while(j < n && text[j] != '"') j++; if(j < n) j++; }
+					else if(text[j] == "'") { j++; while(j < n && text[j] != "'") j++; if(j < n) j++; }
 					else j++;
 				}
 				if(j < n && text[j] == '>') {
-					var wordLength = (isClosing ? 2 : 1) + tagName.length;  // includes < and optionally /
+					var isSelfClosing = j > 0 && text[j-1] == '/';
 					xmlTags.push({
-						start: i,
-						end: j,
-						wordLength: wordLength,
-						selfEnding: j > 0 && text[j-1] == '/'
+						start: i, end: j,
+						wordLength: (isClosing ? 2 : 1) + tagName.length,
+						selfEnding: isSelfClosing
 					});
+					// Update indentation depth
+					if(indentTags[lname] && !voidTags[lname] && !isSelfClosing) {
+						if(isClosing) {
+							// Closing: find first non-ws char on current line
+							var lineContent = text.slice(lineStart, i).trimLeft ? text.slice(lineStart, i).replace(/^\s+/, '') : text.slice(lineStart, i);
+							if(lineContent.length == 0 || lineContent[0] == '<') {
+								// Tag is at start of line → decrease before this line
+								if(depth > 0) depth--;
+								if(lineDepths[row] === undefined) lineDepths[row] = depth;
+								else if(depth < lineDepths[row]) lineDepths[row] = depth;
+							} else {
+								if(depth > 0) depth--;
+							}
+						} else {
+							depth++;
+						}
+					}
+					if(lname == 'script') inScript = true;
 					i = j + 1;
 					continue;
 				}
@@ -185,33 +289,10 @@ function parseHtmlData(file) {
 		}
 		i++;
 	}
+	// Last line
+	if(lineDepths[row] === undefined) lineDepths[row] = depth;
 
-	// Compute indentation per line based on tag nesting
-	var lines = text.split('\n');
-	var gridIndentation = [];
-	var depth = 0;
-	var voidTags = {area:1,base:1,br:1,col:1,embed:1,hr:1,img:1,input:1,link:1,meta:1,param:1,source:1,track:1,wbr:1};
-	for(var li = 0; li < lines.length; li++) {
-		var line = lines[li].trim();
-		// Closing tag decreases indentation for this line
-		var lineDepth = depth;
-		var m;
-		var closeRe = /<\/([a-zA-Z][a-zA-Z0-9]*)/g;
-		while((m = closeRe.exec(line)) !== null) {
-			if(depth > 0) depth--;
-		}
-		lineDepth = depth;
-		gridIndentation.push(lineDepth);
-		// Opening tags (non-void, non-self-closing) increase indentation for next lines
-		var openRe = /<([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g;
-		while((m = openRe.exec(line)) !== null) {
-			var tname = m[1].toLowerCase();
-			var full = m[0];
-			if(!voidTags[tname] && full[full.length-2] != '/') depth++;
-		}
-	}
-
-	return {
+	var parseData = {
 		language: "HTML",
 		functions: [],
 		quotes: quotes,
@@ -220,32 +301,112 @@ function parseHtmlData(file) {
 		codeBlockLeft: 0,
 		codeBlockRight: 0,
 		blockMatch: true,
-		xmlTags: xmlTags,
-		_gridIndentation: gridIndentation
+		xmlTags: xmlTags
 	};
+
+	file.haveParsed(parseData);
+
+	if(!options || !options.noIndentation) {
+		updateGridIndentation(file, lineDepths);
+	}
 }
 
-function parseFile(file) {
+function parseFile(file, options) {
 	if(!treeSitterReady || !jsLanguage) return;
 
 	var parser = new Parser();
 	parser.setLanguage(jsLanguage);
 
-	// Don't pass oldTree for incremental parsing since we'd need to call tree.edit()
-	// first to inform tree-sitter of the edit range — without that, stale byte
-	// positions cause corrupt parses. Always do a full fresh parse instead.
+	// Pass the old tree (possibly pre-edited via tree.edit()) for incremental parsing.
+	// tree-sitter will reuse unchanged nodes, making repeated edits much faster.
 	var oldTree = trees[file.path] || null;
+	var tree = parser.parse(file.text, oldTree);
 	if(oldTree) oldTree.delete();
-	var tree = parser.parse(file.text);
 
 	trees[file.path] = tree;
 	parser.delete();
 
 	var parseData = extractParseData(file, tree);
 
-	//console.log("treesitter2: parseData=" + JSON.stringify(parseData, null, 2));
-
 	file.haveParsed(parseData);
+
+	if(!options || !options.noIndentation) {
+		var indents = computeJsIndentation(file.text, parseData);
+		updateGridIndentation(file, indents);
+	}
+}
+
+function updateGridIndentation(file, indents) {
+	if(!file.grid) return;
+	for(var ri = 0; ri < indents.length; ri++) {
+		if(file.grid[ri]) file.grid[ri].indentation = indents[ri];
+	}
+}
+
+function computeJsIndentation(text, parseData) {
+	var n = text.length;
+	var indentations = [];
+
+	// Build skip array: positions inside strings or comments should not count braces
+	var skip = new Uint8Array(n);
+	var q, c;
+	for(var qi = 0; qi < parseData.quotes.length; qi++) {
+		q = parseData.quotes[qi];
+		for(var si = q.start; si <= q.end; si++) if(si < n) skip[si] = 1;
+	}
+	for(var ci = 0; ci < parseData.comments.length; ci++) {
+		c = parseData.comments[ci];
+		for(var si = c.start; si <= c.end; si++) if(si < n) skip[si] = 1;
+	}
+
+	var depth = 0;
+	var row = 0;
+	var firstNonWsOnLine = -1;  // absolute index of first non-ws on current line
+
+	var i = 0;
+	while(i <= n) {
+		var ch = i < n ? text[i] : '\n';
+
+		if(ch == '\n') {
+			if(firstNonWsOnLine == -1) {
+				// Empty line: record depth before any braces on this line
+				indentations[row] = depth < 0 ? 0 : depth;
+				if(parseData.singleStatementLines && parseData.singleStatementLines[row]) indentations[row]++;
+			}
+			row++;
+			firstNonWsOnLine = -1;
+			i++;
+			continue;
+		}
+
+		// Track first non-whitespace character on this line
+		if(firstNonWsOnLine == -1 && ch != ' ' && ch != '\t') {
+			firstNonWsOnLine = i;
+			// Leading } decreases depth before we record this line's indentation
+			if(ch == '}' && !skip[i]) {
+				depth--;
+				if(depth < 0) depth = 0;
+			}
+			// Record indentation at first non-ws char (before { on same line increases it)
+			indentations[row] = depth < 0 ? 0 : depth;
+			if(parseData.singleStatementLines && parseData.singleStatementLines[row]) indentations[row]++;
+			// If first char is {, increase depth and move on
+			if(ch == '{' && !skip[i]) depth++;
+			i++;
+			continue;
+		}
+
+		if(!skip[i]) {
+			if(ch == '{') depth++;
+			else if(ch == '}') {
+				depth--;
+				if(depth < 0) depth = 0;
+			}
+		}
+		i++;
+	}
+
+	return indentations;
 }
 
 function extractParseData(file, tree) {
@@ -259,6 +420,50 @@ function extractParseData(file, tree) {
 
 	walkNode(tree.rootNode, null);
 
+	// Separate pass to collect all strings and comments regardless of AST position
+	// (walkNode skips children of variable_declaration nodes to avoid double-processing)
+	collectStringsAndComments(tree.rootNode, quotes, comments);
+
+	// Scan for HTML tags inside string literals
+	var text = file.text;
+	for(var qi = 0; qi < quotes.length; qi++) {
+		var q = quotes[qi];
+		var scanStart = q.start + 1;
+		var scanEnd = q.end; // exclusive (q.end is the closing quote, skip it)
+		var i = scanStart;
+		while(i < scanEnd) {
+			if(text[i] == '<') {
+				var j = i + 1;
+				var isClosing = j < scanEnd && text[j] == '/';
+				if(isClosing) j++;
+				var nameStart = j;
+				while(j < scanEnd && /[a-zA-Z0-9_\-:]/.test(text[j])) j++;
+				if(j > nameStart) {
+					var wordLength = j - i;
+					// Skip attributes to find closing >
+					while(j < scanEnd && text[j] != '>') {
+						if(text[j] == '"') { j++; while(j < scanEnd && text[j] != '"') j++; if(j < scanEnd) j++; }
+						else if(text[j] == "'") { j++; while(j < scanEnd && text[j] != "'") j++; if(j < scanEnd) j++; }
+						else j++;
+					}
+					if(j < scanEnd && text[j] == '>') {
+						var isSelfClosing = j > i && text[j-1] == '/';
+						xmlTags.push({start: i, end: j, wordLength: wordLength, selfEnding: isSelfClosing});
+						i = j + 1;
+						continue;
+					}
+				}
+			}
+			i++;
+		}
+	}
+	xmlTags.sort(function(a, b) { return a.start - b.start; });
+
+	// Collect rows that need +1 indentation due to single-statement control flow
+	// (e.g. `if(x)\n  statement;` without braces)
+	var singleStatementLines = {};
+	collectSingleStatementLines(tree.rootNode, singleStatementLines);
+
 	return {
 		language: "JavaScript",
 		functions: functions,
@@ -268,7 +473,8 @@ function extractParseData(file, tree) {
 		codeBlockLeft: codeBlockLeft,
 		codeBlockRight: codeBlockRight,
 		blockMatch: (codeBlockLeft - codeBlockRight) == 0,
-		xmlTags: xmlTags
+		xmlTags: xmlTags,
+		singleStatementLines: singleStatementLines
 	};
 
 	function walkNode(node, parentFunc) {
@@ -277,18 +483,8 @@ function extractParseData(file, tree) {
 		if(node.type == "{") codeBlockLeft++;
 		else if(node.type == "}") codeBlockRight++;
 
-		// Comments
-		if(node.type == "comment") {
-			comments.push({start: node.startIndex, end: node.endIndex});
-		}
-
-		// Strings
-		else if(node.type == "string" || node.type == "template_string") {
-			quotes.push({start: node.startIndex, end: node.endIndex});
-		}
-
 		// Function declarations (statements)
-		else if(node.type == "function_declaration") {
+		if(node.type == "function_declaration") {
 			var func = extractFunction(node, !parentFunc, false);
 			if(parentFunc) {
 				parentFunc.subFunctions.push(func);
@@ -307,10 +503,11 @@ function extractParseData(file, tree) {
 			// Skip if parent already extracted this (handled by extractVarFunction/extractAssignmentFunction)
 			// Only process orphan function expressions here (e.g. inside call arguments or object properties)
 			var func = extractFunction(node, false, true);
-			if(parentFunc) {
+			if(parentFunc && !parentFunc.arrowFunction) {
 				parentFunc.subFunctions.push(func);
 			}
 			else {
+				// Flatten: arrow functions inside arrow functions go to top-level
 				functions.push(func);
 			}
 			walkChildren(node, func);
@@ -327,8 +524,9 @@ function extractParseData(file, tree) {
 				else {
 					functions.push(extracted);
 				}
-				// Walk only the function body (avoid re-processing the function_expression node)
-				if(extracted._bodyNode) walkChildren(extracted._bodyNode, extracted);
+				// Walk the function body. Use walkNode so that expression-body arrow functions
+				// (e.g. xxx => yyy => 42) are recognized as nested functions.
+				if(extracted._bodyNode) walkNode(extracted._bodyNode, extracted);
 				return;
 			}
 			// Extract variables (global or local)
@@ -685,6 +883,13 @@ function trackAssignment(exprStmtNode, parentFunc) {
 			var consNode = node.childForFieldName ? node.childForFieldName("constructor") : null;
 			if(consNode) return consNode.text;
 		}
+		if(node.type == "call_expression") {
+			var fnNode = node.childForFieldName ? node.childForFieldName("function") : null;
+			if(fnNode) {
+				var fnText = fnNode.text;
+				if(fnText.indexOf("createElement") != -1 || fnText.indexOf("getElementById") != -1) return "Element";
+			}
+		}
 		return "unknown";
 	}
 
@@ -795,6 +1000,57 @@ function trackAssignment(exprStmtNode, parentFunc) {
 				if(parentFunc) parentFunc.subFunctions.push(func);
 				else functions.push(func);
 				if(func._bodyNode) walkChildren(func._bodyNode, func);
+			}
+		}
+	}
+
+	function collectSingleStatementLines(node, lines) {
+		if(node.type == "if_statement") {
+			var consequence = node.childForFieldName("consequence");
+			if(consequence && consequence.type != "statement_block") {
+				if(consequence.startPosition.row > node.startPosition.row) {
+					lines[consequence.startPosition.row] = 1;
+				}
+			}
+			var alternative = node.childForFieldName("alternative");
+			if(alternative) {
+				// else_clause: find the body (skip the "else" keyword child)
+				for(var ai = 0; ai < alternative.childCount; ai++) {
+					var altBody = alternative.child(ai);
+					if(altBody.type == "else") continue;
+					// "else if" is an if_statement — recurse, don't mark
+					if(altBody.type == "if_statement") break;
+					if(altBody.type != "statement_block") {
+						if(altBody.startPosition.row > alternative.startPosition.row) {
+							lines[altBody.startPosition.row] = 1;
+						}
+					}
+					break;
+				}
+			}
+		}
+		else if(node.type == "for_statement" || node.type == "while_statement" || node.type == "do_statement") {
+			var body = node.childForFieldName("body");
+			if(body && body.type != "statement_block") {
+				if(body.startPosition.row > node.startPosition.row) {
+					lines[body.startPosition.row] = 1;
+				}
+			}
+		}
+		for(var ci = 0; ci < node.childCount; ci++) {
+			collectSingleStatementLines(node.child(ci), lines);
+		}
+	}
+
+	function collectStringsAndComments(node, outQuotes, outComments) {
+		if(node.type == "comment") {
+			outComments.push({start: node.startIndex, end: node.endIndex - 1});
+		} else if(node.type == "string" || node.type == "template_string") {
+			outQuotes.push({start: node.startIndex, end: node.endIndex - 1});
+			// Don't recurse into strings
+		} else {
+			for(var i = 0; i < node.childCount; i++) {
+				collectStringsAndComments(node.child(i), outQuotes, outComments);
 			}
 		}
 	}
