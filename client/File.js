@@ -99,6 +99,7 @@ var File; // File object is global
 		file.startRow = 0;    // Scrolling up/down
 		file.startColumn = 0; // Scrolling left/right
 		
+		// TEST-CODE-START
 		// Trying to figure out annying bug for when you scroll and you scroll several pages away (when using the mouse scroll wheel)
 		var _startRow = 0;
 		if(Object.defineProperty && EDITOR.settings.devMode) {
@@ -115,7 +116,7 @@ var File; // File object is global
 				enumerable: true
 			});
 		}
-
+		// TEST-CODE-END
 
 		file.selected = []; // Selected text boxes
 		file.highlighted = []; // Highlighted text boxes

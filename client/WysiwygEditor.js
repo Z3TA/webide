@@ -2972,6 +2972,8 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 	
 	// ### Test(s)
 	
+	EDITOR.setTestPriority(3000);
+
 	EDITOR.addTest(function testInsertLineBreaks(callback) {
 		// bug: Adding a space in the content-editable moved it's cursor to the top
 		var str1 = "\n<p>abc <br></p>\n";
@@ -3091,6 +3093,8 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 		
 	});
 	
+	EDITOR.setTestPriority(0);
+
 	// TEST-CODE-END
 	
 })();

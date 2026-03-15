@@ -1,6 +1,8 @@
 (function() {
 	"use strict";
 	
+	EDITOR.setTestPriority(2000);
+
 	/*
 		// rename on sftp works fine, dunno why we get this error: Error: Failure\n    at 101 
 		// need to make an isolated test with just ssh2 rename via sftp and debug from there...
@@ -596,7 +598,7 @@
 		
 	});
 	
-	EDITOR.addTest(3, false, function cloudDep(callback) {
+	EDITOR.addTest(false, function cloudDep(callback) {
 		
 		// Test to make sure we can run the cloud bin's
 		
@@ -671,5 +673,7 @@
 		var dialogCodes = EDITOR.openDialogs.map(function(dialog) { return dialog.code });
 		if(dialogCodes.indexOf("REMOTE_CONNECTION_CLOSE") != -1) EDITOR.closeAllDialogs("REMOTE_CONNECTION_CLOSE");
 	}
+
+	EDITOR.setTestPriority(0);
 
 })();

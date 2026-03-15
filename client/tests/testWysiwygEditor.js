@@ -1,5 +1,7 @@
 (function() {
 	
+	EDITOR.setTestPriority(3000);
+
 	EDITOR.addTest(function previewCompiled(callback) {
 		/*
 			Should we allow the compiler to add arbitary line breaks as padding for the body/main element !?
@@ -430,7 +432,7 @@
 	});
 	
 	// Run this test early so that it doesn't fail randomly
-	EDITOR.addTest(7, false, function previewAutocomplete(callback) { // 7
+	EDITOR.addTest(2999, false, function previewAutocomplete(callback) { // 7
 		
 		var var1 = "ocument.act";
 		var var2 = 'document.getElementById("foobar").innerH';
@@ -695,5 +697,7 @@
 		}
 	}
 	
+	EDITOR.setTestPriority(0);
+
 })();
 

@@ -62,6 +62,7 @@ var globalElements = {
 	nat_code: createElement("input"),
 	connectButton: createElement("button"),
 	loginButton: createElement("button"),
+	fileSaveAs:createElement("input"),
 };
 
 function createCanvas(element) {
@@ -401,7 +402,7 @@ interfaceContext.navigator = {
 };
 
 interfaceContext.location = {
-	search: process.argv.join("&"),
+	search: "?" + process.argv[2],
 	href: "http://localhost/webide/",
 	hostname: "localhost",
 	hash: "",
@@ -625,6 +626,11 @@ function wait() {
 function doYourThing() {
 	//console.log("I'm doing my thing!");
 
+	
+	//console.log("interfaceContext.QUERY_STRING['testPrio']=" + interfaceContext.QUERY_STRING['testPrio']);
+	var testPrio = interfaceContext.QUERY_STRING['testPrio'];
+	if(testPrio == undefined) testPrio = 2;
+
 	//console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
 
 	var onlyOne = false;
@@ -651,7 +657,16 @@ function doYourThing() {
 
 	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
 
-	var maxTests = 41;
+	var maxTestPrio = testPrio;
+
+	var testsWithMaxPrio = 0;
+	for (var i=0; i<EDITOR.tests.length; i++) {
+		if(EDITOR.tests[i].order <= maxTestPrio) testsWithMaxPrio++;
+	}
+
+	console.log("maxTestPrio=" + maxTestPrio + " testsWithMaxPrio=" + testsWithMaxPrio + " ");
+
+	var maxTests = testsWithMaxPrio;
 
 	//setTimeout(stop, 1000);
 

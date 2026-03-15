@@ -11863,7 +11863,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		//console.log("runTests_5616458984153156: onlyOne=" + onlyOne + " allInSync=" + allInSync + " maxTests=" + maxTests + " allTestsDoneCallback=" + allTestsDoneCallback);
 
 		if(onlyOne == undefined) onlyOne = true;
-		if(maxTests == undefined) maxTests = 1;
+		if(maxTests == undefined) maxTests = EDITOR.tests.length;
 		if(allInSync == undefined) allInSync = false;
 
 
@@ -12037,7 +12037,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 			currentRunningTest = test.text;
 			
-			//console.log("testInfo: Running test:" + test.text + " test.parallel=" + test.parallel + " waitingForSync=" + waitingForSync + " started=" + started + " testsToRun=" + testsToRun + " finished=" + finished + " currentlyInParallel=" + currentlyInParallel);
+				//console.log("testInfo: Running test:" + test.text + " test.order=" + test.order + " test.parallel=" + test.parallel + " waitingForSync=" + waitingForSync + " started=" + started + " testsToRun=" + testsToRun + " finished=" + finished + " currentlyInParallel=" + currentlyInParallel);
 			
 			if(!test.parallel && currentlyInParallel > 0) {
 				throw new Error("No other test is allowed to be running while a non-parallel test is about to run! waitingForSync=" + waitingForSync + " currentlyInParallel=" + currentlyInParallel + " test.text=" + test.text);

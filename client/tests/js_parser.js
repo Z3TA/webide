@@ -1,5 +1,5 @@
 
-EDITOR.setTestPriority(3);
+EDITOR.setTestPriority(100);
 
 EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 	//console.log("Test: dontPanicWhenReturningVoid yoyo");
@@ -27,7 +27,7 @@ EDITOR.addTest(function findReturnedObjectLiteral(callback) {
 
 		if(file.parsed.functions[0].returns.length==0) throw new Error("Function returns no values!");
 
-		console.log("file.parsed.functions[0].returns=" + JSON.stringify(file.parsed.functions[0].returns));
+		//console.log("file.parsed.functions[0].returns=" + JSON.stringify(file.parsed.functions[0].returns));
 
 		if(!file.parsed.functions[0].returns[0].keys["banana"]) throw new Error("Expected foo to return an object literal with property banana! file.parsed.functions[0]=" + JSON.stringify(file.parsed.functions[0], null, 2));
 		EDITOR.closeFile(file.path);
@@ -227,7 +227,9 @@ EDITOR.addTest(function singleQuoteInDoubleQuoteHtml(callback) {
 EDITOR.addTest(function singleDblQuoteHtml(callback) {
 	EDITOR.openFile("singleDblQuoteHtml", '<!DOCTYPE html>\n<html>\n<body>\n<script>\nvar foo = \'<span class="foo"></span>\';\n</script>\n<div id="foo">\n\n</div>\n</body>\n</html>\n', function(err, file) {
 		
-		if(file.grid[7].indentation != 1) throw new Error("Expected indentation on line 8 to be 1, not " + file.grid[1].indentation);
+		//console.log("singleDblQuoteHtml: typeof file.grid[7].indentation is " + typeof file.grid[7].indentation);
+
+		if(file.grid[7].indentation != 1) throw new Error("Expected indentation on line 8 to be 1, not " + file.grid[7].indentation);
 		
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -315,8 +317,8 @@ EDITOR.addTest(function htmlTagInString(callback) {
 });
 
 
-EDITOR.addTest(function xmlUnlosedTagColorWeirdness(callback) {
-	EDITOR.openFile("xmlUnlosedTagColorWeirdness.js", "'<h1>foo</h1 '\n'<h2>bar</h2>'", function(err, file) {
+EDITOR.addTest(function xmlUnclosedTagColorWeirdness(callback) {
+	EDITOR.openFile("xmlUnclosedTagColorWeirdness.js", "'<h1>foo</h1 '\n'<h2>bar</h2>'", function(err, file) {
 		
 		var quotes = file.parsed.quotes;
 		

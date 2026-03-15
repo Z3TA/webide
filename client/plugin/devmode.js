@@ -277,7 +277,7 @@ alert("Debug mode enabled!");
 	function runTests() {
 		EDITOR.ctxMenu.hide();
 		
-		EDITOR.runTests(); // Runs all tests
+		EDITOR.runTests(false, true); // Runs all tests
 		}
 	
 	function runOneTest() {

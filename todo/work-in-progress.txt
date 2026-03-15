@@ -6,14 +6,19 @@ git diff -U0 -w --no-color | git apply --cached --ignore-whitespace --unidiff-ze
 
 ---
 
-
-http://127.0.0.1/?treesitter2=true&disable=js_parser#/home/ltest1/wwwpub/test/somejs.js#1
-
-esmodules in headless !?
-
 claude --resume 803610a3-20a2-4e85-baa8-f84953015c9a
 
-Creating a headless runtime so that we can run tests without the browser
+Editing script order so that we can skip some tests that requires the browser in the headless client.
+
+If we get tree-sitter plugin to work decently we might be able to use it for other languages!?
+
+in browser:
+http://127.0.0.1/?treesitter2=true&disable=js_parser
+
+in console:
+node --experimental-vm-modules .\headless-client\index.js "user=ltest1&pw=123&treesitter2=true&disable=js_parser"
+
+
 
 Evaluating cloude code!
 
