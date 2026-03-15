@@ -1,5 +1,5 @@
 
-EDITOR.setTestPriority(1);
+EDITOR.setTestPriority(3);
 
 EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 	//console.log("Test: dontPanicWhenReturningVoid yoyo");
@@ -21,6 +21,14 @@ EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 EDITOR.addTest(function findReturnedObjectLiteral(callback) {
 	EDITOR.openFile("findReturnedObjectLiteral.js", 'function foo() {\nreturn {banana: 1, apple: 2}\n}\n', function(err, file) {
 		
+		if(!file.parsed) throw new Error("The file was not parsed!?");
+
+		if(!file.parsed.functions[0].returns) throw new Error("Function return values doesn't seem to ba parsed!?");
+
+		if(file.parsed.functions[0].returns.length==0) throw new Error("Function returns no values!");
+
+		console.log("file.parsed.functions[0].returns=" + JSON.stringify(file.parsed.functions[0].returns));
+
 		if(!file.parsed.functions[0].returns[0].keys["banana"]) throw new Error("Expected foo to return an object literal with property banana! file.parsed.functions[0]=" + JSON.stringify(file.parsed.functions[0], null, 2));
 		EDITOR.closeFile(file.path);
 		

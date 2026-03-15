@@ -16,11 +16,14 @@
 	Gotcha: Content-Security-Policy prevents running wasm in Chrome !?
 
 */
-(function() {
-	"use strict";
 
-	var Parser;
-	var parsers = {};
+console.log("tree-sitter:loadTreeSitter: importing...");
+import { Parser, Language } from "../../tree-sitter/web-tree-sitter.js";
+
+
+console.log("tree-sitter: loading treesitter.js");
+
+var parsers = {};
 	var treeSitterReady = false;
 	var whenReady = [];
 	var langageIsLoading = {};
@@ -30,10 +33,7 @@
 	};
 
 
-	if(!QUERY_STRING["treesitter"]) {
-		//console.warn("tree-sitter:Not loading TreeSitter parser!");
-		return;
-	}
+	
 
 	EDITOR.plugin({
 		desc: "Treesitter parser",
@@ -201,40 +201,55 @@
 
 	}
 
-	function loadTreeSitter() {
+	async function loadTreeSitter() {
 
-		EDITOR.on("fileOpen", treeSitterFileOpen);
-		EDITOR.on("fileClose", treeSitterFileClose);
-		EDITOR.on("fileChange", treeSitterFileChange);
+	if(!QUERY_STRING["treesitter"]) {
+		console.warn("tree-sitter: Not loading TreeSitter parser!");
+		return;
+	}
 
+	
 
-		console.log("tree-sitter: Loading script...");
-		EDITOR.loadScript("../tree-sitter/tree-sitter.js", function loadedTreeSitter(err) {
-			if(err) alertBox("Unable to load tree-istter! Error: " + err.message);
+		//EDITOR.on("fileOpen", treeSitterFileOpen);
+		//EDITOR.on("fileClose", treeSitterFileClose);
+		//EDITOR.on("fileChange", treeSitterFileChange);
 		
-			Parser = window.TreeSitter;
-			Parser.init().then(ready, initError);
 
-			function ready() {
-				treeSitterReady = true;
-				console.log("tree-sitter: ready!");
-			}
+	await Parser.init();
+	console.log("tree-sitter:loadTreeSitter: tree-sitter is ready!");
 
-			function initError(err) {
-				alertBox("tree-istter parser failed to initilize! Error: " + err.message);
-			}
+	const jsLang = await Language.load("tree-sitter/tree-sitter-javascript2.wasm");
 
-		});
+	const parser = new Parser();
+	parser.setLanguage(jsLang);
+
+	const code = 'function hello(name) { return "Hello " + name; }';
+	const tree = parser.parse(code);
+
+	console.log("tree-sitter:loadTreeSitter: Parsed:", code);
+	console.log("tree-sitter:loadTreeSitter: Root node:", tree.rootNode.toString());
+
+	// Walk the tree
+	function walk(node, depth) {
+		var indent = "  ".repeat(depth);
+		console.log("tree-sitter:loadTreeSitter: " + indent + node.type + " [" + node.startIndex + ".." + node.endIndex + "]");
+		for (var i = 0; i < node.childCount; i++) {
+			walk(node.child(i), depth + 1);
+		}
+	}
+
+	walk(tree.rootNode, 0);
+
+	tree.delete();
+	parser.delete();
+		
 
 	}
 
 	function unloadTreeSitter() {
-		EDITOR.removeEvent("fileOpen", treeSitterFileOpen);
-		EDITOR.removeEvent("fileClose", treeSitterFileClose);
-
-		EDITOR.removeEvent("fileChange", treeSitterFileChange);
+		//EDITOR.removeEvent("fileOpen", treeSitterFileOpen);
+		//EDITOR.removeEvent("fileClose", treeSitterFileClose);
+//EDITOR.removeEvent("fileChange", treeSitterFileChange);
 
 
 	}
-
-})();

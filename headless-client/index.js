@@ -6,15 +6,27 @@
 	(note: we still connect to 127.0.0.1:80 to reach the server from the host)
 
 	Start the headless client:
-	node headless-client/index.js "user=ltest1&pw=123"
+	node --experimental-vm-modules headless-client/index.js "user=ltest1&pw=123"
 
 */
+
+// vm.SourceTextModule (needed for ES module support) requires --experimental-vm-modules.
+// If the flag is missing, re-launch this process with it automatically.
+if(!process.execArgv.includes("--experimental-vm-modules")) {
+	var child_process = require('child_process');
+	var args = ["--experimental-vm-modules"].concat(process.execArgv).concat(process.argv.slice(1));
+	// spawnSync blocks until the child exits, so the rest of this file never runs.
+	var result = child_process.spawnSync(process.execPath, args, {stdio: "inherit"});
+	process.exit(result.status || 0);
+}
 
 var vm = require('node:vm');
 var UTIL = require("../client/UTIL.js");
 
 var scriptTags = 0;
 var scriptTagsLoaded = 0;
+var pendingModuleLoads = 0;
+var pendingAsyncInits = 0;
 
 
 // Need to keep track of all elements so they can get returned by getElementById
@@ -328,8 +340,8 @@ function watchScriptSrc(element) {
 			if(src.slice(0,3) == "../") {
 				path = "client" +  src.slice(2);
 			}
-			
-			dynamicLoadScript(path);
+
+			dynamicLoadScript(path, element);
 		},
 		enumerable: true
 	});
@@ -482,6 +494,18 @@ interfaceContext.setTimeout = setTimeout;
 interfaceContext.clearTimeout = clearTimeout;
 
 
+// Allows VM-context code (e.g. treesitter2) to signal that async init is in
+// progress so doYourThing() waits until it is done before running tests.
+interfaceContext.registerAsyncInit = function registerAsyncInit() {
+	pendingAsyncInits++;
+	var done = false;
+	return function doneInit() {
+		if(done) return;
+		done = true;
+		pendingAsyncInits--;
+	};
+};
+
 interfaceContext.WebAssembly = WebAssembly;
 interfaceContext.fetch = function(file, options) {
 	console.log("fetch: " + JSON.stringify(arguments));
@@ -587,9 +611,10 @@ function wait() {
 
 		if(scriptTags < 20) return wait();
 
-		if(scriptTags == scriptTagsLoaded) doYourThing();
+		if(scriptTags == scriptTagsLoaded && pendingModuleLoads == 0 && pendingAsyncInits == 0) doYourThing();
 		else {
-			console.log("Waiting for scriptTags=" + scriptTags + " to reach scriptTagsLoaded=" + scriptTagsLoaded);
+			console.log("Waiting for scriptTags=" + scriptTags + " to reach scriptTagsLoaded=" + scriptTagsLoaded + " pendingModuleLoads=" + pendingModuleLoads);
+			wait();
 		}
 
 	}
@@ -627,6 +652,16 @@ function doYourThing() {
 	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
 
 	var maxTests = 41;
+
+	//setTimeout(stop, 1000);
+
+	runTests();
+
+	function stop() {
+		process.exit();
+	}
+
+	function runTests() {
 	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {
 
 		//console.log("finished=" + finished);
@@ -646,23 +681,124 @@ function doYourThing() {
 		process.exit(exitCode);
 
 	});
-	
+	}
 }
 
-function dynamicLoadScript(src) {
+function dynamicLoadScript(src, element) {
 
 	if(src == null) showError(new Error("Script has no source!"));
 
-	console.log("Dynamic script load: " + src);
+	//console.log("Dynamic script load: " + src);
 
 	includes.push({
 		path: src
 	});
 
-	includeFile = includes[includes.length-1];
+	var includeFile = includes[includes.length-1];
 
-	loadScript(includeFile);
-	scriptTagsLoaded++;
+	var isModule = (element && element.attributes.type == "module") || isEsModule(includeFile.path);
+
+	if(isModule) {
+		pendingModuleLoads++;
+		loadModuleScript(includeFile).then(function(mod) {
+			pendingModuleLoads--;
+			scriptTagsLoaded++;
+			// Expose all named exports on the VM window so they are
+			// accessible as window.SomeName inside VM scripts
+			if(mod) {
+				Object.keys(mod).forEach(function(key) {
+					interfaceContext.window[key] = mod[key];
+				});
+			}
+			if(element && element.onload) element.onload(null);
+		}).catch(function(err) {
+			pendingModuleLoads--;
+			scriptTagsLoaded++;
+			console.error("Module load failed: " + src + " : " + err.message);
+			if(element && element.onerror) element.onerror(err);
+		});
+	}
+	else {
+		loadScript(includeFile);
+		scriptTagsLoaded++;
+		if(element && element.onload) element.onload(null);
+	}
+}
+
+function isEsModule(filePath) {
+	try {
+		var content = fs.readFileSync(filePath, "utf8");
+		// export { ... } at start of line, or import.meta, or top-level import are unambiguous ES module syntax
+		return /^export\s/m.test(content) || /\bimport\.meta\b/.test(content) || /^import\s/m.test(content);
+	}
+	catch(e) {
+		return false;
+	}
+}
+
+// Cache of already-resolved SyntheticModules keyed by absolute path,
+// so the same dependency is not instantiated twice.
+var moduleCache = {};
+
+async function loadModuleScript(includeFile) {
+	var nodePath = require('path');
+	var absolutePath = nodePath.resolve(includeFile.path);
+	var code = fs.readFileSync(includeFile.path, "utf8");
+
+	// Run the ES module code inside the VM context so it can access
+	// EDITOR, QUERY_STRING, window, console, etc. just like regular scripts.
+	var mod = new vm.SourceTextModule(code, {
+		context: interfaceContext,
+		identifier: absolutePath
+	});
+
+	await mod.link(moduleLinker);
+	await mod.evaluate();
+	return mod.namespace;
+}
+
+// Resolves an import specifier to a SyntheticModule wrapping the native exports.
+// Dependencies of the plugin (e.g. web-tree-sitter.js) don't need VM context access,
+// so we load them via native import() and wrap the result.
+async function moduleLinker(specifier, referencingModule) {
+	var nodePath = require('path');
+	var nodeUrl = require('url');
+
+	var refDir = nodePath.dirname(referencingModule.identifier);
+	var resolvedPath = nodePath.resolve(refDir, specifier);
+
+	if(moduleCache[resolvedPath]) return moduleCache[resolvedPath];
+
+	var fileUrl = nodeUrl.pathToFileURL(resolvedPath).href;
+	var nativeMod = await import(fileUrl);
+
+	// In the browser, Language.load() paths are relative to the page URL (which maps to client/).
+	// In Node.js, they would resolve relative to CWD (the repo root) and miss the client/ prefix.
+	// Patch Language.load to prepend client/ for bare relative paths.
+	if(nativeMod.Language && typeof nativeMod.Language.load == "function") {
+		var originalLoad = nativeMod.Language.load.bind(nativeMod.Language);
+		nativeMod.Language.load = function(path) {
+			if(typeof path == "string" && !nodePath.isAbsolute(path) && !/^(https?:|file:)/.test(path)) {
+				path = "client/" + path;
+			}
+			return originalLoad(path);
+		};
+	}
+
+	var exportNames = Object.keys(nativeMod);
+	var synth = new vm.SyntheticModule(exportNames, function() {
+		var self = this;
+		exportNames.forEach(function(name) {
+			self.setExport(name, nativeMod[name]);
+		});
+	}, { context: interfaceContext });
+
+	// SyntheticModules have no imports of their own — link with a no-op linker.
+	await synth.link(function() {});
+	await synth.evaluate();
+
+	moduleCache[resolvedPath] = synth;
+	return synth;
 }
 
 function loadScript(includeFile) {
