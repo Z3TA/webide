@@ -26,8 +26,13 @@
 		"/plugin/dev/lsp.js",
 		"/plugin/dev/qml.js",
 		"/plugin/dev/test_dialog.js",
-		//"/plugin/dev/treesitter.js",
-		"/plugin/dev/treesitter2.js"
+		//"plugin/xml_parser.js"
+	];
+
+	// These plugins contains es-modules
+	var esmodulesPlugins = [
+		//"/plugin/dev/treesitter.js"
+		"/plugin/dev/treesitter2.mjs"
 	];
 
 	var tests = [
@@ -59,8 +64,10 @@
 			if(EDITOR.settings.devMode) {
 				setTimeout(loadDev, 0);
 				if(!LOW_RAM) {
+					
 					setTimeout(loadOpt, 1000);
 					setTimeout(loadTests, 2000);
+					setTimeout(loadEsModulesPlugins, 0);
 				}
 				else {
 					menuLoadTests = EDITOR.windowMenu.add("Load tests", [S("Editor"), 5000], loadTests);
@@ -89,6 +96,15 @@
 		tests.forEach(EDITOR.loadScript);
 
 	}
+
+	function loadEsModulesPlugins() {
+
+		esmodulesPlugins.forEach(function(path) {
+			EDITOR.loadScript(path, {esmodule: true});
+		});
+
+	}
+
 
 	function loadOpt() {
 		//console.log("plugin_manager: Loading optional plugins...");

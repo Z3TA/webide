@@ -74,6 +74,8 @@
 		desc: "Code highlightning",
 		load: function loadHighlight() {
 			
+			if(typeof Worker == "undefined") return;
+
 			theme = getThemeColors();
 			EDITOR.on("fileOpen", highlightLazyLoad);
 			

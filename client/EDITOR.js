@@ -9721,7 +9721,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 	EDITOR.loadScript = function loadScript(src, options, callback) {
 		
-		console.log("EDITOR.loadScript: src=" + src + " options=" + JSON.stringify(options));
+		//console.log("EDITOR.loadScript: src=" + src + " options=" + JSON.stringify(options));
 
 		if(typeof options == "object") {
 			var dontAsk = options.dontAsk;
@@ -11862,6 +11862,11 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 		//console.log("runTests_5616458984153156: onlyOne=" + onlyOne + " allInSync=" + allInSync + " maxTests=" + maxTests + " allTestsDoneCallback=" + allTestsDoneCallback);
 
+		if(onlyOne == undefined) onlyOne = true;
+		if(maxTests == undefined) maxTests = 1;
+		if(allInSync == undefined) allInSync = false;
+
+
 		if(EDITOR.openDialogs.length > 0) return alert("Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
 		
 		EDITOR.dashboard.hide(true);
@@ -11940,16 +11945,16 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 			//console.log("doTheTests: testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
 
-			/*
-				var testFunctions = [];
+			
+			var testFunctions = [];
 				for (var i=0; i<testsToRun; i++) {
 				testFunctions.push(EDITOR.tests[i]);
 				}
 				testFunctions = testFunctions.map(function(f) {
 				return UTIL.getFunctionName(f.fun) + " (" + f.order + ") parallel=" + f.parallel + ": " + f.text;
 				});
-				console.log("doTheTests: testFunctions=" + JSON.stringify(testFunctions, null, 2));
-			*/
+				//console.log("doTheTests: testFunctions=" + JSON.stringify(testFunctions, null, 2));
+			
 
 		if(testsToRun == 1) {
 			for (var i=0; i<EDITOR.tests.length; i++) {
@@ -12054,7 +12059,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			function testResult(result) {
 				currentlyInParallel--;
 				
-				//console.log("testInfo: Testresult: " + test.text + " result:" + (result ? "SUCCESS" : "FAIL!"));
+				console.log("testInfo: Testresult: " + test.text + " result:" + (result ? "SUCCESS" : "FAIL!"));
 				
 				if(testsCompleted.indexOf(test.text) != -1) {
 					throw new Error("Test called callback more then once, or there's two tests with the same name: " + test.text);

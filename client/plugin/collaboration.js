@@ -208,7 +208,7 @@
 	
 	function setAlias(msg) {
 
-		console.log("setAlias: msg=", msg);
+		//console.log("setAlias: msg=", msg);
 
 		if(typeof msg == "string") {
 			var question = msg + "\n\nSet an alias for this device to let collaborators know who you are";

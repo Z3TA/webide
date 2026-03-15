@@ -90,7 +90,7 @@
 	"use strict";
 	
 	if(QUERY_STRING["disable"] && QUERY_STRING["disable"].indexOf("js_parser") != -1) {
-		console.warn("js_parser disable by QUERY_STRING disable=" + QUERY_STRING["disable"]);
+		//console.warn("js_parser disable by QUERY_STRING disable=" + QUERY_STRING["disable"]);
 		return;
 	}
 
