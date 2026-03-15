@@ -112,6 +112,7 @@
 		fileExtensions: [
 			"",
 			"js",
+			"mjs",
 			"ts",
 			"jsx",
 			"tsx",
