@@ -1,56 +1,89 @@
-
 function getArg(word) {
-	
+
 	/*
-		Searches the process arguments for 
+		Searches the process arguments for a flag and its optional value.
 		ex: word = ["p", "papa", "pap"];
-		
-		-p 123 
-		--papa 123 
+
+		-p 123
+		-p=123
+		--papa 123
 		--pap 123
-		--papa=123 
+		--papa=123
 		--pap=123
+		--papa= 123       (empty= takes the next token)
+		--papa            (no value -> true)
+
+		Boolean values:
+		false / no  -> false
+		true / yes  -> true
+
+		Underscores and hyphens in option names are treated as equivalent.
+		If the same flag is given multiple times, the last one wins.
 	*/
-	
-	var args = process.argv.join(" ");
-	
+
+	var argv = process.argv.slice(2);
+
 	if(typeof word == "string") {
 		word = [word];
 	}
-	
+
 	if(word.length == 0) throw new Error("Need at least one word to find an argument!");
-	
-	var regexStr = "( -" + word[0];
-	for(var i=1; i<word.length; i++) regexStr += "| --" + word[i] + "=";
-	regexStr += ")\\s?([^\\s\"']+|\"([^\"]*)\"|'([^']*)')?"
-	// https://stackoverflow.com/questions/366202/regex-for-splitting-a-string-using-space-when-not-surrounded-by-single-or-double
-	
-	//console.log("regexStr=" + regexStr);
-	
-	var argReg = new RegExp(regexStr, "i");
-	
-	var match = args.match(argReg);
-	//console.log("match=" + JSON.stringify(match));
-	if(match !== null) {
+
+	function normalize(name) {
+		return String(name).replace(/^-+/, "").replace(/_/g, "-").toLowerCase();
+	}
+
+	function isValueToken(token) {
+		if(token === undefined) return false;
+		// Negative numbers (e.g. -1) are still treated as values.
+		return token.charAt(0) != "-" || /^-\d/.test(token);
+	}
+
+	var wanted = {};
+	for(var w=0; w<word.length; w++) {
+		wanted[normalize(word[w])] = true;
+	}
+
+	var found = false;
+	var result = undefined;
+
+	for(var i=0; i<argv.length; i++) {
+		var arg = argv[i];
+		if(typeof arg != "string" || arg.length < 2 || arg.charAt(0) != "-") continue;
+
+		var body = arg.replace(/^-+/, "");
+		if(!body) continue;
+
+		var eqIndex = body.indexOf("=");
+		var key = eqIndex == -1 ? body : body.slice(0, eqIndex);
+		if(!wanted[normalize(key)]) continue;
+
 		var value;
-		//console.log("match.length=" + match.length);
-		for(var i=match.length; i>-1; i--) {
-			//console.log("i=" + i + " => " + match[i]);
-			if( match[i] !== undefined ) {
-				value = match[i];
-				break;
+		if(eqIndex != -1) {
+			value = body.slice(eqIndex + 1);
+			// --flag= followed by a value token behaves like --flag val
+			if(value === "" && isValueToken(argv[i + 1])) {
+				value = argv[i + 1];
+				i++;
 			}
 		}
-		//console.log("value=" + value);
-		if(value === undefined) return true;
-		else if(value === "false") return false;
-		else if(value === "true") return true;
-		else if(value === "no") return false;
-		else if(value === "yes") return true;
-		else return value;
+		else {
+			var next = argv[i + 1];
+			// Only consume the next token as a value if it does not look like another option.
+			if(isValueToken(next)) {
+				value = next;
+				i++;
+			}
+		}
+
+		if(value === undefined) result = true;
+		else if(value === "false" || value === "no") result = false;
+		else if(value === "true" || value === "yes") result = true;
+		else result = value;
+		found = true;
 	}
-	else return undefined;
-	
+
+	return found ? result : undefined;
 }
 
 module.exports = getArg;

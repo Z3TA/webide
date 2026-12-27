@@ -46,6 +46,7 @@ var module_chownr = require("chownr");
 var module_child_process = require('child_process');
 var module_path = require("path");
 var module_letsencrypt = require("../shared/letsencrypt.js");
+var module_sslConfig = require("../shared/sslConfig.js");
 var module_os = require("os");
 var module_sockJs = require("sockjs");
 var module_http = require("http");
@@ -276,13 +277,43 @@ var INTERNAL_USERWORKER_REQ_ID = 0;
 
 var HTTP_SERVER;
 
-var USE_HTTPS = !!(getArg(["ssl", "https"]) || false); // Only use for local development! Run a HTTPS proxy in production (nginx) because Node.JS is too slow!
+var NO_HTTPS = !!getArg(["no-ssl", "nossl", "no-https", "nohttps", "http"]);
+var EXPLICIT_HTTPS = !!getArg(["ssl", "https"]);
+var SSL_CONFIG_PATH = getArg(["ssl-config", "ssl-config-path"]);
+if(typeof SSL_CONFIG_PATH != "string" || !SSL_CONFIG_PATH) SSL_CONFIG_PATH = module_sslConfig.DEFAULT_SSL_CONFIG_PATH;
 
+var SSL_CONFIG = null;
+var SSL_CONFIG_ERROR = null;
+if(!NO_HTTPS) {
+	var sslConfigLoaded = module_sslConfig.loadValidSslConfig(SSL_CONFIG_PATH);
+	if(sslConfigLoaded.exists && sslConfigLoaded.error) SSL_CONFIG_ERROR = sslConfigLoaded.error;
+	else if(sslConfigLoaded.config) SSL_CONFIG = sslConfigLoaded.config;
+}
+
+// Local/LAN mode: when --username and --password are given, automatically use HTTPS
+// if get-ssl-domain.js has saved a valid domain + certificate + key config.
+var USE_HTTPS = EXPLICIT_HTTPS && !NO_HTTPS;
+if(SSL_CONFIG && USERNAME && PASSWORD && !NO_HTTPS) USE_HTTPS = true;
+
+if(SSL_CONFIG_ERROR && !NO_HTTPS) {
+	log("SSL config " + SSL_CONFIG_PATH + " cannot be used: " + SSL_CONFIG_ERROR.message, WARN);
+	if(EXPLICIT_HTTPS) {
+		log("Run 'node get-ssl-domain.js' to create a new SSL config, or omit --ssl/--https to start with HTTP.", NOTICE);
+		process.exit(1);
+	}
+}
+if(USE_HTTPS && !SSL_CONFIG) {
+	log("HTTPS requested but no valid SSL config was found at " + SSL_CONFIG_PATH, WARN);
+	log("Run 'node get-ssl-domain.js' to register a free domain and get a Let's Encrypt certificate.", NOTICE);
+	process.exit(1);
+}
 // Use -ip "::" or -ip "0.0.0.0" to make it listen on unspecified addresses.
 var HTTP_IP = getArg(["ip", "ip"]) || DEFAULT.http_ip;
 
 // On some systems (Mac) you need elevated privilege (sudo) to listen to ports below 1024
-var HTTP_PORT = getArg(["port", "port"]) || DEFAULT.editor_http_port; 
+var PORT_ARG = getArg(["p", "port"]);
+if(typeof PORT_ARG != "string" || !PORT_ARG) PORT_ARG = undefined;
+var HTTP_PORT = PORT_ARG || (USE_HTTPS ? 443 : DEFAULT.editor_http_port);
 //if(!UTIL.isNumeric(HTTP_PORT)) throw new Error("HTTP_PORT=" + HTTP_PORT + " is not a numeric value! process arguments=" + process.argv.join(" "))
 
 // For generating URL's
@@ -295,7 +326,12 @@ var HOSTNAME = getArg(["host", "host", "hostname"]) || HTTP_IP; // Same as "serv
 	DOMAIN is a public domain name
 */
 
-var DOMAIN = getArg(["tld", "tld"]) || getArg(["domain", "domain"]) || HOSTNAME;
+var DOMAIN = getArg(["tld", "tld"]) || getArg(["domain", "domain"]) || getArg(["host", "host", "hostname"]) || (SSL_CONFIG && SSL_CONFIG.domain) || HOSTNAME;
+
+if(USE_HTTPS) {
+	log("Using HTTPS with domain=" + DOMAIN + " (certificate expires " + (SSL_CONFIG.expiresAt || "unknown") + ")", NOTICE);
+	if(SSL_CONFIG.staging) log("WARNING: SSL config was issued by Let's Encrypt staging and is NOT trusted by browsers!", WARN);
+}
 
 //console.log("DOMAIN=" + DOMAIN);
 //console.log("HOSTNAME=" + HOSTNAME);
@@ -1797,10 +1833,10 @@ function main() {
 		wsServer.on("connection", sockJsConnection);
 		
 		if(USE_HTTPS) {
-			// Note: You should never share your private key(s)!
+			// Certificate and key come from the config written by get-ssl-domain.js
 			var httpsOptions = {
-				cert: module_fs.readFileSync("fullchain.pem"),
-				key: module_fs.readFileSync("privkey.pem")
+				cert: SSL_CONFIG.cert,
+				key: SSL_CONFIG.key
 			};
 			HTTP_SERVER = module_https.createServer(httpsOptions, handleHttpRequest);
 		}
@@ -1823,19 +1859,14 @@ function main() {
 		else log("Not a IPv4 address");
 		
 		
-		if(USE_HTTPS) {
-			HTTP_SERVER.listen(443, HTTP_IP);
-		}
-		else {
-			HTTP_SERVER.listen(HTTP_PORT, HTTP_IP);
-		}
+		HTTP_SERVER.listen(HTTP_PORT, HTTP_IP);
 		
 		wsServer.installHandlers(HTTP_SERVER, {prefix:'/webide'});
 		
 		if(HTTP_IP == "127.0.0.1" && (typeof process.getuid == "undefined" || process.getuid() != 0)) openStdinChannel();
 		else log("Not opening stdin channel! HTTP_IP=" + " USERNAME=" + USERNAME + " process.getuid()=" + process.getuid(), DEBUG);
 
-		log("Editor backend/server running on URL/address: http://" + makeUrl() + "", IMPORTANT);
+		log("Editor backend/server running on URL/address: " + (USE_HTTPS ? "https" : "http") + "://" + makeUrl() + "", IMPORTANT);
 		
 		
 		if(HTTP_IP != "127.0.0.1" && !NO_BROADCAST) {
@@ -2054,6 +2085,11 @@ function openRemoteFileServer() {
 	*/
 	
 	var StringDecoder = module_string_decoder.StringDecoder;
+
+	if(SSL_CONFIG) {
+		startRemoteFileServer("tls", Buffer.from(SSL_CONFIG.key), Buffer.from(SSL_CONFIG.cert));
+		return;
+	}
 
 	module_fs.readFile(TLS_KEY_PATH, function(err, tlsKey) {
 		if(err) {
@@ -2483,7 +2519,7 @@ function broadcast(myIp) {
 	// Listen to and answer broadcast messages
 	// http://stackoverflow.com/questions/6177423/send-broadcast-datagram
 	
-	var serverAdvertiseMessage = "WebIDE server url: " + makeUrl();
+	var serverAdvertiseMessage = "WebIDE server url: " + (USE_HTTPS ? "https" : "http") + "://" + makeUrl();
 	
 	log(serverAdvertiseMessage);
 	
@@ -5099,11 +5135,13 @@ function makeUrl(endPoint) {
 	if( DOMAIN || HOSTNAME ) url += (DOMAIN || HOSTNAME);
 	else url += ip;
 	
+	var isDefaultPort = USE_HTTPS ? (PUBLIC_PORT == 443) : (PUBLIC_PORT == 80);
+	
 	if(PUBLIC_PORT.toString().charAt(0) == "/") {
 		// Port is a unix socket!
 		// Assume default port
 	}
-	else if(PUBLIC_PORT != 80) url += ":" + PUBLIC_PORT;
+	else if(!isDefaultPort) url += ":" + PUBLIC_PORT;
 	
 	url += "/";
 	

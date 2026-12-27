@@ -37,7 +37,9 @@ or run `./start.js` to start the client in a webview (recommended)
 ```
 node server/server.js --ip=192.168.122.50 --username=admin --password=admin
 ```
-Replace username and password, and the IP with your public IP-address.
+Replace username and password, and the IP with your public or LAN IP-address.
+
+tip: Register a dummy domain and SSL cert: `node get-ssl-domain.js` and it will automatically use httpS/SSL!
 
 (If you want to allow many users to signup/login you need to setup the editor as a [cloud IDE](#cloudIDE).)
 
@@ -198,6 +200,16 @@ or if you have a newer version of Samsung Dex you can change it in:
 Settings > General Management > Language and Input > Physical Keyboard
 
 
+Use httpS/SSL when running on LAN
+---------------------------------
+Register a dummy domain and SSL cert: `node get-ssl-domain.js`
+Then start the server as usual and it will automatically communicate over httpS/SSL.
+Look for your domain in the server log:
+```
+Editor backend/server running on URL/address: https://your-domain.dynv6.net
+```
+
+
 Run the editor on a computer/server that is behind a firewall NAT/router or without a public IP
 -----------------------------------------------------------------------------------------------
 When starting the server from command line/prompt, specify a code/name in -nat-code argument/flag. Example:
@@ -205,7 +217,6 @@ When starting the server from command line/prompt, specify a code/name in -nat-c
 node server/server.js -nat-code mysecret --username=myuser --password=123
 ```
 Then you can access your computer/server via https://webide.se/?nat_code=mysecret
-
 
 
 

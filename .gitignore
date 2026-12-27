@@ -22,3 +22,5 @@ hosted_chrome_app/webide.zip
 guides/preview/*
 guides/ssgconf.json
 dropbox/*
+
+/ssl-config.json

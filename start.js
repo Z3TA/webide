@@ -292,7 +292,7 @@ function broadcast() {
 		
 		message = message.toString("utf8");
 		
-		var matchUrl = message.match(/webide server url: (https?):\/\/(\d{1,3}.\d{1,3}.\d{1,3}.\d{1,3}):?(\d*)?/);
+		var matchUrl = message.match(/webide server url: (https?):\/\/([^\s:\/]+)(?::(\d+))?/i);
 		
 		if(matchUrl) {
 			var proto = matchUrl[1];
@@ -448,15 +448,15 @@ function startClient(ip, port, proto) {
 	console.time("startClient");
 		
 		
-	if(port == undefined) port = LOCAL_SERVER_PORT;
+	if(proto == undefined) proto = "http";
+	if(port == undefined) port = (proto == "https" ? "443" : LOCAL_SERVER_PORT);
 	if(ip === undefined) ip = LOCAL_SERVER_IP;
 	
+	var isDefaultPort = (proto == "https" && port == "443") || (proto == "http" && port == "80");
 	var portPart = "";
+	if(port != undefined && port != "" && !isDefaultPort) portPart = ":" + port;
 	
-	if(port != undefined && port != "80") portPart = ":" + port;
-	
-	if(proto == undefined) proto = "http";
-	var url = "http://" + ip + portPart + "/";
+	var url = proto + "://" + ip + portPart + "/";
 	
 	var nwRuntime = "";
 	var platform = process.platform;
@@ -542,7 +542,7 @@ function startClient(ip, port, proto) {
 				log("Successfully started program=" + program);
 				log("If the program however failed to start,");
 				log("open your favorite browser and navigate to the URL below:");
-				log(proto + "://" + ip + ":" + port);
+				log(proto + "://" + ip + (isDefaultPort ? "" : ":" + port));
 				
 				programStarted = true;
 				
