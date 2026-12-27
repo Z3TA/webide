@@ -72,7 +72,7 @@ apt-get install dnsutils -y
 
 
 echo "#webide: Installing archive extractor utilities"
-apt-add-repository multiverse && apt-get update
+# Debian 12: no "multiverse" repo (that is Ubuntu only), so no apt-add-repository
 apt-get install zip -y
 apt-get install unzip -y
 apt-get install unrar -y || true
@@ -127,14 +127,24 @@ apt-get install systemd -y
 # edit the service you want emails for and add OnFailure=status-email-user@%n.service to the [Unit] section. 
 # %n passes the unit's name to the template.
 echo "#webide: Installing status-email-user@.service"
+# ssmtp IS available in Debian 12 (bookworm) - use plain ssmtp (systemd-email.sh calls "ssmtp -t")
 apt-get install ssmtp -y
-echo "mailhub=z$SMTP_SERVER:$SMTP_PORT" >> /etc/ssmtp/ssmtp.conf
+cat > /etc/ssmtp/ssmtp.conf <<SSMTPCONF
+# Config file for ssmtp / used by /usr/local/bin/systemd-email.sh
+root=root@$HOSTNAME
+mailhub=$SMTP_SERVER:$SMTP_PORT
+hostname=$HOSTNAME
+rewriteDomain=$HOSTNAME
+FromLineOverride=YES
+SSMTPCONF
+chmod 644 /etc/ssmtp/ssmtp.conf
 cp etc/systemd/systemd-email.sh /usr/local/bin/
 chmod 774 /usr/local/bin/systemd-email.sh
 
 cp ./etc/systemd/status-email-user@.service /etc/systemd/system/status-email-user@.service
 sed -i "s/zeta@zetafiles.org/$ADMIN_EMAIL/g" /etc/systemd/system/status-email-user@.service
-systemctl enable status-email-user@.service
+# systemctl is not running inside a Docker build, but "enable" still works offline
+systemctl enable status-email-user@.service || true
 
 
 
@@ -143,7 +153,8 @@ echo "#webide: Installing webide.service"
 cp etc/systemd/webide.service /etc/systemd/system/webide.service
 sed -i "s/webide.se/$HOSTNAME/g" /etc/systemd/system/webide.service
 sed -i "s/zeta@zetafiles.org/$ADMIN_EMAIL/g" /etc/systemd/system/webide.service
-systemctl enable webide
+# systemctl is not running inside a Docker build, but "enable" still works offline
+systemctl enable webide || true
 # systemctl daemon-reload
 
 # Signup service to let users signup
@@ -152,13 +163,13 @@ echo "#webide: Installing webide_signup.service"
 echo "#webide: Automatic signup available at: http://$HOSTNAME/signup/signup.htm"
 cp etc/systemd/webide_signup.service /etc/systemd/system/webide_signup.service
 sed -i "s/webide.se/$HOSTNAME/g" /etc/systemd/system/webide_signup.service
-systemctl enable webide_signup
+systemctl enable webide_signup || true
 
 
 # Install Service that let users run nodejs micro-services
 echo "#webide: Installing webide_nodejs_init.service"
 cp etc/systemd/webide_nodejs_init.service /etc/systemd/system/webide_nodejs_init.service
-systemctl enable webide_nodejs_init
+systemctl enable webide_nodejs_init || true
 
 
 # Install Node.js ( just so we can then install n )
@@ -170,12 +181,15 @@ apt update && apt install -y nodejs
 # Allow users to swtich between Node.js versions
 npm install -g n
 #chmod 700 /usr/lib/node_modules/n/bin/n
-n 0
-n 10
-n 12
-n 14
-n 16
-n 18
+# n 0 is very old (0.10.x) and often fails to download on new glibc - tolerate failures
+for v in 0 10 12 14 16 20 22 18; do
+    n $v || echo "#webide: WARNING: n $v failed to install (skipping)"
+done
+# node 18 is installed last on purpose so it stays the active default (matches .nvmrc and the versions server.js tests against)
+# Make sure nodejs is available for the rest of the script
+export N_PREFIX=
+hash -r
+which node || { echo "#webide: ERROR: node missing after n installs"; exit 1; }
 
 # Install Nginx (needed to let users have their own home page under user.yourdomain.com)
 echo "#webide: Installing Nginx"
@@ -230,38 +244,20 @@ echo "#webide: Installing Git"
 apt-get install git -y
 
 echo "#webide: Installing Python"
-apt-get install python -y
+apt-get install python3 python3-pip python3-venv -y
 
 echo "#webide: Installing hggit for Mercruial"
-apt-get install python-pip -y || true
-# Fix problems with Python
-apt -f install -y
-# Yes, again, because of Python issues
-apt-get install python-pip -y || true
-# For Ubuntu 20
-apt-get install python3-pip -y
-
-pip install hg-git
-# Ubuntu 18 and earlier
-apt-get install python-brotli -y || true
-# Ubuntu 20
-# todo: python-brotli does not exist in Ubuntu 20 ! Will hggit work!?
-
 # The official hggit package seem to be broken. Install directly from source:
 cd /tmp/
 hg clone https://foss.heptapod.net/mercurial/hg-git/
 cd hg-git
-python3 -m pip install .
+# Debian 12 (Python 3.11) marks the system python as externally managed (PEP 668)
+python3 -m pip install . --break-system-packages || python3 -m pip install .
 cd ..
 rm -rf /tmp/hg-git
 
 
 echo "#webide: Installing Letsencrypt's certbot"
-# For Ubuntu 18 and earlier
-#apt-get install software-properties-common -y
-#add-apt-repository ppa:certbot/certbot -y
-#apt-get update
-#apt-get install python-certbot-nginx -y
 
 # For Ubuntu 20
 apt-get install certbot python3-certbot-nginx -y

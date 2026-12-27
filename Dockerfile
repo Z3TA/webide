@@ -5,11 +5,21 @@
 # docker build -t cloudide --build-arg DOMAIN=d80.$(whoami).webide.se --build-arg EMAIL=editor@webtigerteam.com .
 # 
 # if we got Nginx to work: (would need dedicated IP inside cloud ide, todo: give each user their own IPv6 and allow tcp/udp)
-# docker run -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -p 80:80 cloudide
+# docker run -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide
 # Without Nginx (jush a bash shell)
-# docker run -it -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -p 80:80 cloudide
+# docker run -it -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide
+#
+# NOTE: always add "-v /srv/webide/node_modules" (anonymous volume) so npm install
+# inside the container uses Linux-native modules and never writes over the host's
+# macOS node_modules (native modules like posix/node-pty are platform-specific).
+# docker run -itd --name cloudide-test -v /Users/johan/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 cloudide bash
+# docker exec -it cloudide-test bash
+# .dockerignore keeps host node_modules/.git/ssl-config.json out of the image.
 # 
 # Inside the container:
+# cd /srv/webide
+# npm ci   (first run only; needs the anonymous volume from above, not the host's node_modules)
+# service mariadb start
 # ip a
 # (take note of the ip and change it below)
 # node server/server.js --trace-deprecation --hostname=d80.johan.webide.se -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 172.17.0.2 &
@@ -30,7 +40,10 @@
 
 # FROM must be the first instruction!
 #FROM ubuntu:bionic
-FROM debian:11.6
+#FROM debian:11.6
+FROM debian:12
+
+ENV DEBIAN_FRONTEND=noninteractive
 
 ARG DOMAIN=d80.johan.webide.se
 ENV DOMAIN=${DOMAIN}
@@ -73,5 +86,5 @@ EXPOSE 80
 
 # docker exec -it cloudide bash
 # or without Nginx:
-# docker run -it -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -p 80:80 cloudide
+# docker run -it -v /home/$(whoami)/repo/jzedit/:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide
 

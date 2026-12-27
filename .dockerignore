@@ -1,0 +1,21 @@
+.git
+.gitignore
+.hgignore
+
+# Host node_modules are macOS/Mach-O native modules; they break Linux containers.
+# The container installs its own (Linux) modules into an anonymous volume at runtime.
+node_modules
+**/node_modules
+
+# Secrets - never copy into image layers
+ssl-config.json
+*.pem
+*.key
+
+# Large files we might not need inside the container
+gcsf_ubuntu18
+testfile.txt
+
+# Editor/OS cruft
+.DS_Store
+*.swp

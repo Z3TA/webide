@@ -1,8 +1,12 @@
 /*
 	Run the server in Docker:
 	docker build .
-	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -p 80:80 cloudide bash
-	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 172.17.0.2
+	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash   or  docker run -it -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash)
+	
+	Inside the container:
+	npm ci   (first run only; the anonymous volume keeps Linux modules out of the host's node_modules)
+	service mariadb start
+	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 0.0.0.0
 	(note: we still connect to 127.0.0.1:80 to reach the server from the host)
 
 	Start the headless client:
@@ -180,7 +184,7 @@ function createElement(elementType) {
 
 	el.getElementsByClassName = function getElementsByClassName(className) {
 		var allChildren = findAllChildren(el.childNodes);
-		return allChildren.filter( el => el.attributes.class.hasOwnProperty(className) );
+		return allChildren.filter( el => el.attributes && el.attributes.class && el.attributes.class.hasOwnProperty(className) );
 	},
 
 
@@ -386,7 +390,7 @@ interfaceContext.document = {
 		return null;
 	},
 	getElementsByClassName: function getElementsByClassName(className) {
-		return allElements.filter( el => el.attributes.class.hasOwnProperty(className) );
+		return allElements.filter( el => el.attributes && el.attributes.class && el.attributes.class.hasOwnProperty(className) );
 	},
 	cookie: "deviceAlias=headless;",
 	createElement: createElement,
