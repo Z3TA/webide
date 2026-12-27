@@ -7,7 +7,7 @@
 		desc: "Show web site stats on dashboard",
 		load: function loadWebsiteStats() {
 			CLIENT.on("loginSuccess", function pageViewStatsMaybe(login) {
-				if(login.tld) {
+				if(login.cloud) {
 					EDITOR.dashboard.announceWidget(createPageViewStatWidget);
 				}
 			});

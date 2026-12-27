@@ -54,7 +54,7 @@ windowMenu.hide();
 	}
 	
 	function checkDockerStatus(login) {
-		if(!login.tld) {
+		if(!login.cloud) {
 			//console.warn("Disabling Docker plugin");
 			EDITOR.disablePlugin("Docker", true);
 return;

@@ -326,7 +326,7 @@ var HOSTNAME = getArg(["host", "host", "hostname"]) || HTTP_IP; // Same as "serv
 	DOMAIN is a public domain name
 */
 
-var DOMAIN = getArg(["tld", "tld"]) || getArg(["domain", "domain"]) || getArg(["host", "host", "hostname"]) || (SSL_CONFIG && SSL_CONFIG.domain) || HOSTNAME;
+var DOMAIN = getArg(["tld", "tld"]) || getArg(["domain", "domain"]) || getArg(["host", "host", "hostname"]) || (SSL_CONFIG && SSL_CONFIG.domain) || CLOUD_IDE || HOSTNAME;
 
 if(USE_HTTPS) {
 	log("Using HTTPS with domain=" + DOMAIN + " (certificate expires " + (SSL_CONFIG.expiresAt || "unknown") + ")", NOTICE);
@@ -337,8 +337,10 @@ if(USE_HTTPS) {
 //console.log("HOSTNAME=" + HOSTNAME);
 
 
-var CLOU_IDE = getArg(["cloudide", "cloudide"]); // Should be the "fake" TLD... Faking that we are running as a cloud ide, useful when testing
-//console.log("CLOU_IDE=" + CLOU_IDE);
+var CLOUD_IDE = getArg(["cloudide", "cloudide"]); // Should be the "fake" TLD... Faking that we are running as a cloud ide, useful when testing
+//console.log("CLOUD_IDE=" + CLOUD_IDE);
+
+var CLOUD = getArg(["cloud", "cloud"]) || !!CLOUD_IDE; // To tell for sure if running as a cloud ide (then client will assume some extra features exist)
 
 //process.exit();
 
@@ -3241,12 +3243,9 @@ function sockJsConnection(connection) {
 									homeDir: homeDir, 
 									id: uid, 
 									ip: HTTP_IP,
-									version: EDITOR_VERSION
+									version: EDITOR_VERSION,
+									cloud: CLOUD
 								};
-								
-								// Only give tld when running as a cloud editor!
-								if(!USERNAME) userWorkerInfo.tld = DOMAIN || HOSTNAME;
-								// if a username is provided in server.js arguments, then we are running as a local desktop editor
 								
 								log("User userConnectionName=" + userConnectionName + " sending identify to worker process", DEBUG);
 								USER_WORKERS[userConnectionName].send({identify: userWorkerInfo});
@@ -3281,7 +3280,7 @@ function sockJsConnection(connection) {
 								editorVersion: EDITOR_VERSION,
 								platform: process.platform,
 								homeDir: (VIRTUAL_ROOT) ? "/" : homeDir,
-								tld: (!USERNAME || CLOU_IDE) && (CLOU_IDE || DOMAIN)
+								cloud: CLOUD
 							};
 							
 							userClientInfo.installDirectory = __dirname.replace(/server$/, "");
@@ -5193,7 +5192,8 @@ function createUserWorker(username, uid, gid, homeDir, groups, rootPath) {
 		EDITOR: "webide", // Assume bin/webider is copied to /usr/local/bin/
 		VISUAL: "webide",
 		UID: uid,
-		GID: gid
+		GID: gid,
+			DISPLAY: ":1000" // For example if running inside Docker (will be overwritten in cloude/netns)
 	}
 	
 	// The paths will be checked in order (so put local first)

@@ -76,7 +76,7 @@
 			function checkDbServiceOnceLoggedIn(login) {
 				CLIENT.removeEvent("loginSuccess", checkDbServiceOnceLoggedIn);
 
-if(!login.tld) {
+				if(!login.cloud) {
 					//console.warn("Disabling DB plugin");
 EDITOR.disablePlugin("Mange SQL databases", true);
 return;

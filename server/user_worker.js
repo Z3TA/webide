@@ -250,7 +250,7 @@ user.identify = function identify(info) {
 	user.rootPath = info.rootPath;
 	user.defaultWorkingDirectory = info.homeDir;
 	user.homeDir = info.homeDir;
-	user.tld = info.tld;
+	user.cloud = info.cloud;
 	user.ip = info.ip;
 	user.version = info.version;
 
@@ -1958,7 +1958,7 @@ if(rootFolder) {
 			console.log("nodeScriptOptions=" + JSON.stringify(nodeScriptOptions));
 			
 
-if(user.tld) {
+			if(user.cloud) {
 			var watchDir = UTIL.joinPaths(HOME, 'sock/');
 				// Watch for new unix named pipes (unix sockets) so we can delete them when the script stops
 				var fs = require("fs");

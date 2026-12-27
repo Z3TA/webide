@@ -6382,18 +6382,18 @@ posX = EDITOR.width - offsetWidth;
 					solution: Use /noVNC and add Access-Control-Allow-Origin * to port.user.domain.tld
 				*/
 				
-if(EDITOR.user.domain) {
-// Certificate might not yet have been registered, so we use http:
-// If you would use the TLD and the domain would not yet have been registered we would get cert errors
-					//var urlHost = "http://" + EDITOR.user.domain + "/vnc_/";
-					var urlHost = "noVNC/";
-					var hostQuery = EDITOR.virtualDisplay.port + "." + EDITOR.user.domain;
+				// note: we might still be using a domain, even if not in cloud editor, but cloud editor always have the user's name in the domain like "username.webide.se"
+				if(EDITOR.user.cloud) {
+					var hostQuery = EDITOR.virtualDisplay.port + "." + EDITOR.user.name + "." + window.location.hostname;
 				}
 				else {
-					var urlHost = "noVNC/";
 					var hostQuery = window.location.hostname + "&port=" + EDITOR.virtualDisplay.port;
 				}
 				
+				console.log("EDITOR: hostQuery=" + hostQuery);
+
+				var urlHost = "noVNC/";
+
 					var url = urlHost + "vnc.html?host=" + hostQuery + "&autoconnect=true"
 				
 					// If we set a password, the user will never get the password prompt!
@@ -11482,7 +11482,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				name: login.user,
 				homeDir: login.homeDir,
 				platform: login.platform,
-				domain: login.tld && (login.user + "." + login.tld)
+				cloud: login.cloud
 			};
 
 			if(login.netnsIP) EDITOR.user.netnsIP = login.netnsIP;

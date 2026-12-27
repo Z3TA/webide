@@ -1819,7 +1819,7 @@ for(var i=0; i<options.length; i++) {
 					// If the editor is run with file:// protocol we don't have to use the serve API to view the preview
 					// Provided that the preview url is not a ftp/sft/ftps url
 					
-					console.log("ssg: site.preview=" + site.preview + " EDITOR.user=" + EDITOR.user + " EDITOR.user.homeDir=" + EDITOR.user.homeDir + " EDITOR.user.domain=" + EDITOR.user.domain + " inWWWpub?" + (site.preview.indexOf(EDITOR.user.homeDir + "wwwpub") != -1) );
+					console.log("ssg: site.preview=" + site.preview + " EDITOR.user=" + EDITOR.user + " EDITOR.user.homeDir=" + EDITOR.user.homeDir + " EDITOR.user.cloud=" + EDITOR.user.cloud + " inWWWpub?" + (site.preview.indexOf(EDITOR.user.homeDir + "wwwpub") != -1) );
 					
 					if(resolvePath(site, site.preview).match(/^(ftp|sftp|ftps):/i)) {
 						alertBox("Preview uploaded to: " + site.preview);
@@ -1829,9 +1829,9 @@ for(var i=0; i<options.length; i++) {
 						// Don't have to serve
 						previewServed(resolvePath(site, site.preview));
 					}
-					else if(EDITOR.user && EDITOR.user.homeDir && EDITOR.user.domain && site.preview.indexOf(EDITOR.user.homeDir + "wwwpub/") != -1) {
+					else if(EDITOR.user && EDITOR.user.homeDir && EDITOR.user.cloud && site.preview.indexOf(EDITOR.user.homeDir + "wwwpub/") != -1) {
 						// Serve from wwwpub
-						var previewUrl = "http://" + EDITOR.user.domain + "/" + site.preview.replace(EDITOR.user.homeDir + "wwwpub/", "");
+						var previewUrl = "http://" + EDITOR.user.name + "." + window.location.hostname + "/" + site.preview.replace(EDITOR.user.homeDir + "wwwpub/", "");
 						previewServed(previewUrl);
 					}
 					else {
@@ -2862,7 +2862,7 @@ whenAllFilesReloaded();
 			"repository": "https://hg.webtigerteam.com/test",
 			"repoUser": EDITOR.user.name,
 			"repoPw": "",
-			"url": "http://" + EDITOR.user.domain + "/test/"
+			"url": "http://" + EDITOR.user.name + "." + window.location.hostname + "/test/"
 		}
 
 		var cfgPath = UTIL.joinPaths(homeDir,"test-ssg-cfg.json");

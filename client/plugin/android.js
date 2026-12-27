@@ -41,7 +41,7 @@ EDITOR.discoveryBar.remove(discoveryBarIcon);
 	});
 	
 	function disableAndroidSupportMaybe(login) {
-		if(!login.tld) {
+		if(!login.cloud) {
 			//console.warn("Disabling Android AVD plugin");
 			EDITOR.disablePlugin(myDescription, myDescription);
 			return;

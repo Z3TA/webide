@@ -62,7 +62,7 @@ unload: function unloadVpnSupport() {
 	}
 	
 	function checkVpnStatus(login) {
-if(!login.tld) {
+		if(!login.cloud) {
 			//console.warn("Disabling VPN plugin");
 EDITOR.disablePlugin("Connect to VPN server", true);
 return;
