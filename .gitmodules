@@ -1,0 +1,3 @@
+[submodule "client/noVNC"]
+	path = client/noVNC
+	url = git@github.com:novnc/noVNC.git

@@ -1,7 +1,7 @@
 /*
 	Run the server in Docker:
 	docker build .
-	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash   or  docker run -it -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash)
+	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash   or  docker run -it -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 -p 8000:8000 cloudide bash)
 	
 	Inside the container:
 	npm ci   (first run only; the anonymous volume keeps Linux modules out of the host's node_modules)
