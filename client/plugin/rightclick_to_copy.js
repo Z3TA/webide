@@ -89,8 +89,9 @@ contentPreview += text;
 				text = EDITOR.pseudoClipboard;
 			}
 			
-			if(text != undefined) file.insertText(text);
-			
+			// Do the editor default so that other plugins can take advantage of this copy/paste from context menu
+			EDITOR.mock("paste", {data: text});
+
 		});
 	}
 	
