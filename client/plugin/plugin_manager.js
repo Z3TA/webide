@@ -5,6 +5,7 @@
 
 */
 
+
 (function() {
 
 	// Place optional plugins here:
@@ -75,11 +76,10 @@
 				}
 			}
 			else {
-				console.log("plugin_manager: Not loading plugins in /plugin/dev/ because EDITOR.settings.devMode=" + EDITOR.settings.devMode);
-
+				console.log("plugin_manager: Not loading tests or plugins in /plugin/dev/ because EDITOR.settings.devMode=" + EDITOR.settings.devMode);
+				// Assume we are running in prod as a cloud ide, so load the bundle for speed
 				setTimeout(loadOptBundle, 2000);
-
-			}
+}
 
 			//console.log("plugin_manager: Loaded the plugin manager!");
 
@@ -95,17 +95,13 @@
 	function loadTests() {
 		//console.log("plugin_manager: Loading tests...");
 		tests.forEach(EDITOR.loadScript);
-
 	}
 
 	function loadEsModulesPlugins() {
-
-		esmodulesPlugins.forEach(function(path) {
+esmodulesPlugins.forEach(function(path) {
 			EDITOR.loadScript(path, {esmodule: true});
 		});
-
 	}
-
 
 	function loadOpt() {
 		//console.log("plugin_manager: Loading optional plugins...");

@@ -8293,10 +8293,14 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 	
 	var _testPriority = 0;
 	var _testPriorityCounter = 0
+	
+	// Note that tests should be order-independent and clean up after themselves
+	// Setting prio order is helpful if you want to limit how many tests to run with the maxTests and testPrio query-string
+	// When you are working on something you can set the prio to a low number, and then change it to a high number when finished
 	EDITOR.setTestPriority = function(order) {
 		
 		if(!order) {
-			console.log("Added " + _testPriorityCounter + " tests with priority " + _testPriority);
+			//console.log("Added " + _testPriorityCounter + " tests with priority " + _testPriority);
 			_testPriorityCounter = 0; 
 		}
 
@@ -11863,7 +11867,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		//console.log("runTests_5616458984153156: onlyOne=" + onlyOne + " allInSync=" + allInSync + " maxTests=" + maxTests + " allTestsDoneCallback=" + allTestsDoneCallback);
 
 		if(onlyOne == undefined) onlyOne = true;
-		if(maxTests == undefined) maxTests = EDITOR.tests.length;
+		if(maxTests == undefined) maxTests = QUERY_STRING['maxTests'] || EDITOR.tests.length;
 		if(allInSync == undefined) allInSync = false;
 
 
@@ -11877,16 +11881,39 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var testFirstTest = false;
 		if(onlyOne) testFirstTest = true;
 		
+		//console.log("testInfo: testFirstTest=" + testFirstTest + " onlyOne=" + onlyOne);
+
 		/*
 			Todo: Start another instance of the editor with the chromium debug console enabled and connect to it. 
 			Then run the tests there. And open any bad files here for debugging!?
 			
 		*/
 		
-		// Prepare for tests ...
+		var testPrio = QUERY_STRING['testPrio'];
+		var testName = QUERY_STRING['testName'];
 		
+		if(testPrio) {
+			maxTests = 0;
+			for (var i=0; i<EDITOR.tests.length; i++) {
+				if(EDITOR.tests[i].order <= testPrio) maxTests++;
+			}
+		}
+		else if(testName) {
+			maxTests = 1;
+			var foundName = false;
+		}
+
+
 		// Sort the tests by parallel and order
 		EDITOR.tests.sort(function sortTests(a, b) {
+			if(testName) {
+				if(a.text == testName) {
+					foundName = true;
+					return -1; 
+				}
+				else return 1;
+			}
+
 			if(!allInSync) {
 				if(a.parallel===false && b.parallel!==false) return -1; // Tests with parallel==false should be first!
 				if(b.parallel===false && a.parallel!==false) return 1;
@@ -11897,6 +11924,10 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			return 0;
 		});
 		
+		if(testName && !foundName) throw new Error("Did not find a function with testName=" + testName + "\nList of all tests: " + JSON.stringify(EDITOR.tests.map(t => t.order + " " + t.text), null, 2));
+
+		//console.log("testInfo: maxTests=" + maxTests + " testName=" + testName + " testPrio=" + testPrio + " tests=" + JSON.stringify(EDITOR.tests.map(t => t.order + " " + t.text), null, 2));
+
 		if(!onlyOne) {
 			// Close all files
 			for(var path in EDITOR.files) {
@@ -11957,19 +11988,16 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 
 		if(testsToRun == 1) {
-			for (var i=0; i<EDITOR.tests.length; i++) {
-				if(EDITOR.tests[i].order < firstTestOrder) {
-					firstTestOrder = EDITOR.tests[i].order;
-					firstTest = EDITOR.tests[i];
-				}
-			}
+				// Run test with highest prio!? The array has been sorted by prio
+				firstTest = EDITOR.tests[0];
+
 			if(firstTest) {
 				alertBox("Testing: " + firstTest.text, "TESTS");
 				started = 1;
 				asyncInitTest(firstTest);
 				return;
 			}
-			throw new Error("testInfo: Could not find a test with id=1");
+				throw new Error("testInfo: Could not find any tests! EDITOR.tests.length=" + EDITOR.tests.length);
 		}
 		else {
 				//console.log("testInfo: Running " + testsToRun + " tests ...");
@@ -11978,7 +12006,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 			testLoop();
 		}
-		
+
 		function testLoop() {
 
 				//console.warn("testInfo: testLoop! currently running: " + stillRunning.join(", "));

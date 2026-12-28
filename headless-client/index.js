@@ -1,16 +1,25 @@
 /*
+	
+	Start the headless client:
+	node --experimental-vm-modules headless-client/index.js "user=ltest1&pw=123"
+
+	Note that the second argument is the queryString! So you can pass variables there, for example:
+	&disable=something (some plugins and features look for this flag and don't if the particlar name is in there)  
+	&testPrio=10 (run tests which has prio 10 or below)
+	&maxTests=20 (run only 20 tests, they are ordered by prio) 
+	
+
+	pre-setup
+	---------
 	Run the server in Docker:
 	docker build .
 	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash   or  docker run -it -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 -p 8000:8000 cloudide bash)
-	
+
 	Inside the container:
 	npm ci   (first run only; the anonymous volume keeps Linux modules out of the host's node_modules)
 	service mariadb start
 	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 0.0.0.0
 	(note: we still connect to 127.0.0.1:80 to reach the server from the host)
-
-	Start the headless client:
-	node --experimental-vm-modules headless-client/index.js "user=ltest1&pw=123"
 
 */
 
@@ -630,11 +639,6 @@ function wait() {
 function doYourThing() {
 	//console.log("I'm doing my thing!");
 
-	
-	//console.log("interfaceContext.QUERY_STRING['testPrio']=" + interfaceContext.QUERY_STRING['testPrio']);
-	var testPrio = interfaceContext.QUERY_STRING['testPrio'];
-	if(testPrio == undefined) testPrio = 2;
-
 	//console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
 
 	var onlyOne = false;
@@ -661,17 +665,6 @@ function doYourThing() {
 
 	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
 
-	var maxTestPrio = testPrio;
-
-	var testsWithMaxPrio = 0;
-	for (var i=0; i<EDITOR.tests.length; i++) {
-		if(EDITOR.tests[i].order <= maxTestPrio) testsWithMaxPrio++;
-	}
-
-	console.log("maxTestPrio=" + maxTestPrio + " testsWithMaxPrio=" + testsWithMaxPrio + " ");
-
-	var maxTests = testsWithMaxPrio;
-
 	//setTimeout(stop, 1000);
 
 	runTests();
@@ -679,6 +672,8 @@ function doYourThing() {
 	function stop() {
 		process.exit();
 	}
+
+	var maxTests = undefined; // Leave it undefined on purpose so that the queryString maxTests is used
 
 	function runTests() {
 	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {

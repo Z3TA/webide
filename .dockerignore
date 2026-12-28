@@ -12,10 +12,6 @@ ssl-config.json
 *.pem
 *.key
 
-# Large files we might not need inside the container
-gcsf_ubuntu18
-testfile.txt
-
 # Editor/OS cruft
 .DS_Store
 *.swp
