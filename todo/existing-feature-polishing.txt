@@ -6,7 +6,13 @@ Polishing (only existing features)
 
 ---
 
-Include white spaces and/or tabs indentation when copying code!! (because we migt copy it into an editor that doesn't auto format indentation!)
+Fix indentation: We should not add indentation characters on empty lines! Unless the file already have them.
+We don't want to mess with git diff
+We want to save space by not adding unncessesary characters
+
+---
+
+Include white spaces and/or tabs indentation when copying code!! (because we might copy it into an editor that doesn't auto format indentation!)
 
 ---
 
