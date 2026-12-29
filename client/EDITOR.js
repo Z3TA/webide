@@ -6030,7 +6030,7 @@ element.activate = function() {EDITOR.discoveryBar.activate(element)};
 		},
 		hide: function hideCtxMenu() {
 			
-			console.log(UTIL.getStack("ctxMenu: Hide context menu"));
+			//console.log(UTIL.getStack("ctxMenu: Hide context menu"));
 			
 			var menu = document.getElementById("contextmenu");
 			
@@ -7328,7 +7328,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			
 			ret = f[i](file, word, wordLength, options.length, callback);
 			
-			console.log("EDITOR.autoComplete: function " + UTIL.getFunctionName(f[i]) + " returned: " + JSON.stringify(ret));
+			//console.log("EDITOR.autoComplete: function " + UTIL.getFunctionName(f[i]) + " returned: " + JSON.stringify(ret));
 			
 			if(ret == undefined) {
 				callbackCounter++;
