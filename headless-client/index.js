@@ -192,7 +192,7 @@ function setHistoryState(state, url) {
 }
 
 interfaceContext.screen = {
-	availHeight:800,
+	availHeight:600,
 	availLeft:0,
 	availTop:0,
 	availWidth:800,
@@ -261,8 +261,9 @@ interfaceContext.window = {
 		}
 
 	},
-	innerHeight: 0,
-	innerWidth: 0,
+	// A realistic size, like a small browser window. Code that lays out the editor, or checks what's visible, needs a size.
+	innerHeight: 600,
+	innerWidth: 800,
 	focus: function focus() {},
 	blur: function blur() {},
 	getSelection: getSelection,
@@ -274,7 +275,11 @@ interfaceContext.window = {
 	WebSocket: WebSocket,
 };
 
-interfaceContext.window.window = interfaceContext.window; // Trick the editor that we are a browser...
+// In a browser, window is the global object: a script that sets this.foo or a top-level var foo can be reached as window.foo (eg. UMD libraries like JsDiff)
+Object.keys(interfaceContext.window).forEach(function copyToGlobal(key) {
+	if(!(key in interfaceContext)) interfaceContext[key] = interfaceContext.window[key];
+});
+interfaceContext.window = interfaceContext;
 
 // A selection that is always empty (we have no text to select outside the canvas)
 function getSelection() {
@@ -332,6 +337,101 @@ interfaceContext.fetch = function(file, options) {
 	return fetch(url, options);
 };
 
+
+// Asynchronous XMLHttpRequest on top of Node's fetch (no sync requests, no upload/progress events)
+interfaceContext.XMLHttpRequest = function XMLHttpRequest() {
+	var xhr = this;
+	var method, url, headers = {}, responseHeaders = null, aborted = false;
+	xhr.readyState = 0;
+	xhr.status = 0;
+	xhr.responseText = "";
+	xhr.open = function open(m, u) { method = m; url = new URL(u, "http://127.0.0.1/").href; setState(1); };
+	xhr.setRequestHeader = function setRequestHeader(name, value) { headers[name] = value; };
+	xhr.getResponseHeader = function getResponseHeader(name) { return responseHeaders && responseHeaders.get(name); };
+	xhr.getAllResponseHeaders = function getAllResponseHeaders() {
+		var str = "";
+		if(responseHeaders) responseHeaders.forEach(function(value, name) { str += name + ": " + value + "\r\n"; });
+		return str;
+	};
+	xhr.abort = function abort() { aborted = true; };
+	xhr.send = function send(body) {
+		if(method == "POST" && !headers["Content-Type"]) headers["Content-Type"] = "application/x-www-form-urlencoded";
+		fetch(url, {method: method, headers: headers, body: body == null ? undefined : body}).then(function(resp) {
+			xhr.status = resp.status;
+			responseHeaders = resp.headers;
+			return resp.text();
+		}).then(function(text) {
+			xhr.responseText = text;
+			setState(4);
+			if(!aborted && xhr.onload) xhr.onload();
+		}, function(err) {
+			// Network errors give status 0, like in a browser
+			setState(4);
+			if(!aborted && xhr.onerror) xhr.onerror(err);
+		});
+	};
+	function setState(state) {
+		xhr.readyState = state;
+		if(!aborted && xhr.onreadystatechange) xhr.onreadystatechange();
+	}
+};
+
+// Web Worker that runs in this process, in a sandbox of its own (so it can't see the editor's globals, just like in a browser)
+// The script is loaded, and messages are delivered, async like in a browser.
+// Messages are copied with JSON in the receiving sandbox, so the receiver gets its own Objects and Arrays (instanceof works).
+interfaceContext.URL = URL; // For URL.createObjectURL(new Blob([code]))
+interfaceContext.Blob = Blob;
+interfaceContext.Worker = function Worker(url) {
+	var worker = this;
+	var listeners = {message: []};
+	var terminated = false;
+	var scope = {console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearInterval,
+		TextEncoder: TextEncoder, TextDecoder: TextDecoder, location: {href: url}};
+	var scopeListeners = {message: []};
+	scope.self = scope;
+	scope.addEventListener = function addEventListener(name, fun) { if(scopeListeners[name]) scopeListeners[name].push(fun); };
+	scope.postMessage = function postMessageToMainThread(data) { deliver(data, interfaceContext, worker, listeners); };
+	scope.importScripts = function importScripts() {
+		for (var i=0; i<arguments.length; i++) runInWorker(workerFilePath(arguments[i], url));
+	};
+	vm.createContext(scope);
+
+	worker.onmessage = null;
+	worker.addEventListener = function addEventListener(name, fun) { if(listeners[name]) listeners[name].push(fun); };
+	worker.removeEventListener = function removeEventListener(name, fun) {
+		if(listeners[name] && listeners[name].indexOf(fun) != -1) listeners[name].splice(listeners[name].indexOf(fun), 1);
+	};
+	worker.postMessage = function postMessageToWorker(data) { deliver(data, scope, scope, scopeListeners); };
+	worker.terminate = function terminate() { terminated = true; };
+
+	// Messages posted before the worker script has run are delivered after it has run
+	var loaded = new Promise(function loadWorkerScript(resolve) {
+		if(String(url).slice(0, 5) == "blob:") require("buffer").resolveObjectURL(url).text().then(function(code) { runInWorker(url, code); resolve(); });
+		else setTimeout(function() { runInWorker(workerFilePath(url)); resolve(); }, 0);
+	});
+
+	function runInWorker(path, code) {
+		if(code == undefined) code = fs.readFileSync(path, "utf8");
+		vm.runInContext(code, scope, {filename: path});
+	}
+
+	function deliver(data, toContext, target, targetListeners) {
+		var json = JSON.stringify(data);
+		loaded.then(function() {
+			if(terminated) return;
+			var ev = {data: json === undefined ? undefined : vm.runInContext("JSON", toContext).parse(json), target: target};
+			if(typeof target.onmessage == "function") target.onmessage(ev);
+			targetListeners.message.forEach(function(fun) { fun(ev); });
+		});
+	}
+};
+// The page is served from client/, so /foo.js and foo.js are both client/foo.js. Paths are relative to the script that loads them.
+function workerFilePath(src, relativeTo) {
+	src = String(src);
+	if(src.charAt(0) == "/") return "client" + src;
+	if(relativeTo && String(relativeTo).charAt(0) == "/") return "client" + require("path").posix.join(require("path").posix.dirname(String(relativeTo)), src);
+	return "client/" + src;
+}
 
 interfaceContext.console = {
 	log: function(msg) {
