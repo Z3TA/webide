@@ -9069,6 +9069,11 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				//console.log("Using theWindow.addEventListener load");
 				
 				theWindow.addEventListener("load", createdWindowLoaded, false); // theWindow.addEventListener is a function!
+				
+				// Errors in the new window do not reach window.onerror in this window.
+				// Attached before the page has loaded. The window keeps its listeners when it goes from about:blank to the url,
+				// but they are lost if the page is reloaded or navigates somewhere else.
+				theWindow.addEventListener("error", createdWindowError, false);
 			}
 			else {
 				// IE is sometimes unable to call addEventListener...
@@ -9083,6 +9088,13 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				}, 250);
 			}
 
+			function createdWindowError(errorEvent) {
+				// While tests are running: fail the test that caused the error right away (does nothing when no test is running)
+				// Not using EDITOR.error, as errors on a previewed page are not errors in the editor
+				var error = errorEvent.error || new Error(errorEvent.message + " (" + errorEvent.filename + ":" + errorEvent.lineno + ":" + errorEvent.colno + ")");
+				EDITOR.testUncaughtError(error);
+			}
+			
 			function createdWindowLoaded() {
 				//console.log("EDITOR.createWindow: New window: " +  UTIL.timeStamp() + " load event!");
 				//console.log("EDITOR.createWindow: theWindow.location.href = " + theWindow.location.href);

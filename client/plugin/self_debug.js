@@ -162,6 +162,10 @@ sendit();
 	function windowError(message, source, lineno, colno, error) {
 		console.warn("Error detected! message=" + message + " source=" + source + " lineno=" + lineno + " colno=" + colno + " EDITOR.platform=" + EDITOR.platform + "");
 		
+		// While tests are running: Fail the test that caused the error right away, instead of waiting for it to time out.
+		// The error is in the test result, so don't open a dialog (it would stay open during the following tests)
+		if(EDITOR.testUncaughtError(error || new Error(message + " (" + source + ":" + lineno + ":" + colno + ")"))) return;
+		
 		if(++JS_ERROR_COUNTER > MAX_JS_ERRORS) {
 			alert("Too many JavaScript errors detected. The editor needs to be restarted!");
 			// Self destory
