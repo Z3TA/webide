@@ -11870,6 +11870,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(maxTests == undefined) maxTests = QUERY_STRING['maxTests'] || EDITOR.tests.length;
 		if(allInSync == undefined) allInSync = false;
 
+		var maxWait = QUERY_STRING['maxWait'] || 20000; // How long to wait for a test to finish before failing it 
 
 		if(EDITOR.openDialogs.length > 0) return alert("Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
 		
@@ -11972,7 +11973,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var aborted = false;
 		var firstTestOrder = 10000;
 		var firstTest;
-			var waitTime = 240; // Time to wait between sync tests
+			var waitTime = 240; // Time to wait in between sync tests (setting this too tight might lock the client and make it even slower)
+			var waitForSlow = 2000; // If the test is not finished after waitTime, we will wait this long before running the loop again 
 
 			//console.log("doTheTests: allInSync=" + allInSync + " testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
 
@@ -12007,13 +12009,28 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			testLoop();
 		}
 
+			var waitLoops = 0;
+
 		function testLoop() {
 
 				//console.warn("testInfo: testLoop! currently running: " + stillRunning.join(", "));
 
 			if(waitingForSync) {
+					var runTime = waitLoops*waitForSlow + waitTime;
+
+					if(runTime > maxWait) {
+						//console.log(currentRunningTest + " timed out!");
+						testFail(currentRunningTest, new Error("Test took too long (" + runTime/1000 + "s)"))
+						waitingForSync = false;
+						setTimeout(testLoop,0);
+						return;
+					}
+
+					//console.log("testInfo: Waiting for " + currentRunningTest + " (waitLoops=" + waitLoops + " maxWait=" + maxWait + " runTime=" + runTime + ")...");
 					console.log("testInfo: Waiting for " + currentRunningTest + " ...");
-					setTimeout(testLoop, waitTime);
+
+					waitLoops++;
+					setTimeout(testLoop, waitForSlow);
 					return;
 			}
 			
@@ -12035,6 +12052,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				}
 				else {
 					waitingForSync = true;
+						waitLoops = 1;
 					runTest(EDITOR.tests[i]);
 					break;
 				}
@@ -12087,8 +12105,6 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			function testResult(result) {
 				currentlyInParallel--;
 				
-				console.log("testInfo: Testresult: " + test.text + " result:" + (result ? "SUCCESS" : "FAIL!"));
-				
 				if(testsCompleted.indexOf(test.text) != -1) {
 					throw new Error("Test called callback more then once, or there's two tests with the same name: " + test.text);
 					return;
@@ -12102,7 +12118,10 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				
 				//console.log("testInfo: finished=" + finished + " started=" + started + " testsToRun=" + testsToRun + " currentlyInParallel=" + currentlyInParallel + " waitingForSync=" + waitingForSync);
 				
-				if(result !== true) testFail(test.text, result);
+					if(result === true) {
+						console.log("testInfo: Testresult: " + test.text + ":\tSUCCESS");
+					}
+					else testFail(test.text, result);
 				
 				if(waitingForSync) {
 					//console.log("testInfo: " + currentRunningTest + " completed. Continuing test loop ...");
@@ -12150,6 +12169,11 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			}
 		
 			function testFail(description, result) {
+
+				console.log("testInfo: Testresult: " + description + ":\tFAIL!");
+				console.error(result);
+
+
 				if(abortOnError) {
 					aborted = true;
 					if(typeof allTestsDoneCallback == "function") {
