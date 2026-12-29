@@ -51,7 +51,9 @@ EDITOR.plugin({
 				if(err) {
 					// File/folder has probably been deleted! Or we have been disconnected
 					// Ignore all errors, because it would be very annoying to get this error all the time
-					console.error(err);
+					if(err.code != "EACCES") { // The codes that we can expect, no need to print them to the console
+						console.error(err);
+					}
 					return;
 				}
 				
