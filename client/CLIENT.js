@@ -204,7 +204,7 @@ var CLIENT = {}; // Client object is global
 			var error = new Error("Not connected to a webide server! Unable to send cmd: req=" + req);
 			error.code = "ENETDOWN";
 		}
-		else if(CLIENT.ping == Infinity) {
+		else if(CLIENT.ping == Infinity && req != "ping") { // Always let pings through, or CLIENT.ping can never recover from Infinity
 			var error = new Error("We might have lost the connection. Or the server is busy! Unable to send cmd: req=" + req + " (navigator.onLine=" + window.navigator.onLine + ")");
 			error.code = "ENETUNREACH";
 		}
