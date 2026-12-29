@@ -277,11 +277,11 @@ alert("Debug mode enabled!");
 	function runTests() {
 		EDITOR.ctxMenu.hide();
 		
-		EDITOR.runTests(false, true); // Runs all tests
+		EDITOR.runTests({allInSync: true}); // Runs all tests
 		}
 	
 	function runOneTest() {
-		EDITOR.runTests(true, false); // Only runs one test (the one with highest prio)
+		EDITOR.runTests({onlyOne: true}); // Only runs one test (the one with highest prio)
 		return false; // Prevent browser default
 	}
 	

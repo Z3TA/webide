@@ -36,8 +36,13 @@
 		
 		//console.log("Binding 'run tests' to Ctrl + Shift + T");
 		var keyT = 84;
-		EDITOR.bindKey({desc: "Run tests", charCode: keyT, fun: EDITOR.runTests, combo: ALT + CTRL + SHIFT});
+		EDITOR.bindKey({desc: "Run tests", charCode: keyT, fun: runAllTests, combo: ALT + CTRL + SHIFT});
 		
+	}
+	
+	function runAllTests() {
+		EDITOR.runTests({allInSync: true});
+		return false; // Prevent browser default
 	}
 	
 	EDITOR.addTest(function test_fileWrite(callback) {

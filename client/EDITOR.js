@@ -9194,24 +9194,51 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		}
 	}
 	
-	EDITOR.runTests = function runTests(onlyOne, allInSync, maxTests, callback) {
+	EDITOR.runTests = function runTests(options, callback) {
+		/*
+			Runs the tests added with EDITOR.addTest
+			
+			options (all optional):
+				onlyOne:   Only run the test with the highest priority (lowest order). Good when working on a feature, see EDITOR.setTestPriority
+				allInSync: Run one test at a time, even the ones that could run in parallel
+				testName:  Only run these tests, eg. "test_foo" or "test_foo,test_bar" (default: testName in the query string)
+				testPrio:  Only run tests with order <= testPrio (default: testPrio in the query string)
+				maxTests:  Run at most this many tests (default: maxTests in the query string)
+				maxWait:   Milliseconds before a test that has not called back is failed (default: maxWait in the query string or 20000)
+			
+			callback(err, finished, fails, testResults)
+				err is set if the tests could not start, err.code is then one of:
+				ALREADY_RUNNING, DIALOGS_OPEN, UNSAVED_FILES, NOT_CLOUD_IDE, BAD_OPTION, TEST_NOT_FOUND, NO_TESTS
+				If there's no callback, the error is shown with alertBox instead.
+		*/
 		
-		if(typeof maxTests == "function") {
-			callback = maxTests;
-			maxTests = 0;
+		if(typeof options == "function" && callback == undefined) {
+			callback = options;
+			options = {};
 		}
-
-		if(EDITOR.workingDirectory.indexOf("/wwwpub/") == -1 && !onlyOne) {
-			var msg = "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)";
-			if(typeof callback == "function") callback(new Error(msg));
-			alertBox(msg);
-			return;
+		if(options == undefined) options = {};
+		
+		// Catch mistakes like binding EDITOR.runTests directly to a key (it would get the file, combo etc as arguments)
+		var allowedOptions = ["onlyOne", "allInSync", "testName", "testPrio", "maxTests", "maxWait"];
+		if(typeof options != "object") throw new Error("EDITOR.runTests: options needs to be an object! options=" + options);
+		for(var key in options) {
+			if(options.hasOwnProperty(key) && allowedOptions.indexOf(key) == -1) {
+				throw new Error("EDITOR.runTests: Unknown option: " + key + " (allowed options are: " + allowedOptions.join(", ") + ")");
+			}
 		}
+		if(callback != undefined && typeof callback != "function") throw new Error("EDITOR.runTests: callback needs to be a function! callback=" + callback);
 		
-		//if(!onlyOne) EDITOR.changeWorkingDir("/");
-		
-		runTests_5616458984153156(onlyOne, allInSync, maxTests, callback);
-		return true;
+		runTests_5616458984153156(options, callback);
+	}
+	
+	EDITOR.testUncaughtError = function testUncaughtError(err) {
+		/*
+			Call this with errors that nobody catches (eg. thrown in a timer or an event listener)
+			If only one test is running, it fails right away, instead of after maxWait when it times out.
+			Returns true if a test was failed
+		*/
+		if(!_testRun) return false;
+		return _testRun.uncaughtError(err);
 	}
 	
 	EDITOR.deleteFile = function(filePath, callback) {
@@ -11861,350 +11888,245 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		}
 	}
 	
-	function runTests_5616458984153156(onlyOne, allInSync, maxTests, allTestsDoneCallback) { // Random numbers to make sure it's unique
+	var _testRun = null; // Set by runTests_5616458984153156 while tests are running
+	
+	function runTests_5616458984153156(options, callback) { // Random numbers to make sure it's unique
 		
 		// TEST-CODE-START
-
-		//console.log("runTests_5616458984153156: onlyOne=" + onlyOne + " allInSync=" + allInSync + " maxTests=" + maxTests + " allTestsDoneCallback=" + allTestsDoneCallback);
-
-		if(onlyOne == undefined) onlyOne = true;
-		if(maxTests == undefined) maxTests = QUERY_STRING['maxTests'] || EDITOR.tests.length;
-		if(allInSync == undefined) allInSync = false;
-
-		var maxWait = QUERY_STRING['maxWait'] || 20000; // How long to wait for a test to finish before failing it 
-
-		if(EDITOR.openDialogs.length > 0) return alert("Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!"); // Tests that try to close dialogs could otherwise fail
 		
-		EDITOR.dashboard.hide(true);
+		if(EDITOR.runningTests) return refuse("ALREADY_RUNNING", "Tests are already running!");
+		
+		var onlyOne = !!options.onlyOne;
+		var allInSync = !!options.allInSync;
+		var testName = options.testName || QUERY_STRING['testName'];
+		var testPrio = Number(options.testPrio || QUERY_STRING['testPrio'] || 0); // 0 = no limit
+		var maxTests = Number(options.maxTests || QUERY_STRING['maxTests'] || 0); // 0 = no limit
+		var maxWait = Number(options.maxWait || QUERY_STRING['maxWait'] || 20000); // How long to wait for a test to call back before failing it (time spent in synchronous code does not count)
+		if(isNaN(testPrio) || isNaN(maxTests) || isNaN(maxWait)) {
+			return refuse("BAD_OPTION", "testPrio, maxTests and maxWait need to be numbers! testPrio=" + testPrio + " maxTests=" + maxTests + " maxWait=" + maxWait);
+		}
 		
 		var maxParallel = 3; // Running too many tests at once will cause timeout issues
-		var abortOnError = false;
+		var pauseBetweenTests = 240; // ms. Setting this too tight might lock the client and make it even slower
+		var resultsPath = "testresults.txt";
 		
-		var testFirstTest = false;
-		if(onlyOne) testFirstTest = true;
-		
-		//console.log("testInfo: testFirstTest=" + testFirstTest + " onlyOne=" + onlyOne);
-
-		/*
-			Todo: Start another instance of the editor with the chromium debug console enabled and connect to it. 
-			Then run the tests there. And open any bad files here for debugging!?
-			
-		*/
-		
-		var testPrio = QUERY_STRING['testPrio'];
-		var testName = QUERY_STRING['testName'];
-		
-		if(testPrio) {
-			maxTests = 0;
-			for (var i=0; i<EDITOR.tests.length; i++) {
-				if(EDITOR.tests[i].order <= testPrio) maxTests++;
+		// Pick the tests to run
+		var tests;
+		if(testName) {
+			// Run the named tests, in the given order
+			var names = Array.isArray(testName) ? testName : String(testName).split(","); // Array if testName is in the query string more than once
+			var missing = [];
+			tests = [];
+			for(var i=0, name, test; i<names.length; i++) {
+				name = String(names[i]).trim();
+				if(name == "") continue;
+				test = findTest(name);
+				if(test) tests.push(test);
+				else missing.push(name);
 			}
-		}
-		else if(testName) {
-			maxTests = 1;
-			var foundName = false;
-		}
-
-
-		// Sort the tests by parallel and order
-		EDITOR.tests.sort(function sortTests(a, b) {
-			if(testName) {
-				if(a.text == testName) {
-					foundName = true;
-					return -1; 
-				}
-				else return 1;
+			if(missing.length > 0) {
+				return refuse("TEST_NOT_FOUND", "Did not find test: " + missing.join(", ") + "\nAll tests: " + EDITOR.tests.map(function testListItem(t) { return t.text; }).sort().join(", "));
 			}
-
-			if(!allInSync) {
-				if(a.parallel===false && b.parallel!==false) return -1; // Tests with parallel==false should be first!
-				if(b.parallel===false && a.parallel!==false) return 1;
-			}
-			if(a.order < b.order) return -1;
-			if(b.order < a.order) return 1;
-			
-			return 0;
-		});
-		
-		if(testName && !foundName) throw new Error("Did not find a function with testName=" + testName + "\nList of all tests: " + JSON.stringify(EDITOR.tests.map(t => t.order + " " + t.text), null, 2));
-
-		//console.log("testInfo: maxTests=" + maxTests + " testName=" + testName + " testPrio=" + testPrio + " tests=" + JSON.stringify(EDITOR.tests.map(t => t.order + " " + t.text), null, 2));
-
-		if(!onlyOne) {
-			// Close all files
-			for(var path in EDITOR.files) {
-				if(EDITOR.files[path].saved) EDITOR.closeFile(path)
-				else {
-					alertBox("Please save or close file before running tests: " + path);
-				return;
-			}
-		}
-	}
-	
-	// Create some test files ...
-	/*
-		var filesToOpen = 2;
-		var filesOpened = 0;
-		for(var i=0; i<filesToOpen; i++) {
-		EDITOR.openFile("testfile" + i, "This is test file nr " + i + " line 1\r\nThis is test file nr " + i + " line 2\r\nThis is test file nr " + i + " line 3\r\nThis is test file nr " + i + " line 4\r\nThis is test file nr " + i + " line 5", function fileOpened(err, file) {
-		if(++filesOpened == filesToOpen) doTheTests();
-		});
-		}
-	*/
-	
-	EDITOR.runningTests = true;
-	
-	doTheTests();
-	
-	
-	function doTheTests() {
-		var fails = 0;
-		var result;
-		var testResults = [];
-		var finished = 0;
-		var started = 0;
-		var testsCompleted = []; // Prevent same test to make several callbacks
-		var allDone = false; // Prevent calling allTestsDone twice
-			var testsToRun = testFirstTest ? 1 : Math.min(maxTests, EDITOR.tests.length);
-		//var testsToRun = 5;
-		var waitingForSync = false;
-		var currentRunningTest;
-		var currentlyInParallel = 0;
-		var stillRunning = []; 
-		var aborted = false;
-		var firstTestOrder = 10000;
-		var firstTest;
-			var waitTime = 240; // Time to wait in between sync tests (setting this too tight might lock the client and make it even slower)
-			var waitForSlow = 2000; // If the test is not finished after waitTime, we will wait this long before running the loop again 
-
-			//console.log("doTheTests: allInSync=" + allInSync + " testsToRun=" + testsToRun + " testFirstTest=" + testFirstTest + " maxTests=" + maxTests + " EDITOR.tests.length=" + EDITOR.tests.length);
-
-			
-			var testFunctions = [];
-				for (var i=0; i<testsToRun; i++) {
-				testFunctions.push(EDITOR.tests[i]);
-				}
-				testFunctions = testFunctions.map(function(f) {
-				return UTIL.getFunctionName(f.fun) + " (" + f.order + ") parallel=" + f.parallel + ": " + f.text;
-				});
-				//console.log("doTheTests: testFunctions=" + JSON.stringify(testFunctions, null, 2));
-			
-
-		if(testsToRun == 1) {
-				// Run test with highest prio!? The array has been sorted by prio
-				firstTest = EDITOR.tests[0];
-
-			if(firstTest) {
-				alertBox("Testing: " + firstTest.text, "TESTS");
-				started = 1;
-				asyncInitTest(firstTest);
-				return;
-			}
-				throw new Error("testInfo: Could not find any tests! EDITOR.tests.length=" + EDITOR.tests.length);
 		}
 		else {
-				//console.log("testInfo: Running " + testsToRun + " tests ...");
-			
-			//console.log(EDITOR.tests);
-			
-			testLoop();
+			tests = EDITOR.tests.slice(); // A copy, so EDITOR.tests is not reordered
+			if(testPrio) tests = tests.filter(function isPrioritized(t) { return t.order <= testPrio; });
+			tests.sort(compareTests);
+			if(onlyOne) tests = tests.slice(0, 1);
 		}
-
-			var waitLoops = 0;
-
-		function testLoop() {
-
-				//console.warn("testInfo: testLoop! currently running: " + stillRunning.join(", "));
-
-			if(waitingForSync) {
-					var runTime = waitLoops*waitForSlow + waitTime;
-
-					if(runTime > maxWait) {
-						//console.log(currentRunningTest + " timed out!");
-						testFail(currentRunningTest, new Error("Test took too long (" + runTime/1000 + "s)"))
-						waitingForSync = false;
-						setTimeout(testLoop,0);
-						return;
-					}
-
-					//console.log("testInfo: Waiting for " + currentRunningTest + " (waitLoops=" + waitLoops + " maxWait=" + maxWait + " runTime=" + runTime + ")...");
-					console.log("testInfo: Waiting for " + currentRunningTest + " ...");
-
-					waitLoops++;
-					setTimeout(testLoop, waitForSlow);
-					return;
+		if(maxTests) tests = tests.slice(0, maxTests);
+		if(tests.length == 0) return refuse("NO_TESTS", "There are no tests to run! EDITOR.tests.length=" + EDITOR.tests.length + " testPrio=" + testPrio + " maxTests=" + maxTests);
+		
+		// Check everything before changing anything
+		if(!onlyOne && EDITOR.workingDirectory.indexOf("/wwwpub/") == -1) {
+			return refuse("NOT_CLOUD_IDE", "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)");
+		}
+		if(EDITOR.openDialogs.length > 0) {
+			// Tests that try to close dialogs could otherwise fail
+			return refuse("DIALOGS_OPEN", "Close all " + EDITOR.openDialogs.length + " open dialogs before running tests!");
+		}
+		if(!onlyOne) {
+			var unsaved = [];
+			for(var path in EDITOR.files) {
+				if(path != resultsPath && !EDITOR.files[path].saved) unsaved.push(path);
 			}
-			
-			if(finished == testsToRun) return allTestsDone();
-				if(maxTests && finished >= maxTests) return allTestsDone();
-
-			if(aborted) {
-					//console.log("testInfo: testLoop: Tests aborted!");
-				return;
-			}
-			
-				//console.log("testInfo: testLoop: testsToRun=" + testsToRun + " finished=" + finished + " started=" + started + " maxParallel=" + maxParallel + "  ");
-			
-			for(var i=started; i<testsToRun && (started-finished)<maxParallel; i++) {
-				started++;// This counter here to prevent any sync test to finish all tests
-				
-				if(EDITOR.tests[i].parallel && !allInSync) {
-					asyncInitTest(EDITOR.tests[i]);
-				}
-				else {
-					waitingForSync = true;
-						waitLoops = 1;
-					runTest(EDITOR.tests[i]);
-					break;
-				}
-			}
-			
-			if( (testsToRun / finished) < 1.1 ) {
-				// 90% of tests are done, show those that are still not finished
-				
-					//console.log("testInfo: Not finished: " + stillRunning.join(", "));
-				
-			}
-
-				setTimeout(testLoop, waitTime);
-
+			if(unsaved.length > 0) return refuse("UNSAVED_FILES", "Please save or close these files before running tests: " + unsaved.join(", "));
 		}
 		
-		function asyncInitTest(test) {
-			setTimeout(function runTestAsync() { // Make all tests async
-				runTest(test);
-			}, 0);
+		// Start
+		if(EDITOR.files.hasOwnProperty(resultsPath)) EDITOR.closeFile(resultsPath); // So it's replaced and not opened as "testresults (1).txt"
+		if(!onlyOne) {
+			var openPaths = Object.keys(EDITOR.files);
+			for(var j=0; j<openPaths.length; j++) {
+				if(EDITOR.files.hasOwnProperty(openPaths[j])) EDITOR.closeFile(openPaths[j]);
+			}
 		}
 		
-		function runTest(test) {
-			if(aborted) {
-					console.log("testInfo: runTest: Tests aborted!");
-				return;
+		var next = 0; // Index in tests of the next test to start
+		var running = []; // {test, sync, waited, done, endedBy}
+		var finished = 0;
+		var fails = 0;
+		var testResults = [];
+		var done = false;
+		var startTime = Date.now();
+		
+		EDITOR.runningTests = true;
+		EDITOR.dashboard.hide(true);
+		_testRun = {uncaughtError: uncaughtError};
+		
+		console.log("testInfo: Running " + tests.length + " test(s) ...");
+		setTimeout(startTests, 0);
+		setTimeout(checkTimeouts, 1000);
+		
+		function startTests() {
+			if(done) return;
+			
+			while(next < tests.length) {
+				var test = tests[next];
+				var sync = allInSync || !test.parallel;
+				
+				if(sync && running.length > 0) break; // Wait until all other tests are done
+				if(!sync && (running.length >= maxParallel || isSyncTestRunning())) break;
+				
+				next++;
+				startTest(test, sync);
+				if(sync) break; // Nothing else may start while it runs
 			}
 			
-			currentRunningTest = test.text;
+			if(next == tests.length && running.length == 0) allTestsDone();
+		}
+		
+		function startTest(test, sync) {
+			var run = {test: test, sync: sync, waited: 0, done: false, endedBy: ""};
+			running.push(run);
 			
-				//console.log("testInfo: Running test:" + test.text + " test.order=" + test.order + " test.parallel=" + test.parallel + " waitingForSync=" + waitingForSync + " started=" + started + " testsToRun=" + testsToRun + " finished=" + finished + " currentlyInParallel=" + currentlyInParallel);
-			
-			if(!test.parallel && currentlyInParallel > 0) {
-				throw new Error("No other test is allowed to be running while a non-parallel test is about to run! waitingForSync=" + waitingForSync + " currentlyInParallel=" + currentlyInParallel + " test.text=" + test.text);
-			}
-			
-			currentlyInParallel++;
-			
-			stillRunning.push(test.text);
-			
-			try{
-				test.fun(testResult);
+			try {
+				test.fun(function testCallback(result) {
+					finish(run, result, "called back");
+				});
 			}
 			catch(err) {
-				finished++;
-				currentlyInParallel--;
-				testFail(test.text, err.message + "\n" + err.stack);
+				finish(run, err, "threw an error");
 			}
-			
-			function testResult(result) {
-				currentlyInParallel--;
-				
-				if(testsCompleted.indexOf(test.text) != -1) {
-					throw new Error("Test called callback more then once, or there's two tests with the same name: " + test.text);
-					return;
-				}
-				
-				testsCompleted.push(test.text);
-				
-				finished++;
-				
-				stillRunning.splice(stillRunning.indexOf(test.text), 1);
-				
-				//console.log("testInfo: finished=" + finished + " started=" + started + " testsToRun=" + testsToRun + " currentlyInParallel=" + currentlyInParallel + " waitingForSync=" + waitingForSync);
-				
-					if(result === true) {
-						console.log("testInfo: Testresult: " + test.text + ":\tSUCCESS");
-					}
-					else testFail(test.text, result);
-				
-				if(waitingForSync) {
-					//console.log("testInfo: " + currentRunningTest + " completed. Continuing test loop ...");
-					waitingForSync = false;
-				}
-				
-				if(finished == testsToRun) allTestsDone();
-				
-				}
-			}
+		}
 		
-			function allTestsDone() {
-			
-				if(allDone) {
-					console.warn("testInfo: allDone() already called!");
+		function finish(run, result, how) {
+			// The only place a test ends. Every test ends exactly once.
+			if(run.done) {
+				console.warn("testInfo: " + run.test.text + " " + how + ", but it had already ended (" + run.endedBy + ") result=" + (result === true ? "SUCCESS" : errorText(result)));
 				return;
 			}
+			run.done = true;
+			run.endedBy = how;
+			running.splice(running.indexOf(run), 1);
+			finished++;
 			
-			//console.warn("testInfo: All tests done!");
-			
-			EDITOR.runningTests = false;
-			allDone = true;
-			
-			EDITOR.dashboard.stayHidden = false;
-			
-			if(fails === 0) {
-				//EDITOR.closeAllDialogs();
-				testResults.push("All " + finished + " tests passed!")
-			}
-			else testResults.push(fails + " of " + finished + " test failed:");
-			
-			EDITOR.openFile("testresults.txt", testResults.join("\n"), function(err, file) {
-				
-					//console.log("testInfo: testresults.txt opened!");
-
-					//console.log("testInfo: allTestsDoneCallback=" + typeof allTestsDoneCallback);
-
-					if(typeof allTestsDoneCallback == "function") {
-						allTestsDoneCallback(null, finished, fails, testResults);
-						allTestsDoneCallback = null;
-					}
-				});
-			
-				testFirstTest = false; // Run only the first test the first time, and all tests after that.
-			}
-		
-			function testFail(description, result) {
-
-				console.log("testInfo: Testresult: " + description + ":\tFAIL!");
-				console.error(result);
-
-
-				if(abortOnError) {
-					aborted = true;
-					if(typeof allTestsDoneCallback == "function") {
-						allTestsDoneCallback(result, description);
-						allTestsDoneCallback = null;
-					}
-				}
-
-				fails++;
-				testResults.push("");
-				testResults.push(description);
-				if(result.message) {
-					// It returned an error
-				//console.log(result.message);
-				testResults.push(result.stack);
+			if(result === true) {
+				console.log("testInfo: Testresult: " + run.test.text + ":\tSUCCESS");
 			}
 			else {
-				testResults.push(result);
+				fails++;
+				var text = errorText(result);
+				console.log("testInfo: Testresult: " + run.test.text + ":\tFAIL!");
+				console.error(text);
+				testResults.push("");
+				testResults.push(run.test.text);
+				testResults.push(text);
 			}
 			
-			alertBox("Tests aborted due to failing test: " + description + ": " + (result.message ? result.message : result));
-			
+			setTimeout(startTests, pauseBetweenTests);
 		}
-	}
-	
+		
+		function checkTimeouts() {
+			// Counts 1s per tick instead of using the clock, so that time when the event loop is blocked by slow synchronous code
+			// (eg. a test that inserts 10000 rows) does not count. We want to catch tests that never call back.
+			if(done) return;
+			var tooSlow = [];
+			for(var i=0; i<running.length; i++) {
+				running[i].waited += 1000;
+				if(running[i].waited > maxWait) tooSlow.push(running[i]); // A copy, as finish() changes running
+			}
+			for(var j=0; j<tooSlow.length; j++) {
+				finish(tooSlow[j], new Error("Test did not call back within " + (maxWait/1000) + "s"), "timed out");
+			}
+			setTimeout(checkTimeouts, 1000);
+		}
+		
+		function uncaughtError(err) {
+			if(done) return false;
+			if(running.length != 1) {
+				console.warn("testInfo: Uncaught error while " + running.length + " tests are running, can not tell which test caused it");
+				return false;
+			}
+			console.warn("testInfo: Uncaught error during " + running[0].test.text + ", failing it now");
+			finish(running[0], err, "failed with an uncaught error");
+			return true;
+		}
+		
+		function isSyncTestRunning() {
+			for(var i=0; i<running.length; i++) {
+				if(running[i].sync) return true;
+			}
+			return false;
+		}
+		
+		function allTestsDone() {
+			if(done) return;
+			done = true;
+			_testRun = null;
+			EDITOR.runningTests = false;
+			EDITOR.dashboard.stayHidden = false;
+			
+			var seconds = Math.round((Date.now() - startTime) / 1000);
+			if(fails === 0) testResults.unshift("All " + finished + " tests passed! (" + seconds + "s)");
+			else testResults.unshift(fails + " of " + finished + " tests failed (" + seconds + "s):");
+			
+			EDITOR.openFile(resultsPath, testResults.join("\n"), function resultsOpened(err, file) {
+				if(err) console.error(err);
+				if(callback) {
+					var cb = callback;
+					callback = null;
+					cb(null, finished, fails, testResults);
+				}
+			});
+		}
+		
+		function findTest(name) {
+			for(var i=0; i<EDITOR.tests.length; i++) {
+				if(EDITOR.tests[i].text == name) return EDITOR.tests[i];
+			}
+			return null;
+		}
+		
+		function compareTests(a, b) {
+			if(!allInSync) {
+				if(a.parallel===false && b.parallel!==false) return -1; // Tests with parallel==false first!
+				if(b.parallel===false && a.parallel!==false) return 1;
+			}
+			if(a.order != b.order) return a.order - b.order;
+			return EDITOR.tests.indexOf(a) - EDITOR.tests.indexOf(b); // Keep the order they were added in (sort is not stable in old browsers)
+		}
+		
+		function errorText(result) {
+			if(result && typeof result == "object" && result.message != undefined) {
+				var stack = result.stack ? String(result.stack) : "";
+				if(stack.indexOf(result.message) != -1) return stack; // Chrome/Node: the stack includes the message
+				return result.message + (stack ? "\n" + stack : "");
+			}
+			if(typeof result == "string") return result;
+			return "Test called back with " + result + " (call back with true on success, or an Error)";
+		}
+		
+		function refuse(code, message) {
+			var err = new Error(message);
+			err.code = code;
+			if(callback) callback(err);
+			else alertBox(message);
+			return false;
+		}
+		
 		// TEST-CODE-END
-
-	return false;
-	
-}
+	}
 
 function speechRecognitionResult(speechRecognitionEvent) {
 	/*

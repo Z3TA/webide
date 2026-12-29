@@ -7,6 +7,8 @@
 	&disable=something (some plugins and features look for this flag and won't run if the particlar name is in there)  
 	&testPrio=10 (run tests which has prio 10 or below)
 	&maxTests=20 (run only 20 tests, they are ordered by prio) 
+	&testName=test_foo,test_bar (run only these tests, in this order. Good when working on a feature or bug fix)
+	&maxWait=60000 (fail a test that has not called back after 60s, default is 20s)
 	Some plugins check the QUERY_STRING for feature flags 
 
 
@@ -493,14 +495,16 @@ function doYourThing() {
 		globalElements[id].classList.remove("beforeload");
 	});
 
-	// In a browser, an error thrown in a callback (timer, socket message, etc) is logged and the page keeps running,
-	// and the test runner fails the test when it times out. Do the same here instead of crashing the whole test run.
+	// Tests often throw inside callbacks (timers, socket messages etc). In a browser the error is logged and the page keeps running.
+	// Do the same here instead of crashing the whole test run, and let the runner fail the running test right away.
 	// (Installed here so that errors while loading the editor still crash.)
-	process.on("uncaughtException", function(err) {
-		console.error("Uncaught error (a browser would continue):\n" + (err && err.stack ? err.stack : err));
+	process.on("uncaughtException", function uncaughtException(err) {
+		console.error("Uncaught error:\n" + (err && err.stack ? err.stack : err));
+		EDITOR.testUncaughtError(err);
 	});
-	process.on("unhandledRejection", function(reason) {
-		console.error("Unhandled promise rejection (a browser would continue):\n" + (reason && reason.stack ? reason.stack : reason));
+	process.on("unhandledRejection", function unhandledRejection(reason) {
+		console.error("Unhandled promise rejection:\n" + (reason && reason.stack ? reason.stack : reason));
+		EDITOR.testUncaughtError(reason);
 	});
 
 	runTests();
@@ -508,8 +512,6 @@ function doYourThing() {
 	function stop() {
 		process.exit();
 	}
-
-	var maxTests = undefined; // Leave it undefined on purpose so that the queryString maxTests is used
 
 	var runTestsAttempts = 0;
 
@@ -525,7 +527,19 @@ function doYourThing() {
 	function runTests() {
 	closeOpenDialogs();
 	runTestsAttempts++;
-	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {
+	// testName, testPrio, maxTests and maxWait are taken from the query string (-q)
+	EDITOR.runTests({onlyOne: onlyOne, allInSync: allInSync}, function testsDone(error, finished, fails, testResults) {
+
+		if(error) {
+			// Eg. "Unable to reopen file" dialogs from the last session that show up after we closed the others
+			if(error.code == "DIALOGS_OPEN" && runTestsAttempts < 30) {
+				console.log("Tests did not start: " + error.message + " Trying again in 1s ...");
+				setTimeout(runTests, 1000);
+				return;
+			}
+			console.error("Tests did not start: " + error.message);
+			process.exit(1);
+		}
 
 		//console.log("finished=" + finished);
 		//console.log("fails=" + fails);
@@ -544,17 +558,6 @@ function doYourThing() {
 		process.exit(exitCode);
 
 	});
-
-	// EDITOR.runTests refuses to start if there are open dialogs,
-	// eg. "Unable to reopen file" dialogs from the last session that show up after we closed the others
-	if(!EDITOR.runningTests) {
-		if(runTestsAttempts >= 30) {
-			console.error("Tests did not start after " + runTestsAttempts + " attempts! EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
-			process.exit(1);
-		}
-		console.log("Tests did not start (open dialogs?). Trying again in 1s ...");
-		setTimeout(runTests, 1000);
-	}
 	}
 }
 
