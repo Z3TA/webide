@@ -49,13 +49,28 @@ var pendingModuleLoads = 0;
 var pendingAsyncInits = 0;
 
 
-// Need to keep track of all elements so they can get returned by getElementById
-var allElements = [];
+var createFakeDom = require("./fakeDom.js");
+var dom = createFakeDom({
+	onScriptCreated: function(element) {
+		scriptTags++;
+	},
+	onScriptSrc: function(src, element) {
+		var path = "client" + src;
+		// Check for relative paths like ../
+		if(src.slice(0,3) == "../") {
+			path = "client" +  src.slice(2);
+		}
+		dynamicLoadScript(path, element);
+	}
+});
+var createElement = dom.createElement;
 
 // Some elements that the editor expects (in index.htm)
 var globalElements = {
 	fileInput: createElement("input"),
 	directoryInput: createElement("input"),
+	contextmenu: createElement("ul"),
+	contextmenuTemp: createElement("ul"),
 	contextmenuGeneral: createElement("ul"),
 	
 	wireframe: createElement("div"),
@@ -85,315 +100,6 @@ var globalElements = {
 	fileSaveAs:createElement("input"),
 };
 
-function createCanvas(element) {
-	if(element == undefined) element = createElement("canvas");
-
-	var canvas = element;
-	var ctx = {
-		restore: function() {
-
-		},
-		save: function() {
-
-		},
-		scale: function() {
-
-		},
-		fillRect: function() {
-
-		},
-		clearRect: function () {
-
-		},
-		moveTo: function () {
-
-		},
-		lineTo: function () {
-
-		},
-		stroke: function () {
-
-		},
-		fillText: function() {
-
-		},
-		measureText: function(str) {
-			return {
-				width: str.length * 10
-			}
-		},
-		beginPath: function() {
-
-		},
-		drawImage: function() {
-
-		},
-		fill: function () {
-
-		}
-	};
-	
-	canvas.getContext = function() {
-		return ctx;
-	};
-
-	return canvas;
-}
-
-function getElementWithId(id) {
-	for (var i=0; i<allElements.length; i++) {
-
-		if(allElements[i].getId() == id) return allElements[i];
-
-		if(allElements[i].id == id) return allElements[i];
-		//if(allElements[i].attributes.id !== undefined) console.log(allElements[i].attributes.id);
-		if(allElements[i].attributes.id === id) {
-			return allElements[i];
-		}
-	}
-	//console.log("Unable to find a element with id=" + id);
-	//console.log( allElements.map( (obj) => obj.attributes.id) );
-
-	return null;
-}
-
-function createElement(elementType) {
-	//console.log("createElement: elementType=" + elementType);
-	var el = {
-		tagName: elementType.toUpperCase(),
-		attributes: {
-			class: ""
-		},
-		childNodes: [],
-		addEventListener: function addEventListener(event, fun) {
-			//console.log("Element " + elementType + " addEventListener: event=" + event + " fun=" + fun.name);
-		}
-	}
-
-	el.children = el.childNodes;
-
-
-	el.classList = {};
-	el.classList.add = function (className) {
-		var classNames = el.attributes.class.split(" ");
-		//console.log("classNames=" + classNames + " (" + typeof classNames + ") " + JSON.stringify(classNames))
-		classNames.push(className);
-		el.attributes.class = classNames.join(" ");
-	}
-	el.classList.remove = function (className) {
-		var classNames = el.attributes.class.split(" ");
-		//console.log("classNames=" + classNames + " (" + typeof classNames + ") " + JSON.stringify(classNames))
-		var index = classNames.indexOf(className);
-		if(index == -1) return;
-		classNames.splice(index, 1);
-		el.attributes.class = classNames.join(" ");
-	}
-
-
-	el.addAttribute = function(name) {
-		el.attributes[name] = true;
-	}
-	el.removeAttribute = function(name) {
-		delete el.attributes[name]
-	}
-
-
-	el.getElementsByClassName = function getElementsByClassName(className) {
-		var allChildren = findAllChildren(el.childNodes);
-		return allChildren.filter( el => el.attributes && el.attributes.class && el.attributes.class.hasOwnProperty(className) );
-	},
-
-
-	el.setAttribute = function setAttribute(attribute, value) {
-		el.attributes[attribute] = value;
-		if(attribute == "id") el.id = value;
-	}
-	el.getAttribute = function setAttribute(attribute) {
-		return el.attributes[attribute];
-	}
-	el.hasAttribute = function hasAttribute(attribute) {
-		return el.attributes.hasOwnProperty(attribute);
-	}
-
-	el.style = {
-	}
-
-	el.offsetWidth = 0;
-	el.offsetHeight = 0;
-
-	el.appendChild = function(childElement) {
-		el.childNodes.push(childElement);
-		el.firstChild = el.childNodes[0];
-
-		childElement.parentNode = el;
-	}
-
-	el.removeChild = function(childElement) {
-		var index = el.childNodes.indexOf(childElement);
-		if(index == -1) return;
-		
-		var allIndex = allElements.indexOf(childElement);
-		if(allIndex != -1) {
-			//console.log( "Removing from allElements: childElement=" + JSON.stringify(childElement) );
-			allElements.splice(allIndex, 1);
-		}
-		else {
-			//console.log( "Did not find in allElements: childElement=" + JSON.stringify(childElement) );
-		}
-
-		var node = el.childNodes.splice(index, 1);
-
-		// We need to recursely remove all children so that they can't be found with document.getElementById
-		// But keep them in memory, just not in the DOM tree...
-		var nodesToRemove = findAllChildren(node);
-
-		nodesToRemove.forEach(function(nodeToBeRemoved) {
-			var allIndex = allElements.indexOf(nodeToBeRemoved);
-			if(allIndex != -1) allElements.splice(allIndex, 1);
-		});
-
-		if( el.childNodes.length == 0 ) el.firstChild = null;
-
-		return node;
-	}
-
-	el.contains = function(childElement) {
-		var children = findAllChildren(el.childNodes);
-		for (var i=0; i<children.length; i++) {
-			if(childElement == children[i]) return true;
-		}
-		return false;
-	}
-
-	el.insertBefore = function(node, newNode) {
-		var index = el.childNodes.indexOf(node);
-		if(index == -1) index = 0;
-		el.childNodes.splice(index, 0, newNode);
-		return newNode;
-	}
-	
-	el.getId = function getId() {
-		if(el.id !== undefined) return el.id;
-		if(el.attributes["id"] !== undefined) return el.attributes["id"];
-		return null;
-	}
-
-	el.getElementsByTagName = function(tag) {
-		var allChildren = findAllChildren(el.childNodes);
-		return allChildren.filter( el => el.tagName == tag );
-	}
-
-	el.focus = function() {
-		//console.log("Element " + el.tagName + " id=" + el.id + " should be in focus");
-		interfaceContext.document.activeElement = el;
-	}
-
-	el.getBoundingClientRect = function() {
-		return {
-			x: 0,
-			y: 0,
-			width: 0,
-			height: 0,
-			top: 0,
-			right: 0,
-			bottom: 0,
-			left: 0
-		}
-	}
-
-	if(elementType == "canvas") el = createCanvas(el);
-	else if(elementType == "script") {
-		scriptTags++;
-		watchScriptSrc(el)
-	}
-	//console.log("typeof allElements: " + typeof allElements);
-
-	watchProperty(el, "innerText", "", function(newValue) {
-		//console.log(el.tagName + "#" + el.id + " innerText: " + newValue);
-	});
-
-	el.__innerHTML = null;
-
-	Object.defineProperty(el, "innerHTML", {
-		get: function () {
-			if(el.__innerHTML !== null) return el.__innerHTML;
-			// We want to show XML/HTML of the tree with each element and their attributes
-		},
-		set: function (value) {
-			//console.error("Setting innerHTML of " + el.tagName + " " + el.getId() + " will probably not work as expected:\n" + value);
-			// It's probably just a text node!
-			el.__innerHTML = value;
-		},
-		enumerable: false
-	});	
-
-	allElements.push(el);
-
-	return el;
-}
-
-
-function watchProperty(el, prop, defaultValue, callback) {
-	var value = defaultValue;
-	Object.defineProperty(el, prop, {
-		get: function () { return value; },
-		set: function (newValue) {
-			value = newValue;
-			if(callback) callback(newValue);
-		},
-		enumerable: true
-	});
-}
-
-function findAllChildren(nodes) {
-	var allChildren = [];
-
-	nodes.forEach(recursiveFindChildren);
-
-	return allChildren;
-
-	function recursiveFindChildren(node) {
-
-		if(node.childNodes == undefined) throw new Error("Node has no childNodes! node=" + JSON.stringify(node));
-
-		node.childNodes.forEach(function (childNode) {
-			allChildren.push(childNode);
-			recursiveFindChildren(childNode);
-		});
-	}
-}
-
-function watchScriptSrc(element) {
-	var src = element.src || "";
-	Object.defineProperty(element, 'src', {
-		get: function getSrc() { return src; },
-		set: function setSrc(newValue) {
-			src = newValue;
-
-			var path = "client" + src;
-			// Check for relative paths like ../
-			if(src.slice(0,3) == "../") {
-				path = "client" +  src.slice(2);
-			}
-
-			dynamicLoadScript(path, element);
-		},
-		enumerable: true
-	});
-}
-
-
-function createTextNode(data) {
-	
-	var textNode = {
-		childNodes: [],
-		data: data
-	};
-
-	return textNode;
-}
-
-
 var globalEvents = {};
 function addGlobalEventListener(event, fun) {
 	//console.log("addGlobalEventListener: event=" + event + " fun=" + fun.name);
@@ -409,26 +115,38 @@ var interfaceContext = {
 };
 
 
-interfaceContext.document = {
-	getElementById: function getElementById(id) {
+// Give the global elements the same id and class as in index.htm (some code checks eg. className == "fileCanvas")
+(function copyAttributesFromIndexHtml() {
+	var html = require("fs").readFileSync("client/index.htm", "utf8");
+	Object.keys(globalElements).forEach(function(id) {
+		var tag = html.match(new RegExp('<[a-z]+\\b[^>]*\\bid="' + id + '"[^>]*>'));
+		if(!tag) return;
+		globalElements[id].setAttribute("id", id);
+		var classAttr = tag[0].match(/\bclass="([^"]*)"/);
+		if(classAttr) globalElements[id].setAttribute("class", classAttr[1]);
+	});
+})();
 
-		if(globalElements.hasOwnProperty(id)) return globalElements[id];
-
-		var el = getElementWithId(id);
-		if(el != null) return el;
-
-		return null;
-	},
-	getElementsByClassName: function getElementsByClassName(className) {
-		return allElements.filter( el => el.attributes && el.attributes.class && el.attributes.class.hasOwnProperty(className) );
-	},
-	cookie: "deviceAlias=headless;",
-	createElement: createElement,
-	createTextNode: createTextNode,
-	addEventListener: addGlobalEventListener,
-	head: globalElements.head,
-	activeElement: globalElements.head
+interfaceContext.document = dom.document;
+interfaceContext.document.getElementById = function getElementById(id) {
+	if(globalElements.hasOwnProperty(id)) return globalElements[id];
+	return dom.getElementWithId(id);
 };
+interfaceContext.document.cookie = "deviceAlias=headless;";
+interfaceContext.document.addEventListener = addGlobalEventListener;
+interfaceContext.document.head = globalElements.head;
+interfaceContext.document.body = globalElements.body;
+// Same structure as in index.htm: <ul id="contextmenu"><li class="temp"><ul id="contextmenuTemp"> <li class="general"><ul id="contextmenuGeneral">
+["temp", "general"].forEach(function(name) {
+	var li = createElement("li");
+	li.setAttribute("class", name);
+	li.appendChild(name == "temp" ? globalElements.contextmenuTemp : globalElements.contextmenuGeneral);
+	globalElements.contextmenu.appendChild(li);
+});
+interfaceContext.document.documentElement = createElement("html");
+interfaceContext.document.documentElement.appendChild(globalElements.head);
+interfaceContext.document.documentElement.appendChild(globalElements.body);
+interfaceContext.document.activeElement = globalElements.head;
 
 interfaceContext.navigator = {
 	platform: process.platform,
@@ -438,10 +156,37 @@ interfaceContext.navigator = {
 interfaceContext.location = {
 	search: "?" + queryString,
 	href: "http://localhost/webide/",
+	protocol: "http:",
 	hostname: "localhost",
+	host: "localhost",
+	port: "",
+	pathname: "/webide/",
 	hash: "",
 	origin: "headless"
 };
+interfaceContext.document.location = interfaceContext.location;
+
+// Only keeps track of the state and the #hash (no navigation, no popstate events)
+interfaceContext.history = {
+	length: 1,
+	state: null,
+	pushState: function pushState(state, title, url) {
+		interfaceContext.history.length++;
+		setHistoryState(state, url);
+	},
+	replaceState: function replaceState(state, title, url) {
+		setHistoryState(state, url);
+	},
+	back: function back() {},
+	forward: function forward() {},
+	go: function go() {}
+};
+function setHistoryState(state, url) {
+	interfaceContext.history.state = (state === undefined) ? null : state;
+	if(url == undefined) return;
+	var hashIndex = String(url).indexOf("#");
+	interfaceContext.location.hash = (hashIndex == -1) ? "" : String(url).slice(hashIndex);
+}
 
 interfaceContext.screen = {
 	availHeight:800,
@@ -458,29 +203,35 @@ interfaceContext.screen = {
 };
 
 
+// Items are kept in .items (not on the localStorage object itself) so a key can't overwrite getItem etc.
+// Nothing is persisted between runs.
 interfaceContext.localStorage = {
-	items: []
+	items: {}
 };
 interfaceContext.localStorage.getItem = function (name) {
 	//console.log("Get localStorage item=" + name);
-	if(interfaceContext.localStorage.items.hasOwnProperty(name)) return interfaceContext.localStorage.items[name];
+	var items = interfaceContext.localStorage.items;
+	if(Object.prototype.hasOwnProperty.call(items, name)) return items[name];
 	else return null;
 }
 interfaceContext.localStorage.setItem = function (name, value) {
 	//console.log("Set localStorage item=" + name);
-	// Local storage always stores strings!?
-	value = "" + value;
-	interfaceContext.localStorage[name] = value;
+	// Local storage always stores strings
+	interfaceContext.localStorage.items[name] = "" + value;
 }
 interfaceContext.localStorage.removeItem = function (name) {
 	//console.log("Remove localStorage item=" + name);
-	delete interfaceContext.localStorage[name];
+	delete interfaceContext.localStorage.items[name];
+}
+interfaceContext.localStorage.clear = function () {
+	interfaceContext.localStorage.items = {};
 }
 
 interfaceContext.window = {
 	navigator: interfaceContext.navigator,
 	document: interfaceContext.document,
 	location: interfaceContext.location,
+	history: interfaceContext.history,
 	addEventListener: addGlobalEventListener,
 	localStorage: interfaceContext.localStorage,
 	getComputedStyle: function getComputedStyle(el) {
@@ -509,6 +260,9 @@ interfaceContext.window = {
 	},
 	innerHeight: 0,
 	innerWidth: 0,
+	focus: function focus() {},
+	blur: function blur() {},
+	getSelection: getSelection,
 	resizeTo: function(width, height) {
 		this.innerHeight = height;
 		this.innerWidth = width;
@@ -518,6 +272,23 @@ interfaceContext.window = {
 };
 
 interfaceContext.window.window = interfaceContext.window; // Trick the editor that we are a browser...
+
+// A selection that is always empty (we have no text to select outside the canvas)
+function getSelection() {
+	return {
+		rangeCount: 0,
+		isCollapsed: true,
+		removeAllRanges: function() {},
+		addRange: function() {},
+		toString: function() { return ""; }
+	};
+}
+interfaceContext.document.getSelection = getSelection;
+interfaceContext.getSelection = getSelection;
+
+// window.event: undefined outside of event handlers (but must exist, or code using it gets a ReferenceError)
+interfaceContext.event = undefined;
+interfaceContext.window.event = undefined;
 
 
 
@@ -542,6 +313,12 @@ interfaceContext.registerAsyncInit = function registerAsyncInit() {
 };
 
 interfaceContext.WebAssembly = WebAssembly;
+interfaceContext.Event = Event;
+interfaceContext.Image = interfaceContext.window.Image = dom.Image;
+// Web APIs that Node also has
+interfaceContext.crypto = interfaceContext.window.crypto = globalThis.crypto;
+interfaceContext.TextEncoder = interfaceContext.window.TextEncoder = TextEncoder;
+interfaceContext.TextDecoder = interfaceContext.window.TextDecoder = TextDecoder;
 interfaceContext.fetch = function(file, options) {
 	console.log("fetch: " + JSON.stringify(arguments));
 	
@@ -663,8 +440,9 @@ function doYourThing() {
 
 	if(getLayout) {
 		// We want to analyze the DOM
-		console.log("header:");
-		console.log(globalElements.header.innerHTML + "\n");
+		
+		//console.log("header:");
+		//console.log(globalElements.header.innerHTML + "\n");
 		
 		console.log("leftColumn:");
 		console.log(globalElements.leftColumn.innerHTML + "\n");
@@ -709,6 +487,22 @@ function doYourThing() {
 
 	//setTimeout(stop, 1000);
 
+	// In a browser, tests are started long after the editor has removed its "beforeload" classes
+	// (it does that on the first resize or after ~13s). Some code checks eg. className == "fileCanvas"
+	Object.keys(globalElements).forEach(function(id) {
+		globalElements[id].classList.remove("beforeload");
+	});
+
+	// In a browser, an error thrown in a callback (timer, socket message, etc) is logged and the page keeps running,
+	// and the test runner fails the test when it times out. Do the same here instead of crashing the whole test run.
+	// (Installed here so that errors while loading the editor still crash.)
+	process.on("uncaughtException", function(err) {
+		console.error("Uncaught error (a browser would continue):\n" + (err && err.stack ? err.stack : err));
+	});
+	process.on("unhandledRejection", function(reason) {
+		console.error("Unhandled promise rejection (a browser would continue):\n" + (reason && reason.stack ? reason.stack : reason));
+	});
+
 	runTests();
 
 	function stop() {
@@ -717,7 +511,20 @@ function doYourThing() {
 
 	var maxTests = undefined; // Leave it undefined on purpose so that the queryString maxTests is used
 
+	var runTestsAttempts = 0;
+
+	function closeOpenDialogs() {
+		// Note: dialog.close() removes the dialog from EDITOR.openDialogs, so don't use forEach
+		var maxDialogs = EDITOR.openDialogs.length;
+		for (var i=0; i<maxDialogs && EDITOR.openDialogs.length > 0; i++) {
+			console.log("Closing dialog: " + EDITOR.openDialogs[0].message);
+			EDITOR.openDialogs[0].close();
+		}
+	}
+
 	function runTests() {
+	closeOpenDialogs();
+	runTestsAttempts++;
 	EDITOR.runTests(onlyOne, allInSync, maxTests, function(error, finished, fails, testResults) {
 
 		//console.log("finished=" + finished);
@@ -737,12 +544,35 @@ function doYourThing() {
 		process.exit(exitCode);
 
 	});
+
+	// EDITOR.runTests refuses to start if there are open dialogs,
+	// eg. "Unable to reopen file" dialogs from the last session that show up after we closed the others
+	if(!EDITOR.runningTests) {
+		if(runTestsAttempts >= 30) {
+			console.error("Tests did not start after " + runTestsAttempts + " attempts! EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
+			process.exit(1);
+		}
+		console.log("Tests did not start (open dialogs?). Trying again in 1s ...");
+		setTimeout(runTests, 1000);
+	}
 	}
 }
+
+// Test files that need a real browser (eg. a popup window with a live DOM), which the fake DOM doesn't provide
+var SKIP_IN_HEADLESS = [
+	"client/tests/testWysiwygEditor.js"
+];
 
 function dynamicLoadScript(src, element) {
 
 	if(src == null) showError(new Error("Script has no source!"));
+
+	if(SKIP_IN_HEADLESS.indexOf(src) != -1) {
+		console.log("Skipping " + src + " (needs a real browser)");
+		scriptTagsLoaded++;
+		if(element && element.onload) element.onload(null);
+		return;
+	}
 
 	//console.log("Dynamic script load: " + src);
 
