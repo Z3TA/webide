@@ -364,7 +364,7 @@ sendit();
 		
 		var editorArgs = "(browser url) " + document.location.href;
 		
-		var message = 'To: "Editor bug report" <zeta@zetafiles.org>\n' +
+		var message = 'To: "Editor bug report" <' + EDITOR.user.adminMail + '>\n' +
 		'Subject: WebIDE ' + source + ' (line ' + lineno + ' col ' + colno + ')\n' +
 		'\n' +
 		'How to repeat:\n' +

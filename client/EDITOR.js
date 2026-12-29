@@ -11486,7 +11486,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				name: login.user,
 				homeDir: login.homeDir,
 				platform: login.platform,
-				cloud: login.cloud
+				cloud: login.cloud,
+				adminMail: login.adminMail // Where bug reports should be sent
 			};
 
 			if(login.netnsIP) EDITOR.user.netnsIP = login.netnsIP;

@@ -3280,7 +3280,8 @@ function sockJsConnection(connection) {
 								editorVersion: EDITOR_VERSION,
 								platform: process.platform,
 								homeDir: (VIRTUAL_ROOT) ? "/" : homeDir,
-								cloud: CLOUD
+								cloud: CLOUD,
+								adminMail: ADMIN_EMAIL
 							};
 							
 							userClientInfo.installDirectory = __dirname.replace(/server$/, "");
