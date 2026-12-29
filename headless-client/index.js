@@ -9,6 +9,7 @@
 	&maxTests=20 (run only 20 tests, they are ordered by prio) 
 	&testName=test_foo,test_bar (run only these tests, in this order. Good when working on a feature or bug fix)
 	&maxWait=60000 (fail a test that has not called back after 60s, default is 20s)
+	&maxFails=all (run all tests. By default the tests stop after the first failing test. maxFails=5 stops after 5 failed tests)
 	Some plugins check the QUERY_STRING for feature flags 
 
 

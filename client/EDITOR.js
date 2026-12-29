@@ -9217,6 +9217,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				testPrio:  Only run tests with order <= testPrio (default: testPrio in the query string)
 				maxTests:  Run at most this many tests (default: maxTests in the query string)
 				maxWait:   Milliseconds before a test that has not called back is failed (default: maxWait in the query string or 20000)
+				maxFails:  Stop after this many tests have failed, or "all" to run all tests (default: maxFails in the query string or 1)
 			
 			callback(err, finished, fails, testResults)
 				err is set if the tests could not start, err.code is then one of:
@@ -9231,7 +9232,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(options == undefined) options = {};
 		
 		// Catch mistakes like binding EDITOR.runTests directly to a key (it would get the file, combo etc as arguments)
-		var allowedOptions = ["onlyOne", "allInSync", "testName", "testPrio", "maxTests", "maxWait"];
+		var allowedOptions = ["onlyOne", "allInSync", "testName", "testPrio", "maxTests", "maxWait", "maxFails"];
 		if(typeof options != "object") throw new Error("EDITOR.runTests: options needs to be an object! options=" + options);
 		for(var key in options) {
 			if(options.hasOwnProperty(key) && allowedOptions.indexOf(key) == -1) {
@@ -11917,6 +11918,9 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(isNaN(testPrio) || isNaN(maxTests) || isNaN(maxWait)) {
 			return refuse("BAD_OPTION", "testPrio, maxTests and maxWait need to be numbers! testPrio=" + testPrio + " maxTests=" + maxTests + " maxWait=" + maxWait);
 		}
+		var maxFails = options.maxFails != undefined ? options.maxFails : (QUERY_STRING['maxFails'] || 1); // Stop running tests after this many have failed
+		maxFails = (maxFails == "all") ? Infinity : Number(maxFails);
+		if(isNaN(maxFails) || maxFails < 1) return refuse("BAD_OPTION", "maxFails needs to be a number (1 or more) or \"all\"! maxFails=" + (options.maxFails != undefined ? options.maxFails : QUERY_STRING['maxFails']));
 		
 		var maxParallel = 3; // Running too many tests at once will cause timeout issues
 		var pauseBetweenTests = 240; // ms. Setting this too tight might lock the client and make it even slower
@@ -11993,7 +11997,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		function startTests() {
 			if(done) return;
 			
-			while(next < tests.length) {
+			while(next < tests.length && !stopped()) {
 				var test = tests[next];
 				var sync = allInSync || !test.parallel;
 				
@@ -12005,7 +12009,11 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				if(sync) break; // Nothing else may start while it runs
 			}
 			
-			if(next == tests.length && running.length == 0) allTestsDone();
+			if((next == tests.length || stopped()) && running.length == 0) allTestsDone(); // When stopped, wait for running tests to finish (or time out)
+		}
+		
+		function stopped() {
+			return fails >= maxFails;
 		}
 		
 		function startTest(test, sync) {
@@ -12090,6 +12098,10 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			EDITOR.dashboard.stayHidden = false;
 			
 			var seconds = Math.round((Date.now() - startTime) / 1000);
+			var notRun = tests.length - next;
+			if(notRun > 0) {
+				testResults.unshift("Stopped after " + fails + " failed test" + (fails == 1 ? "" : "s") + " (maxFails=" + maxFails + "). " + notRun + " of " + tests.length + " tests did not run. Use maxFails=all to run all tests.");
+			}
 			if(fails === 0) testResults.unshift("All " + finished + " tests passed! (" + seconds + "s)");
 			else testResults.unshift(fails + " of " + finished + " tests failed (" + seconds + "s):");
 			
