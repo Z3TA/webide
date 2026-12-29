@@ -9767,6 +9767,12 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		//console.log("EDITOR.loadScript: src=" + src + " options=" + JSON.stringify(options));
 
+		// loadScript(src, callback)
+		if(typeof options == "function" && callback == undefined) {
+			callback = options;
+			options = undefined;
+		}
+
 		if(typeof options == "object") {
 			var dontAsk = options.dontAsk;
 			var esmodule = options.esmodule;

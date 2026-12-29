@@ -4,7 +4,13 @@
 */
 
 EDITOR.addTest(function testTextDiff(callback) {
-	
+
+	// UTIL.textDiff needs JsDiff, don't depend on another plugin or test having loaded it
+	if(!window.JsDiff) return EDITOR.loadScript("/JsDiff.js", function jsDiffLoaded(err) {
+		if(err) throw err;
+		testTextDiff(callback);
+	});
+
 	// One line changed
 	var diff = UTIL.textDiff(
 	"hello world\nthis is line two\nthis is line three\n", 
