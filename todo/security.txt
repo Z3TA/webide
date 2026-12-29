@@ -12,7 +12,7 @@ as there are tools that shares localhost/127.1 to the internet... security in de
 Encrypt/decrypt .jzeditStorage using the login password !?
 Hold the content in memory, encrypt on write.
 
-
+---
 
 Make server run under apparmor profile ...
 

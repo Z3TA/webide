@@ -4,16 +4,19 @@ This file contains stuff thank I'm thinking about but have not made a decision
 What I'm thinking
 ==================
 
+---
+
+Should we implement many front-ends!? For example make it possible to run inside the terminal, or as a "native" app, or write directly to the frame-buffer :D
 
 ---
 
 Why run your IDE in the cloud?
 * You might be able to get higher bandwith, so uploads/downloads will be faster, 
-you do not have to download anything to your local computer/device
+  you do not have to download anything to your local computer/device
 * An editor that you can connect to from anywhere
-Dropped your laptop in the ocean? Just get a new one and continue where you left off.
+  Dropped your laptop in the ocean? Just get a new one and continue where you left off.
 
-
+---
 
 hmm, should we try to optimize startup time of npx !? And make it more seamless!?
 

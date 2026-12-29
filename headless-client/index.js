@@ -1,13 +1,14 @@
 /*
 	
 	Start the headless client:
-	node --experimental-vm-modules headless-client/index.js "user=ltest1&pw=123"
+	node --experimental-vm-modules headless-client/index.js -q "user=ltest1&pw=123"
 
-	Note that the second argument is the queryString! So you can pass variables there, for example:
-	&disable=something (some plugins and features look for this flag and don't if the particlar name is in there)  
+	You set the query-string with the -q flag. Example of variables you can add:
+	&disable=something (some plugins and features look for this flag and won't run if the particlar name is in there)  
 	&testPrio=10 (run tests which has prio 10 or below)
 	&maxTests=20 (run only 20 tests, they are ordered by prio) 
-	
+	Some plugins check the QUERY_STRING for feature flags 
+
 
 	pre-setup
 	---------
@@ -32,6 +33,12 @@ if(!process.execArgv.includes("--experimental-vm-modules")) {
 	var result = child_process.spawnSync(process.execPath, args, {stdio: "inherit"});
 	process.exit(result.status || 0);
 }
+
+var getArg = require("../shared/getArg.js");
+
+var queryString = getArg(["q", "queryString"]);
+//var interactionScript = getArg(["q", "script"]);
+var getLayout = getArg(["-l", "layout"])
 
 var vm = require('node:vm');
 var UTIL = require("../client/UTIL.js");
@@ -304,7 +311,21 @@ function createElement(elementType) {
 	watchProperty(el, "innerText", "", function(newValue) {
 		//console.log(el.tagName + "#" + el.id + " innerText: " + newValue);
 	});
-	
+
+	el.__innerHTML = null;
+
+	Object.defineProperty(el, "innerHTML", {
+		get: function () {
+			if(el.__innerHTML !== null) return el.__innerHTML;
+			// We want to show XML/HTML of the tree with each element and their attributes
+		},
+		set: function (value) {
+			//console.error("Setting innerHTML of " + el.tagName + " " + el.getId() + " will probably not work as expected:\n" + value);
+			// It's probably just a text node!
+			el.__innerHTML = value;
+		},
+		enumerable: false
+	});	
 
 	allElements.push(el);
 
@@ -415,7 +436,7 @@ interfaceContext.navigator = {
 };
 
 interfaceContext.location = {
-	search: "?" + process.argv[2],
+	search: "?" + queryString,
 	href: "http://localhost/webide/",
 	hostname: "localhost",
 	hash: "",
@@ -638,6 +659,27 @@ function wait() {
 
 function doYourThing() {
 	//console.log("I'm doing my thing!");
+
+
+	if(getLayout) {
+		// We want to analyze the DOM
+		console.log("header:");
+		console.log(globalElements.header.innerHTML + "\n");
+		
+		console.log("leftColumn:");
+		console.log(globalElements.leftColumn.innerHTML + "\n");
+		
+		console.log("rightColumn:");
+		console.log(globalElements.rightColumn.innerHTML + "\n");
+		
+		console.log("footer:");
+		console.log(globalElements.footer.innerHTML + "\n");		
+		
+		process.exit();
+	}
+
+
+	// default action is to run tests
 
 	//console.log("scriptTags=" + scriptTags + " scriptTagsLoaded=" + scriptTagsLoaded);
 
