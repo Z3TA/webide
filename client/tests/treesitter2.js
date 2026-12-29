@@ -2,7 +2,7 @@
 (function() {
 	"use strict";
 
-	EDITOR.setTestPriority(2);
+	EDITOR.setTestPriority(2000);
 
 //console.log("treesitter2: Adding tests...");
 

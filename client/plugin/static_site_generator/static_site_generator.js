@@ -2829,22 +2829,7 @@ whenAllFilesReloaded();
 	
 	// TEST-CODE-START
 
-	// # Tests
-
-	EDITOR.addTest(function testGenerateStaticSite(callback) {
-		var source = UTIL.joinPaths(EDITOR.user.homeDir, "ssg_blog_example/source/");
-		var destination = UTIL.joinPaths(EDITOR.user.homeDir, "wwwpub/ssg_blog_example/");
-		var publish = false;
-
-		compile(source, destination, publish, function buildDone(err) {
-			if(err) throw err;
-
-			EDITOR.deleteFolder(destination, true, function(err) {
-				if(err) throw err;
-				callback(true);
-			});
-		});
-	});
+	EDITOR.setTestPriority(2000);
 
 	EDITOR.addTest(function testImportStaticSiteSettings(callback) {
 		var homeDir = EDITOR.user.homeDir;
@@ -2896,6 +2881,22 @@ whenAllFilesReloaded();
 
 	});
 
+	EDITOR.addTest(function testGenerateStaticSite(callback) {
+		var source = UTIL.joinPaths(EDITOR.user.homeDir, "ssg_blog_example/source/");
+		var destination = UTIL.joinPaths(EDITOR.user.homeDir, "wwwpub/ssg_blog_example/");
+		var publish = false;
+
+		compile(source, destination, publish, function buildDone(err) {
+			if(err) throw err;
+
+			EDITOR.deleteFolder(destination, true, function(err) {
+				if(err) throw err;
+				callback(true);
+			});
+		});
+	});
+
+	EDITOR.setTestPriority();
 
 	// TEST-CODE-END
 

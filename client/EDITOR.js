@@ -11932,6 +11932,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var pauseBetweenTests = 240; // ms. Setting this too tight might lock the client and make it even slower
 		var resultsPath = "testresults.txt";
 		
+		//console.log("Test options: onlyOne=" + onlyOne + " allInSync=" + allInSync + " testName=" + testName + " testPrio=" + testPrio + " maxTests=" + maxTests + " maxWait=" + maxWait + " maxFails=" + maxParallel + " pauseBetweenTests=" + pauseBetweenTests + " resultsPath=" + resultsPath);
+
 		// Pick the tests to run
 		var tests;
 		if(testName) {
@@ -11959,6 +11961,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(maxTests) tests = tests.slice(0, maxTests);
 		if(tests.length == 0) return refuse("NO_TESTS", "There are no tests to run! EDITOR.tests.length=" + EDITOR.tests.length + " testPrio=" + testPrio + " maxTests=" + maxTests);
 		
+		//console.log("The following tests fill run:"); for(var i=0; i<tests.length; i++) {console.log(tests[i].text + " order=" + tests[i].order);}
+
 		// Check everything before changing anything
 		if(!onlyOne && EDITOR.workingDirectory.indexOf("/wwwpub/") == -1) {
 			return refuse("NOT_CLOUD_IDE", "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)");
