@@ -36,3 +36,4 @@ When running grep you want to most of the time ignore all files except the ones 
 Frontend plugins should use EDITOR methods and avoid using web api's directly
 Plugins should try to be platform agnostic, do not assume the editor is running inside a web browser.
 
+When making commits, explain WHY you did the change rather then what you did
