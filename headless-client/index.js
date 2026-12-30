@@ -17,8 +17,9 @@
 	---------
 	Run the server in Docker:
 	docker build -t cloudide .
-	docker run -it --privileged -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide
-	That runs etc/docker-test/start.sh, which starts the services the tests need (sftp, ftp, hg, MariaDB, dockerd, nodejs_init) and server.js
+	docker run -it --privileged -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 -p 443:443 cloudide
+	That runs etc/docker-test/start.sh, which starts the services the tests need (sftp, ftp, hg, MariaDB, dockerd, nodejs_init), nginx and server.js
+	(The headless client connects to http://localhost/, which nginx always serves, also when the container has a domain)
 	(--privileged is only needed for the Docker in Docker test)
 
 	Or start a shell in the container (add bash at the end of docker run) and do it manually:

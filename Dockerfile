@@ -17,7 +17,8 @@
 # .dockerignore keeps host node_modules/.git/ssl-config.json out of the image.
 # 
 # Easiest is to let etc/docker-test/start.sh start everything the tests need (it's the default CMD):
-# docker run -it --privileged -v /Users/johan/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 cloudide
+# docker run -it --privileged -v /Users/johan/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 -p 443:443 cloudide
+# Add -e WEBIDE_DOMAIN=sunny-gecko.dynv6.net to use a domain (nginx serves it over https if ssl-config.json from get-ssl-domain.js has a certificate for it)
 #
 # Or do it manually inside the container:
 # cd /srv/webide
@@ -89,8 +90,8 @@ RUN chown ltest1:ltest1 /home/ltest1/.ssh/id_rsa.pub
 EXPOSE 80
 
 # Starts the test services, nodejs_init.js and server.js (the repo must be mounted at /srv/webide)
-# docker run -it --privileged -v ~/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 cloudide
-# (--privileged is needed for Docker in Docker. Add "bash" at the end to get a shell instead)
+# docker run -it --privileged -v ~/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 -p 443:443 cloudide
+# (--privileged is needed for Docker in Docker. Add "bash" at the end to get a shell instead. See start.sh for -e WEBIDE_DOMAIN=...)
 CMD ["/bin/bash", "/srv/webide/etc/docker-test/start.sh"]
 
 #CMD ["nginx", "-g", "daemon off;"]

@@ -16,6 +16,9 @@ if [[ $EUID -ne 0 ]]; then
    exit 1
 fi
 
+# The config files are next to this script
+cd "$(dirname "$0")"
+
 cp -v ./default.nginx /etc/nginx/sites-available/
 cp -v ./webide.se.nginx /etc/nginx/sites-available/$DOMAIN.nginx
 cp -v ./signup.webide.se.nginx /etc/nginx/sites-available/signup.$DOMAIN.nginx
@@ -46,14 +49,16 @@ fi
 
 if [[ "$@" =~ "-dev" ]]; then
 
-  sed -i '/# Serve the bundle/,+6d' /etc/nginx/sites-available/$DOMAIN.nginx
+  # Delete until the end of the location block (counting lines broke when the block grew)
+  sed -i '/# Serve the bundle/,/^  }/d' /etc/nginx/sites-available/$DOMAIN.nginx
   
   echo "Not serving bundle!"
 
 fi 
 
-ln -s /etc/nginx/sites-available/$DOMAIN.nginx /etc/nginx/sites-enabled/$DOMAIN
-ln -s /etc/nginx/sites-available/signup.$DOMAIN.nginx /etc/nginx/sites-enabled/signup.$DOMAIN
+# -f so the script can be run again
+ln -sf /etc/nginx/sites-available/$DOMAIN.nginx /etc/nginx/sites-enabled/$DOMAIN
+ln -sf /etc/nginx/sites-available/signup.$DOMAIN.nginx /etc/nginx/sites-enabled/signup.$DOMAIN
 
 service nginx reload
 

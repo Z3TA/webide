@@ -48,7 +48,7 @@ server {
 
 
   gzip on;
-  gzip_types text/plain text/javascript application/json image/svg+xml text/css application/manifest+json font/ttf application/x-javascript text/html application/octet-stream;
+  gzip_types text/plain text/javascript application/json image/svg+xml text/css application/manifest+json font/ttf application/x-javascript application/octet-stream;
 
   # Upload limit
   client_max_body_size 16G;

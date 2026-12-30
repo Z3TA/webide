@@ -117,6 +117,9 @@ var SMTP_PW = getArg(["smtp_pass", "smtp_pass"]) || "";
 var CRAZY = getArg(["crazy", "crazy"]); // If specified in arguments, allows user workers to run as root
 
 var SKIP_NGINX = getArg(["nonginx", "nonginx", "noNginx", "skipnginx", "skipNginx"]);
+// Any output from the reload command is treated as an error. Without systemd (eg. in Docker) both "service nginx reload" and "nginx -s reload" print status lines,
+// so test the config quietly (only errors are printed) and then send the reload signal
+var NGINX_RELOAD_COMMAND = getArg(["insidedocker", "insidedocker", "insidecontainer"]) ? "nginx -t -q && kill -HUP $(cat /run/nginx.pid)" : "service nginx reload";
 
 var IPTABLES = !getArg(["noiptables", "noiptables"]); // on my default, use -noiptables to disable
 
@@ -3952,7 +3955,7 @@ function checkMounts(options, checkMountsCallback) {
 								if(err && err.code != "EEXIST") throw err;
 								
 								var exec = module_child_process.exec;
-								exec("service nginx reload", EXEC_OPTIONS, function(error, stdout, stderr) {
+								exec(NGINX_RELOAD_COMMAND, EXEC_OPTIONS, function(error, stdout, stderr) {
 									if(stderr) error = new Error(stderr);
 									if(stdout) error = new Error(stdout);
 									if(error) {
@@ -4047,12 +4050,6 @@ function checkMounts(options, checkMountsCallback) {
 	function checkSslCert() {
 		// Check ssl certificate
 
-		if(INSIDE_DOCKER) {
-			sslCertChecked = true;
-			if(options.waitForSSL) checkMountsReadyMaybe();
-			return;
-		}
-
 		console.time("Check " + username + " SSL Cert");
 		var url_user = UTIL.urlFriendly(username);
 		var userDomain = url_user + "." + DOMAIN;
@@ -4068,7 +4065,15 @@ function checkMounts(options, checkMountsCallback) {
 			}
 			else if(err.code == 'ENOENT') {
 				console.log("ENOENT: certPath=" + certPath);
-				
+
+				if(INSIDE_DOCKER) {
+					// Can't register certificates from inside a container, but we use them if they exist (see etc/docker-test/start.sh)
+					sslCertChecked = true;
+					console.timeEnd("Check " + username + " SSL Cert");
+					if(options.waitForSSL) checkMountsReadyMaybe();
+					return;
+				}
+
 				if(FAILED_SSL_REG.hasOwnProperty(url_user + "." + DOMAIN)) {
 					log("Skipping SSL registration because of too many failed attempts!");
 					sslCertChecked = true;
@@ -4134,7 +4139,7 @@ function checkMounts(options, checkMountsCallback) {
 					
 					console.time(username + " nginx reload");
 					var exec = module_child_process.exec;
-					exec("service nginx reload", EXEC_OPTIONS, function(error, stdout, stderr) {
+					exec(NGINX_RELOAD_COMMAND, EXEC_OPTIONS, function(error, stdout, stderr) {
 						console.timeEnd(username + " nginx reload");
 						
 						var err = error || stdout || stderr;
@@ -5153,7 +5158,8 @@ function makeUrl(endPoint) {
 	if( DOMAIN || HOSTNAME ) url += (DOMAIN || HOSTNAME);
 	else url += ip;
 	
-	var isDefaultPort = USE_HTTPS ? (PUBLIC_PORT == 443) : (PUBLIC_PORT == 80);
+	// Plain http on public port 443 means a proxy (eg. nginx) does https in front of us. Adding :443 would break http clients, that nginx otherwise redirects to https
+	var isDefaultPort = USE_HTTPS ? (PUBLIC_PORT == 443) : (PUBLIC_PORT == 80 || PUBLIC_PORT == 443);
 	
 	if(PUBLIC_PORT.toString().charAt(0) == "/") {
 		// Port is a unix socket!
