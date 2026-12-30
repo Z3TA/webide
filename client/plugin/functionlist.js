@@ -23,6 +23,18 @@
 	var winMenuToggleFunctionlist;
 	var winMenuFunctionList;
 	
+	// What highlightCurrentFunction selected last time, so it only needs to change what changed
+	var highlightedOptions = [];
+	var highlightedModel = null; // The domModel at that time (if the list is rebuilt, all options need to be set)
+	var highlightedOptionsValid = false; // Set to false when something else changes the selection (eg. search or click)
+	
+	// Scrolling the list (to show the highlighted function) waits until the caret has stopped moving
+	var SCROLL_DELAY = 100; // ms
+	var scrollTimer = null;
+	var scrollToOption = null;
+	var scrollCenter = false;
+	var scrolledToOption = null;
+	
 	EDITOR.plugin({
 		desc: "Show list of JS functions in left column",
 		load: functionListMain,
@@ -110,6 +122,9 @@
 		EDITOR.removeEvent("fileShow", loadFunctionList);
 		EDITOR.removeEvent("moveCaret", highlightCurrentFunction);
 		EDITOR.removeEvent("keyDown", searchFunctionList);
+		
+		clearTimeout(scrollTimer);
+		scrollTimer = null;
 		
 		EDITOR.windowMenu.remove(winMenuToggleFunctionlist);
 		
@@ -220,6 +235,8 @@ leftColumn.removeChild(functionListWrap);
 		
 		if(searchString.length > 1) {
 			
+			highlightedOptionsValid = false; // We change the selection here
+			
 			// Clear all selected
 			for (var i=0; i<functionListSelect.options.length; i++) {
 				if(functionListSelect.options[i].selected) functionListSelect.options[i].selected = false;
@@ -276,74 +293,127 @@ leftColumn.removeChild(functionListWrap);
 		
 		if(caret == undefined) return true;
 		
+		/*
+			Optimization: This runs every time the caret moves. Touching the DOM is slow in browsers,
+			especially reading positions (getBoundingClientRect) after changing it, which makes the browser lay out the page.
+			So first find out which options should be selected (in JS), then only change the options that changed,
+			and only scroll the list when another function got highlighted, after the caret has stopped moving.
+		*/
+		
+		var select = []; // The options that should be selected
 		var parent = {};
 		var scrollTo;
 		for(var i=0; i<domModel.length; i++) {
 			if(domModel[i].option && domModel[i].start <= caret.index && domModel[i].end >= caret.index) {
 				//console.log("highlightCurrentFunction: caret.index=" + caret.index + " start=" + domModel[i].start + " end= ");
 				
-				domModel[i].option.selected = true;
+				setSelected(domModel[i].option, true);
 				
 				// Make sure parent is deselected
-				if(parent.option) parent.option.selected = false;
+				if(parent.option) setSelected(parent.option, false);
 				
 				scrollTo = domModel[i].option;
 			}
 			else if(domModel[i].option) {
-				domModel[i].option.selected = false;
+				setSelected(domModel[i].option, false);
 			}
 			parent = domModel[i];
 		}
 		
-		if(scrollTo) {
-			var rect = scrollTo.getBoundingClientRect();
-			var wrapRect = functionListWrap.getBoundingClientRect();
-			var height = wrapRect.height;
-			var scrollTop = functionListWrap.scrollTop;
-			var wrapperStart = wrapRect.top;
-			//console.log("highlightCurrentFunction: wrapRect=" + JSON.stringify(wrapRect) + " scrollTo.parentElement.scrollTop=" + scrollTo.parentElement.scrollTop + " scrollTo.parentElement.parentElement.scrollTop=" + scrollTo.parentElement.parentElement.scrollTop + " scrollTo.parentElement.parentElement.parentElement.scrollTop=" + scrollTo.parentElement.parentElement.parentElement.scrollTop + " functionListSelect.scrollTop=" + functionListSelect.scrollTop + " functionListWrap.scrollTop=" + functionListWrap.scrollTop + " rect=" + JSON.stringify(rect));
-			
-			var alignToTop = true;
-			var alignToBottom = false;
-			
-			// For some reason we cannot scroll right away ... scrollTimer = setTimeout
-			
-			// Note: rect seem to not include the scrolled amount!! (top/left will be negative)
-			// But it *does* include the position of the wrapper!
-			// eg. top left is absolute window position!!
-			
-			// note: When using behavior: "smooth" it doesn't always scroll!
-			
-			// If function list has not been scrolled, center it on the current function
-			if(scrollTop == 0 || center === true) {
-				//console.log("highlightCurrentFunction: Centering");
-				try {
-				scrollTo.scrollIntoView({block: "center"});
-				}
-				catch(err) { // Possible "ScrollIntoViewOptions 'center' is not a valid value for enumeration ScrollLogicalPosition"" ... (on KaiOS)
-					console.error(err);
-					scrollTo.scrollIntoView();
-				}
-
+		if(highlightedModel === domModel && highlightedOptionsValid) {
+			// Only change what changed (usually nothing, when moving inside the same function)
+			for (var j=0; j<highlightedOptions.length; j++) {
+				if(select.indexOf(highlightedOptions[j]) == -1) highlightedOptions[j].selected = false;
 			}
-			// Only scroll if needed
-			// Is it above the current view?
-			else if (rect.top < wrapperStart) {
-				//console.log("highlightCurrentFunction: Aligning TOP because rect.top=" + rect.top + " is less then wrapperStart=" + wrapperStart);
-				scrollTo.scrollIntoView(alignToTop);
+			for (var k=0; k<select.length; k++) {
+				if(highlightedOptions.indexOf(select[k]) == -1) select[k].selected = true;
 			}
-			// Is it below the current view?
-			else if (rect.bottom > (height + wrapperStart)) {
-				//console.log("highlightCurrentFunction: Aligning BOTTOM because rect.bottom=" + rect.bottom + " is more then height=" + height + " plus wrapperStart=" + wrapperStart);
-				scrollTo.scrollIntoView(alignToBottom);
-				//scrollTo.scrollIntoView({block: "end"});
+		}
+		else {
+			// The list has been rebuilt, or the selection was changed by something else (eg. search or click). Set all of them
+			for (var m=0; m<domModel.length; m++) {
+				if(domModel[m].option) domModel[m].option.selected = (select.indexOf(domModel[m].option) != -1);
 			}
-			// Else: don't scroll!
-			//else {console.log("highlightCurrentFunction: Not scrolling! rect.bottom=" + rect.bottom + " rect.top=" + rect.top + " height=" + height + " wrapperStart=" + wrapperStart);}
-
+		}
+		
+		highlightedOptions = select;
+		highlightedModel = domModel;
+		highlightedOptionsValid = true;
+		
+		if(scrollTo && (scrollTo !== scrolledToOption || center === true)) {
+			scrollToOption = scrollTo;
+			if(center === true) scrollCenter = true;
+			clearTimeout(scrollTimer);
+			scrollTimer = setTimeout(scrollFunctionListToOption, SCROLL_DELAY);
 		}
 		
 		return true;
+		
+		function setSelected(option, selected) {
+			var index = select.indexOf(option);
+			if(selected && index == -1) select.push(option);
+			else if(!selected && index != -1) select.splice(index, 1);
+		}
+	}
+	
+	function scrollFunctionListToOption() {
+		// Scrolls the function list so that the highlighted function is visible
+		
+		scrollTimer = null;
+		var scrollTo = scrollToOption;
+		var center = scrollCenter;
+		scrollToOption = null;
+		scrollCenter = false;
+		
+		if(!scrollTo || !functionListWrap || !scrollTo.parentNode) return;
+		
+		scrolledToOption = scrollTo;
+		
+		var rect = scrollTo.getBoundingClientRect();
+		var wrapRect = functionListWrap.getBoundingClientRect();
+		var height = wrapRect.height;
+		var scrollTop = functionListWrap.scrollTop;
+		var wrapperStart = wrapRect.top;
+		//console.log("highlightCurrentFunction: wrapRect=" + JSON.stringify(wrapRect) + " scrollTo.parentElement.scrollTop=" + scrollTo.parentElement.scrollTop + " scrollTo.parentElement.parentElement.scrollTop=" + scrollTo.parentElement.parentElement.scrollTop + " scrollTo.parentElement.parentElement.parentElement.scrollTop=" + scrollTo.parentElement.parentElement.parentElement.scrollTop + " functionListSelect.scrollTop=" + functionListSelect.scrollTop + " functionListWrap.scrollTop=" + functionListWrap.scrollTop + " rect=" + JSON.stringify(rect));
+		
+		var alignToTop = true;
+		var alignToBottom = false;
+		
+		// For some reason we cannot scroll right away ... scrollTimer = setTimeout
+		
+		// Note: rect seem to not include the scrolled amount!! (top/left will be negative)
+		// But it *does* include the position of the wrapper!
+		// eg. top left is absolute window position!!
+		
+		// note: When using behavior: "smooth" it doesn't always scroll!
+		
+		// If function list has not been scrolled, center it on the current function
+		if(scrollTop == 0 || center === true) {
+			//console.log("highlightCurrentFunction: Centering");
+			try {
+			scrollTo.scrollIntoView({block: "center"});
+			}
+			catch(err) { // Possible "ScrollIntoViewOptions 'center' is not a valid value for enumeration ScrollLogicalPosition"" ... (on KaiOS)
+				console.error(err);
+				scrollTo.scrollIntoView();
+			}
+		
+		}
+		// Only scroll if needed
+		// Is it above the current view?
+		else if (rect.top < wrapperStart) {
+			//console.log("highlightCurrentFunction: Aligning TOP because rect.top=" + rect.top + " is less then wrapperStart=" + wrapperStart);
+			scrollTo.scrollIntoView(alignToTop);
+		}
+		// Is it below the current view?
+		else if (rect.bottom > (height + wrapperStart)) {
+			//console.log("highlightCurrentFunction: Aligning BOTTOM because rect.bottom=" + rect.bottom + " is more then height=" + height + " plus wrapperStart=" + wrapperStart);
+			scrollTo.scrollIntoView(alignToBottom);
+			//scrollTo.scrollIntoView({block: "end"});
+		}
+		// Else: don't scroll!
+		//else {console.log("highlightCurrentFunction: Not scrolling! rect.bottom=" + rect.bottom + " rect.top=" + rect.top + " height=" + height + " wrapperStart=" + wrapperStart);}
+		
 	}
 	
 	
@@ -663,6 +733,8 @@ functionListSelect.setAttribute("filePath", file.path);
 			functionListSelect.setAttribute("multiple", "multiple");
 			
 			functionListSelect.onchange = function(e) {
+				
+				highlightedOptionsValid = false; // The user changed the selection
 
 				//alert("onchange");
 				var filePath = functionListSelect.getAttribute("filePath");
@@ -693,6 +765,7 @@ functionListSelect.setAttribute("filePath", file.path);
 			functionListSelect.onclick = function() {
 				// Reset search for function string
 				searchString = "";
+				highlightedOptionsValid = false; // The user might have changed the selection
 			}
 			
 			functionListWrap.appendChild(functionListSelect);
@@ -886,6 +959,77 @@ functionListSelect.setAttribute("filePath", file.path);
 			
 			EDITOR.closeFile(file.path);
 			
+		});
+	});
+	
+	EDITOR.addTest(false, function test_functionListHighlightCurrentFunction(callback) {
+		/*
+			The function the caret is in should be highlighted (the innermost one for nested functions).
+			And moving the caret around should not make the browser lay out the page (getBoundingClientRect) every time
+		*/
+		var code = 'function aaa() {\nvar x = 1;\n}\nfunction bbb() {\nfunction ccc() {\nvar z = 3;\n}\nvar y = 2;\n}\n';
+		
+		EDITOR.openFile("test_functionListHighlightCurrentFunction.js", code, function(err, file) {
+			if(err) throw err;
+			
+			function option(name) {
+				for (var i=0; i<domModel.length; i++) {
+					if(domModel[i].name == name) return domModel[i].option;
+				}
+				throw new Error("Function " + name + " not in the function list! domModel=" + JSON.stringify(domModel.map(function(f) { return f.name; })));
+			}
+			
+			function check(where, expected) {
+				["aaa", "bbb", "ccc"].forEach(function checkOption(name) {
+					var selected = !!option(name).selected;
+					var shouldBe = expected.indexOf(name) != -1;
+					if(selected != shouldBe) throw new Error(where + ": Expected " + name + " to " + (shouldBe ? "" : "not ") + "be selected");
+				});
+			}
+			
+			file.moveCaretToIndex(code.indexOf("var x"));
+			check("In aaa", ["aaa"]);
+			
+			file.moveCaretToIndex(code.indexOf("var z"));
+			check("In ccc (inside bbb)", ["ccc"]);
+			
+			file.moveCaretToIndex(code.indexOf("var y"));
+			check("In bbb after ccc", ["bbb"]);
+			
+			// Something else changes the selection (like searching in the list)
+			option("aaa").selected = true;
+			highlightedOptionsValid = false;
+			file.moveCaretToIndex(code.indexOf("var z"));
+			check("In ccc after the selection was changed", ["ccc"]);
+			
+			// Wait for the scroll from the moves above, then count layouts while moving around
+			setTimeout(function countLayouts() {
+				var layouts = 0;
+				var getBoundingClientRect = functionListWrap.getBoundingClientRect;
+				functionListWrap.getBoundingClientRect = function countLayout() {
+					layouts++;
+					return getBoundingClientRect.apply(functionListWrap, arguments);
+				};
+				
+				var positions = [code.indexOf("var x"), code.indexOf("var z"), code.indexOf("var y")];
+				for (var i=0; i<60; i++) file.moveCaretToIndex(positions[i % 3]);
+				
+				if(layouts != 0) return done(new Error("Expected no layout while the caret is moving, layouts=" + layouts));
+				
+				setTimeout(function afterMoving() {
+					if(layouts > 1) return done(new Error("Expected at most one layout after the caret stopped moving, layouts=" + layouts));
+					check("After moving around", ["bbb"]); // The last move (59 % 3 = 2) is to "var y"
+					done(null);
+				}, SCROLL_DELAY + 100);
+				
+				function done(error) {
+					delete functionListWrap.getBoundingClientRect;
+					if(functionListWrap.getBoundingClientRect !== getBoundingClientRect) functionListWrap.getBoundingClientRect = getBoundingClientRect;
+					EDITOR.closeFile(file.path);
+					if(error) throw error;
+					callback(true);
+				}
+			}, SCROLL_DELAY + 100);
 		});
 	});
 	
