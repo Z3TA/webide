@@ -32,6 +32,15 @@
 	var ignoreHashChange = "";
 	var ignoreMoveLine = -1;
 
+	/*
+		Wait until the caret has stopped jumping before updating the URL.
+		Updating the URL (history.pushState) is slow in browsers, and they only allow a limited number of calls
+		(Firefox throws "Too many calls to Location or History APIs within a short timeframe" after about 200 calls in 10 seconds).
+		eg. when jumping between rows quickly, or a script/test moving the caret, and it would also fill up the browser's back history.
+	*/
+	var URL_UPDATE_DELAY = 500; // ms
+	var urlUpdateTimer = null;
+
 	EDITOR.plugin({
 		desc: "Move caret back to last position",
 		load: function loadGoBack() {
@@ -66,6 +75,9 @@
 			EDITOR.windowMenu.remove(winMenuMoveBack);
 
 			EDITOR.removeEvent("moveCaret", rememberCaretPosition);
+
+			clearTimeout(urlUpdateTimer);
+			urlUpdateTimer = null;
 
 			lastJump = {};
 			lastFile = undefined;
@@ -213,6 +225,14 @@ if(last == undefined) return patchObj();
 			console.error(err);
 			console.log("url-history: setUrl: currentState=" + JSON.stringify(currentState) + " title=" + title + " url=" + url);
 		}
+	}
+
+	function setUrlWhenCaretStops() {
+		clearTimeout(urlUpdateTimer);
+		urlUpdateTimer = setTimeout(function updateUrlAfterJumping() {
+			urlUpdateTimer = null;
+			setUrl();
+		}, URL_UPDATE_DELAY);
 	}
 
 	function updateBranchInUrl(branchName) {
@@ -420,7 +440,7 @@ if(last == undefined) return patchObj();
 				// Moving more then visible rows counts as a big jump
 			
 				LINE = file.currentLine();
-				setUrl();
+				setUrlWhenCaretStops();
 
 				lastJump[file.path].index = lastCaretPos[file.path].index;
 				lastJump[file.path].row = lastCaretPos[file.path].row;
@@ -460,6 +480,44 @@ if(last == undefined) return patchObj();
 			}
 		}
 
+	});
+
+	// Jumping around quickly should only update the URL once, after the caret has stopped
+	EDITOR.addTest(false, function urlUpdatedOnceAfterManyJumps(callback) {
+		var lines = [];
+		for (var i=0; i<1000; i++) lines.push("line " + i);
+		EDITOR.openFile("urlUpdatedOnceAfterManyJumps.txt", lines.join("\n"), function(err, file) {
+			if(err) throw err;
+
+			var pushStateCalls = 0;
+			var pushStateOriginal = window.history.pushState;
+			window.history.pushState = function countPushState(state, title, url) {
+				pushStateCalls++;
+				return pushStateOriginal.apply(window.history, arguments);
+			};
+
+			var jumpTo = [100, 900, 300, 700, 500];
+			jumpTo.forEach(function jump(line) {
+				file.gotoLine(line);
+			});
+
+			if(pushStateCalls != 0) return done(new Error("Expected no URL update while jumping, pushStateCalls=" + pushStateCalls));
+
+			setTimeout(function afterJumping() {
+				if(DISPLAY_MODE == "standalone") {
+					if(pushStateCalls != 0) return done(new Error("Did not expect URL updates in standalone mode, pushStateCalls=" + pushStateCalls));
+				}
+				else if(pushStateCalls != 1) return done(new Error("Expected one URL update after jumping, pushStateCalls=" + pushStateCalls));
+				done(null);
+			}, URL_UPDATE_DELAY + 200);
+
+			function done(error) {
+				window.history.pushState = pushStateOriginal;
+				EDITOR.closeFile(file.path);
+				if(error) throw error;
+				callback(true);
+			}
+		});
 	});
 
 	// When there is no jump history, pressing CTRL+SHIFT+B should go to the last file we was in
