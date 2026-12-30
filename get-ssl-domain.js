@@ -33,11 +33,21 @@
 	   Credentials: your DuckDNS token (--token or DUCKDNS_TOKEN). The domain must
 	   be added in your DuckDNS account first (DuckDNS has no domain-create API).
 
+	4. Your own bind9 DNS server running letsencrypt/letsEncryptDns.js  --provider=letsencryptdns
+	   Domains look like: user.webide.se (the TLD must be in letsEncryptDns.conf.json)
+	   Credentials: the secret in letsEncryptDns.conf.json (--token or LETSENCRYPTDNS_SECRET),
+	   and the server's URL (--dns-url or LETSENCRYPTDNS_URL, default https://zetafiles.org/DNS/txt).
+	   It only adds TXT records: the A record (and the * wildcard) are in the zone file.
+	   No secret or --domain is needed on a 10.0.0.x LAN: 10.0.0.53 gets 53.webide-test.webtigerteam.com
+	   (and *.53.webide-test.webtigerteam.com), a public zone where every 10.0.0.x has a name.
+
 	Usage:
 	   node get-ssl-domain.js --email=you@example.com --password=secret   (dynv6)
 	   node get-ssl-domain.js --provider=dynv6 --token=<dynv6-http-token>
 	   node get-ssl-domain.js --provider=desec --token=<deSEC-API-token>
 	   node get-ssl-domain.js --provider=duckdns --token=<duckdns-token>
+	   node get-ssl-domain.js --provider=letsencryptdns --token=<secret> --domain=user.webide.se
+	   node get-ssl-domain.js --provider=letsencryptdns   (on 10.0.0.x, eg. 53.webide-test.webtigerteam.com)
 	   node get-ssl-domain.js --ip=192.168.1.50
 	   node get-ssl-domain.js --force          # re-issue certificate
 	   node get-ssl-domain.js --new-domain     # register a new random domain
@@ -66,6 +76,11 @@ var DESEC_API_BASE = (process.env.DESEC_API_BASE || "https://desec.io/api/v1").r
 var DUCKDNS_API_BASE = process.env.DUCKDNS_API_BASE || "https://www.duckdns.org/update";
 var DYNV6_API_BASE = (process.env.DYNV6_API_BASE || "https://dynv6.com/api/v2").replace(/\/+$/, "");
 var DYNV6_WEB_BASE = (process.env.DYNV6_WEB_BASE || "https://dynv6.com").replace(/\/+$/, "");
+
+// Sent with every request. Automated scripts are often blocked, so tell who we are instead of sending none (or the Node.js default)
+var USER_AGENT = process.env.SSL_USER_AGENT || "WebIDE <editor@webtigerteam.com>";
+
+var DYNV6_TIMEOUT_MS = 10 * 60 * 1000;
 
 var VERBOSE = false;
 
@@ -225,10 +240,54 @@ function detectLanIp() {
 /* Small HTTP(S) helper                                                */
 /* ------------------------------------------------------------------ */
 
+/*
+	Shows how long we have waited for a slow request, as a bar that fills up until it times out:
+	[##########..............................] 2m30s of 10m0s  dynv6 GET /zones/123/records
+	Only shows up if the request takes more then a few seconds. Updates the line in a terminal, otherwise prints a line every minute.
+*/
+function startWaitProgress(label, timeoutMs) {
+	var startTime = Date.now();
+	var isTTY = !!process.stderr.isTTY;
+	var barWidth = 40;
+	var lastPrintedMinute = -1;
+	var shown = false;
+	var interval = setInterval(updateWaitProgress, 1000);
+
+	function formatTime(ms) {
+		var seconds = Math.floor(ms / 1000);
+		return Math.floor(seconds / 60) + "m" + (seconds % 60) + "s";
+	}
+
+	function updateWaitProgress() {
+		var waited = Date.now() - startTime;
+		if(waited < 3000) return; // Don't bother for fast requests
+
+		if(isTTY) {
+			var filled = Math.min(barWidth, Math.round(barWidth * waited / timeoutMs));
+			var bar = "[" + new Array(filled + 1).join("#") + new Array(barWidth - filled + 1).join(".") + "]";
+			process.stderr.write("\r" + bar + " " + formatTime(waited) + " of " + formatTime(timeoutMs) + "  " + label + "\x1b[K");
+			shown = true;
+		}
+		else {
+			var minute = Math.floor(waited / 60000);
+			if(minute != lastPrintedMinute) {
+				lastPrintedMinute = minute;
+				log("Still waiting for " + label + " (" + formatTime(waited) + " of " + formatTime(timeoutMs) + ") ...");
+			}
+		}
+	}
+
+	return function stopWaitProgress() {
+		clearInterval(interval);
+		if(shown) process.stderr.write("\r\x1b[K"); // Clear the line
+	};
+}
+
 function httpRequestOnce(urlStr, options) {
 	options = options || {};
 	var method = options.method || "GET";
 	var headers = Object.assign({}, options.headers || {});
+	if(!headers["User-Agent"]) headers["User-Agent"] = USER_AGENT;
 	var body = options.body;
 	var timeoutMs = options.timeout || 30000;
 
@@ -255,12 +314,16 @@ function httpRequestOnce(urlStr, options) {
 			port: url.port || (isHttps ? 443 : 80),
 			path: url.pathname + url.search,
 			method: method,
-			headers: headers
+			headers: headers,
+			// Without it the "timeout" event below comes from Node's default agent, which gives up after 5s (Node.js 19+), and dynv6 is often slower than that
+			timeout: timeoutMs
 		};
+		var stopWaitProgress = options.progressLabel ? startWaitProgress(options.progressLabel, timeoutMs) : function noWaitProgress() {};
 		var req = transport.request(reqOptions, function(res) {
 			var chunks = [];
 			res.on("data", function(chunk) { chunks.push(chunk); });
 			res.on("end", function() {
+				stopWaitProgress();
 				resolve({
 					statusCode: res.statusCode || 0,
 					headers: res.headers,
@@ -271,7 +334,10 @@ function httpRequestOnce(urlStr, options) {
 		req.on("timeout", function() {
 			req.destroy(new Error("Request timed out: " + method + " " + urlStr));
 		});
-		req.on("error", function(err) { reject(err); });
+		req.on("error", function(err) {
+			stopWaitProgress();
+			reject(err);
+		});
 		if(body !== undefined && body !== null) req.write(body);
 		req.end();
 	});
@@ -421,7 +487,7 @@ WebSession.prototype.request = function(urlStr, options) {
 		});
 	}
 
-	return perform(urlStr, options.method || "GET", Object.assign({"User-Agent": "webide-get-ssl-domain/1.0"}, options.headers || {}), options.body);
+	return perform(urlStr, options.method || "GET", Object.assign({"User-Agent": USER_AGENT}, options.headers || {}), options.body);
 };
 
 WebSession.prototype.get = function(urlStr, options) {
@@ -830,10 +896,12 @@ function derUtf8String(str) {
 }
 
 /*
-	Builds a PKCS#10 CSR (DER) for a single DNS name (CN + SAN).
+	Builds a PKCS#10 CSR (DER) for one or more DNS names (CN is the first name, SAN has all of them).
 	publicKeyDer must be a SubjectPublicKeyInfo DER buffer.
 */
-function buildCsrDer(domain, publicKeyDer) {
+function buildCsrDer(domains, publicKeyDer) {
+	if(typeof domains == "string") domains = [domains];
+	var domain = domains[0];
 	var oidCommonName = derOid("2.5.4.3");
 	var subject = derSequence([
 		derSet([
@@ -845,8 +913,9 @@ function buildCsrDer(domain, publicKeyDer) {
 	]);
 
 	// subjectAltName extension: dNSName [2] IMPLICIT IA5String
-	var dnsName = derEncode(0x82, Buffer.from(domain, "ascii"));
-	var generalNames = derSequence([dnsName]);
+	var generalNames = derSequence(domains.map(function(name) {
+		return derEncode(0x82, Buffer.from(name, "ascii"));
+	}));
 	var extension = derSequence([
 		derOid("2.5.29.17"),
 		derOctetString(generalNames)
@@ -895,7 +964,7 @@ function createCsr(domain, privateKeyPem) {
 	]);
 }
 
-function generateCertificateKeyAndCsr(domain) {
+function generateCertificateKeyAndCsr(domains) {
 	var pair = module_crypto.generateKeyPairSync("rsa", {
 		modulusLength: 2048,
 		privateKeyEncoding: {type: "pkcs8", format: "pem"},
@@ -903,7 +972,7 @@ function generateCertificateKeyAndCsr(domain) {
 	});
 	var privateKeyPem = pair.privateKey;
 	var publicKeyDer = pair.publicKey;
-	var cri = buildCsrDer(domain, publicKeyDer);
+	var cri = buildCsrDer(domains, publicKeyDer);
 	var privateKey = module_crypto.createPrivateKey(privateKeyPem);
 	var signer = module_crypto.createSign("RSA-SHA256");
 	signer.update(cri);
@@ -980,7 +1049,7 @@ function AcmeClient(directoryUrl) {
 AcmeClient.prototype.init = function() {
 	var self = this;
 	return httpRequestJson(this.directoryUrl, {
-		headers: {"User-Agent": "webide-get-ssl-domain/1.0", "Accept": "application/json"}
+		headers: {"User-Agent": USER_AGENT, "Accept": "application/json"}
 	}).then(function(resp) {
 		if(resp.statusCode != 200 || !resp.json) {
 			throw new Error(describeHttpError(resp, "Failed to fetch ACME directory " + self.directoryUrl));
@@ -1005,7 +1074,7 @@ AcmeClient.prototype.getNonce = function() {
 	var self = this;
 	return httpRequest(this.directory.newNonce, {
 		method: "HEAD",
-		headers: {"User-Agent": "webide-get-ssl-domain/1.0"}
+		headers: {"User-Agent": USER_AGENT}
 	}).then(function(resp) {
 		var nonce = resp.headers && resp.headers["replay-nonce"];
 		if(!nonce) throw new Error("ACME server did not return a Replay-Nonce");
@@ -1054,7 +1123,7 @@ AcmeClient.prototype._post = function(url, payload, useJwk, attempt) {
 		var jws = self._signJws(payload, url, nonce, useJwk);
 		var headers = {
 			"Content-Type": "application/jose+json",
-			"User-Agent": "webide-get-ssl-domain/1.0",
+			"User-Agent": USER_AGENT,
 			"Accept": "application/json, application/pem-certificate-chain"
 		};
 		return httpRequestJson(url, {method: "POST", headers: headers, body: jws});
@@ -1112,10 +1181,11 @@ AcmeClient.prototype.ensureAccount = function(email, existingAccountKeyPem) {
 	});
 };
 
-AcmeClient.prototype.createOrder = function(domain) {
+AcmeClient.prototype.createOrder = function(domains) {
 	var self = this;
+	if(typeof domains == "string") domains = [domains];
 	return this._post(this.directory.newOrder, {
-		identifiers: [{type: "dns", value: domain}]
+		identifiers: domains.map(function(name) { return {type: "dns", value: name}; })
 	}, false).then(function(resp) {
 		if(!resp.headers.location) {
 			throw new Error("ACME newOrder response did not include an order URL");
@@ -1164,7 +1234,7 @@ AcmeClient.prototype.pollResource = function(url, isDone, timeoutMs, label) {
 function checkTxtViaDoh(providerUrl, fqdn, expectedValue) {
 	var url = providerUrl + "?name=" + encodeURIComponent(fqdn) + "&type=TXT";
 	return httpRequestJson(url, {
-		headers: {"Accept": "application/dns-json", "User-Agent": "webide-get-ssl-domain/1.0"},
+		headers: {"Accept": "application/dns-json", "User-Agent": USER_AGENT},
 		timeout: 5000
 	}).then(function(resp) {
 		if(resp.statusCode != 200 || !resp.json || !Array.isArray(resp.json.Answer)) return false;
@@ -1187,7 +1257,7 @@ function checkTxtRecord(fqdn, expectedValue) {
 	if(module_dns.promises && typeof module_dns.promises.Resolver == "function") {
 		try {
 			var resolver = new module_dns.promises.Resolver({timeout: 3000, tries: 1});
-			resolver.setServers(["ns1.desec.io", "ns2.desec.org", "1.1.1.1", "8.8.8.8"]);
+			resolver.setServers(["1.1.1.1", "8.8.8.8"]); // Only IP addresses work (hostnames made it throw, so this check never ran)
 			checks.push(resolver.resolveTxt(fqdn).then(function(records) {
 				return records.some(function(parts) { return parts.join("") == expectedValue; });
 			}).catch(function() { return false; }));
@@ -1215,14 +1285,14 @@ function waitForTxtRecord(fqdn, expectedValue, timeoutMs) {
 				return true;
 			}
 			var now = Date.now();
-			if(now - lastLog > 10000) {
+			if(now - lastLog > 60000) {
 				lastLog = now;
-				debug("Waiting for DNS TXT record " + fqdn + " ...");
+				log("Waiting for DNS TXT record " + fqdn + " (" + Math.round((now - start) / 1000) + "s of " + Math.round(timeoutMs / 1000) + "s) ...");
 			}
 			if(now - start > timeoutMs) {
 				throw new Error("Timed out waiting for TXT record " + fqdn + " to propagate");
 			}
-			return sleep(2000).then(checkOnce);
+			return sleep(5000).then(checkOnce);
 		});
 	}
 	return checkOnce();
@@ -1244,7 +1314,7 @@ DesecProvider.prototype._request = function(method, pathStr, body) {
 	var url = DESEC_API_BASE + pathStr;
 	var headers = {
 		"Accept": "application/json",
-		"User-Agent": "webide-get-ssl-domain/1.0"
+		"User-Agent": USER_AGENT
 	};
 	if(this.token) headers["Authorization"] = "Token " + this.token;
 	var opts = {method: method, headers: headers};
@@ -1498,7 +1568,102 @@ DesecProvider.prototype.removeTxt = function(fqdn, value) {
 	});
 };
 
+// So that subdomains (eg. username.domain, which the wildcard certificate covers) resolve to the same address
+DesecProvider.prototype.ensureWildcardRecord = function(domain) {
+	var self = this;
+	return this._getZoneAndSubname(domain).then(function(info) {
+		var subname = info.subname ? "*." + info.subname : "*";
+		var pathStr = "/domains/" + encodeURIComponent(info.zone) + "/rrsets/?subname=" + encodeURIComponent(subname);
+		return self._request("GET", pathStr).then(function(resp) {
+			if(Array.isArray(resp.json) && resp.json.length > 0) {
+				debug("Wildcard DNS record *." + domain + " already exists");
+				return null;
+			}
+			log("Adding wildcard DNS record: *." + domain + " CNAME " + domain);
+			return self._patchRrsets(info.zone, [{subname: subname, type: "CNAME", ttl: 3600, records: [domain.toLowerCase().replace(/\.$/, "") + "."]}]);
+		});
+	});
+};
+
 DesecProvider.prototype.domainSuffix = ".dedyn.io";
+
+// deSEC's nameservers are anycast (many servers behind each address) and a new record can take a minute to reach all of them.
+// We saw it after 4s, but Let's Encrypt got NXDOMAIN.
+DesecProvider.prototype.propagationDelayMs = 60000;
+
+/* ------------------------------------------------------------------ */
+/* letsencrypt/letsEncryptDns.js provider (our own bind9 DNS server)   */
+/* ------------------------------------------------------------------ */
+
+var LETSENCRYPTDNS_DEFAULT_URL = "https://zetafiles.org/DNS/txt";
+// A zone where letsEncryptDns.js needs no secret, and where <n> and *.<n> point to 10.0.0.<n> ($GENERATE'd in the zone file)
+var LETSENCRYPTDNS_PUBLIC_ZONE = "webide-test.webtigerteam.com";
+var LETSENCRYPTDNS_PUBLIC_NETWORK = /^10\.0\.0\.(\d+)$/;
+
+function LetsEncryptDnsProvider(options) {
+	this.secret = options.secret || null;
+	this.url = options.url || LETSENCRYPTDNS_DEFAULT_URL;
+}
+
+LetsEncryptDnsProvider.prototype.ready = function() {
+	// No secret is needed for names in a public zone (public_tld in letsEncryptDns.conf.json), the server tells if one is needed
+	// The server only allows these characters (see the regexp in letsEncryptDns.js)
+	if(this.secret && !/^[A-Za-z0-9_.-]+$/.test(this.secret)) {
+		return Promise.reject(new Error("The letsEncryptDns.js secret can only contain A-Z a-z 0-9 _ . -"));
+	}
+	return Promise.resolve(this.secret);
+};
+
+LetsEncryptDnsProvider.prototype.getToken = function() {
+	return this.secret;
+};
+
+LetsEncryptDnsProvider.prototype._call = function(stage, fqdn, value) {
+	var prefix = "_acme-challenge.";
+	fqdn = fqdn.toLowerCase().replace(/\.$/, "");
+	if(fqdn.indexOf(prefix) != 0) {
+		return Promise.reject(new Error("Unexpected challenge record name: " + fqdn));
+	}
+	// The server wants the domain (like certbot's CERTBOT_DOMAIN) and adds _acme-challenge. itself
+	var name = fqdn.slice(prefix.length);
+	// The server's regexp wants the parameters in this order
+	var url = this.url + "?stage=" + stage + "&name=" + encodeURIComponent(name) + "&value=" + encodeURIComponent(value) + "&secret=" + encodeURIComponent(this.secret || "");
+	// The server queues the requests, and might hold one until an earlier challenge is done
+	return httpRequest(url, {method: "GET", timeout: DYNV6_TIMEOUT_MS, progressLabel: "letsEncryptDns stage=" + stage + " " + name}).then(function(resp) {
+		var body = (resp.body || "").trim();
+		if(resp.statusCode != 200 || body != "OK") {
+			var err = new Error("letsEncryptDns.js request (stage=" + stage + " name=" + name + ") failed: HTTP " + resp.statusCode + " - " +
+				(body || "(empty response)").replace(/secret=[^&\s]*/g, "secret=(hidden)").replace(/Bad secret: .*/, "Bad secret") +
+				(/Bad secret|IP not authorized/.test(body) ? " (this zone needs the secret: --token=<secret> or LETSENCRYPTDNS_SECRET)" : ""));
+			err.statusCode = resp.statusCode;
+			throw err;
+		}
+		return body;
+	});
+};
+
+// The A record is in the zone file on the DNS server, we can't change it. Just tell if it doesn't point to us
+LetsEncryptDnsProvider.prototype.setAddress = function(domain, ip) {
+	return module_dns.promises.resolve4(domain).then(function(addresses) {
+		if(addresses.indexOf(ip) == -1) {
+			log("Warning: " + domain + " resolves to " + addresses.join(", ") + ", not " + ip + " (change the A record in the zone file on the DNS server)");
+		}
+	}, function(err) {
+		log("Warning: Could not look up " + domain + ": " + err.code + " (add an A record, or a * wildcard, to the zone file on the DNS server)");
+	});
+};
+
+LetsEncryptDnsProvider.prototype.addTxt = function(fqdn, value) {
+	return this._call("before", fqdn, value);
+};
+
+LetsEncryptDnsProvider.prototype.removeTxt = function(fqdn, value) {
+	return this._call("after", fqdn, value);
+};
+
+// The server is fast, but the zone file change takes a while to reach all nameservers (bind reload, then NOTIFY and zone transfer to the secondaries)
+LetsEncryptDnsProvider.prototype.propagationDelayMs = 60000;
+
 
 /* ------------------------------------------------------------------ */
 /* DuckDNS provider                                                    */
@@ -1548,7 +1713,7 @@ DuckDNSProvider.prototype._call = function(params) {
 	var url = DUCKDNS_API_BASE + "?" + query.toString();
 	return httpRequest(url, {
 		method: "GET",
-		headers: {"User-Agent": "webide-get-ssl-domain/1.0"},
+		headers: {"User-Agent": USER_AGENT},
 		timeout: 20000
 	}).then(function(resp) {
 		var body = (resp.body || "").trim();
@@ -1647,9 +1812,10 @@ Dynv6Provider.prototype._api = function(method, pathStr, body) {
 	var headers = {
 		"Authorization": "Bearer " + this.token,
 		"Accept": "application/json",
-		"User-Agent": "webide-get-ssl-domain/1.0"
+		"User-Agent": USER_AGENT
 	};
-	var opts = {method: method, headers: headers};
+	// dynv6 can take minutes to answer (loading the records on their website has taken over 5 minutes), so be patient
+	var opts = {method: method, headers: headers, timeout: DYNV6_TIMEOUT_MS, progressLabel: "dynv6 " + method + " " + pathStr};
 	if(body !== undefined && method != "GET" && method != "DELETE") {
 		headers["Content-Type"] = "application/json";
 		opts.body = JSON.stringify(body);
@@ -1990,10 +2156,44 @@ Dynv6Provider.prototype._getZoneAndSubname = function(fqdn) {
 	});
 };
 
+/*
+	Makes subdomains (like username.domain) resolve too, by pointing *.domain at the zone.
+	A CNAME follows the zone, so it keeps working when setAddress changes the IP.
+*/
+Dynv6Provider.prototype.ensureWildcardRecord = function(domain) {
+	var self = this;
+	return this._getZoneAndSubname(domain).then(function(info) {
+		if(info.subname) {
+			log("Not adding a wildcard DNS record for " + domain + " (only done for the zone itself)");
+			return null;
+		}
+		return self.listRecords(info.zone.id).then(function(records) {
+			var exists = records.some(function(record) {
+				return record && String(record.name) == "*";
+			});
+			if(exists) {
+				debug("Wildcard DNS record *." + domain + " already exists");
+				return null;
+			}
+			log("Adding wildcard DNS record: *." + domain + " CNAME " + domain);
+			return self._api("POST", "/zones/" + encodeURIComponent(info.zone.id) + "/records", {
+				type: "CNAME",
+				name: "*",
+				data: info.zone.name.replace(/\.$/, "") + "."
+			});
+		});
+	});
+};
+
 Dynv6Provider.prototype.setAddress = function(domain, ip) {
 	var self = this;
 	return this._getZoneAndSubname(domain).then(function(info) {
 		var zonePath = "/zones/" + encodeURIComponent(info.zone.id);
+		// Writes to dynv6 can take many minutes (or fail after a long wait), so skip them when nothing would change
+		if(info.zone.ipv4address == ip && !info.zone.ipv6prefix) {
+			log("dynv6 zone " + info.zone.name + " already points to " + ip);
+			return null;
+		}
 		return self._api("PATCH", zonePath, {ipv4address: ip}).then(function(resp) {
 			if(info.zone.ipv6prefix) {
 				// dynv6 uses "-" to clear an address/prefix (same as the web UI)
@@ -2067,8 +2267,10 @@ function issueCertificate(options) {
 	return client.init().then(function() {
 		return client.ensureAccount(acmeEmail, existingAccountKeyPem);
 	}).then(function(accountInfo) {
-		log("Requesting certificate for " + domain + " ...");
-		return client.createOrder(domain).then(function(order) {
+		// The wildcard also covers user subdomains like username.domain (Let's Encrypt only allows wildcards with DNS-01, which we use)
+		var certNames = certificateNames(domain);
+		log("Requesting certificate for " + certNames.join(" and ") + " ...");
+		return client.createOrder(certNames).then(function(order) {
 			var authzUrls = order.authorizations || [];
 			var authzChain = Promise.resolve();
 			authzUrls.forEach(function(authzUrl) {
@@ -2087,7 +2289,7 @@ function issueCertificate(options) {
 				if(orderStatus.status == "invalid") {
 					throw new Error("ACME order became invalid: " + JSON.stringify(orderStatus.error || orderStatus));
 				}
-				return finalizeOrder(client, order, domain);
+				return finalizeOrder(client, order, certNames);
 			});
 		}).then(function(result) {
 			var orderJson = result.order;
@@ -2113,8 +2315,11 @@ function authorizeDnsChallenge(client, provider, authzUrl, domain) {
 	return client.postAsGet(authzUrl).then(function(resp) {
 		var authz = resp.json;
 		if(!authz) throw new Error("Empty authorization response");
+		// The authorization for *.domain has domain as identifier (and wildcard:true), both use the TXT record _acme-challenge.domain
+		if(authz.identifier && authz.identifier.value) domain = authz.identifier.value;
+		var label = (authz.wildcard ? "*." : "") + domain;
 		if(authz.status == "valid") {
-			log("Authorization for " + domain + " is already valid");
+			log("Authorization for " + label + " is already valid");
 			return null;
 		}
 		var challenge = (authz.challenges || []).filter(function(c) {
@@ -2128,10 +2333,12 @@ function authorizeDnsChallenge(client, provider, authzUrl, domain) {
 		var fqdn = "_acme-challenge." + domain;
 		log("Adding DNS TXT record: " + fqdn + " = " + txtValue);
 		return provider.addTxt(fqdn, txtValue).then(function() {
-			return waitForTxtRecord(fqdn, txtValue, 120000);
+			return waitForTxtRecord(fqdn, txtValue, DYNV6_TIMEOUT_MS); // A slow DNS provider (dynv6) can also be slow to publish the record
 		}).then(function() {
-			// Give recursive resolvers used by Let's Encrypt a moment to pick it up
-			return sleep(3000);
+			// Seeing the record from here doesn't mean every nameserver of the provider has it (Let's Encrypt asks one of them, maybe another one)
+			var delayMs = provider.propagationDelayMs || 3000;
+			if(delayMs > 5000) log("Waiting " + Math.round(delayMs / 1000) + "s for all nameservers to get the record ...");
+			return sleep(delayMs);
 		}).then(function() {
 			log("Triggering Let's Encrypt DNS-01 validation ...");
 			return client._post(challenge.url, {}, false);
@@ -2147,7 +2354,7 @@ function authorizeDnsChallenge(client, provider, authzUrl, domain) {
 				var errInfo = JSON.stringify(finalAuthz.error || finalAuthz, null, 2);
 				throw new Error("Let's Encrypt DNS-01 validation failed: " + errInfo);
 			}
-			log("DNS-01 validation succeeded for " + domain);
+			log("DNS-01 validation succeeded for " + label);
 			return finalAuthz;
 		}).then(function(result) {
 			return removeTxtQuietly(provider, fqdn, txtValue).then(function() { return result; });
@@ -2165,9 +2372,18 @@ function removeTxtQuietly(provider, fqdn, txtValue) {
 	});
 }
 
-function finalizeOrder(client, order, domain) {
+function certificateNames(domain) {
+	return [domain, "*." + domain];
+}
+
+function certificateCoversSubdomains(certPem, domain) {
+	var x509 = new module_crypto.X509Certificate(certPem);
+	return !!x509.checkHost("anysubdomain." + domain);
+}
+
+function finalizeOrder(client, order, domains) {
 	log("Generating certificate private key and CSR ...");
-	var generated = generateCertificateKeyAndCsr(domain);
+	var generated = generateCertificateKeyAndCsr(domains);
 	var csrBase64url = base64url(generated.csrDer);
 	return client._post(order.finalize, {csr: csrBase64url}, false).then(function() {
 		return client.pollResource(
@@ -2443,6 +2659,9 @@ function main() {
 
 	if(existing && !args.force && !args["new-domain"]) {
 		var validationError = module_sslConfig.validateSslConfig(existing);
+		if(!validationError && !certificateCoversSubdomains(existing.cert, existing.domain)) {
+			validationError = new Error("Certificate does not cover subdomains (*." + existing.domain + ")");
+		}
 		if(!validationError) {
 			var currentIp = args.ip || detectLanIp();
 			var savedIp = existing.ip;
@@ -2506,8 +2725,8 @@ function main() {
 	if(providerName == "dedyn" || providerName == "desec.io") providerName = "desec";
 	if(providerName == "dynv6.com") providerName = "dynv6";
 	if(providerName == "duckdns.org") providerName = "duckdns";
-	if(["desec", "duckdns", "dynv6"].indexOf(providerName) == -1) {
-		return Promise.reject(new Error("Unknown provider: " + providerName + " (supported: dynv6, desec, duckdns)"));
+	if(["desec", "duckdns", "dynv6", "letsencryptdns"].indexOf(providerName) == -1) {
+		return Promise.reject(new Error("Unknown provider: " + providerName + " (supported: dynv6, desec, duckdns, letsencryptdns)"));
 	}
 
 	var provider;
@@ -2564,6 +2783,12 @@ function main() {
 				: 900000
 		});
 	}
+	else if(providerName == "letsencryptdns") {
+		provider = new LetsEncryptDnsProvider({
+			secret: args.token || process.env.LETSENCRYPTDNS_SECRET || (existing && existing.provider == "letsencryptdns" ? existing.providerToken : null),
+			url: args["dns-url"] || process.env.LETSENCRYPTDNS_URL || (existing && existing.provider == "letsencryptdns" ? existing.providerUrl : null)
+		});
+	}
 	else {
 		var duckToken = args.token || process.env.DUCKDNS_TOKEN ||
 			(existing && existing.provider == "duckdns" ? existing.providerToken : null);
@@ -2590,6 +2815,24 @@ function main() {
 			log("Authenticated with dynv6");
 			return selectDynv6Domain(provider, args, existingDomain);
 		}
+		if(providerName == "letsencryptdns") {
+			// There's no API for listing or adding domains, it has to be in the zone file already
+			var explicit = (args.domain || "").trim().toLowerCase().replace(/\.$/, "");
+			if(explicit) return explicit;
+			if(existingDomain && !args["new-domain"]) {
+				log("Using existing domain from SSL config: " + existingDomain);
+				return existingDomain;
+			}
+			// The public zone has a name for every 10.0.0.x address
+			var lanMatch = ip.match(LETSENCRYPTDNS_PUBLIC_NETWORK);
+			if(lanMatch) {
+				var publicName = lanMatch[1] + "." + (args["dns-zone"] || LETSENCRYPTDNS_PUBLIC_ZONE);
+				log("Using " + publicName + " (it points to " + ip + ")");
+				return publicName;
+			}
+			throw new Error("--provider=letsencryptdns needs --domain=<name> (a name in a zone that letsEncryptDns.js manages). " +
+				"Without it the LAN IP must be 10.0.0.x, to use <x>." + LETSENCRYPTDNS_PUBLIC_ZONE);
+		}
 		return selectDuckDnsDomain(provider, args, existingDomain);
 	}).then(function(selectedDomain) {
 		domain = selectedDomain;
@@ -2597,6 +2840,9 @@ function main() {
 		return provider.setAddress(domain, ip);
 	}).then(function() {
 		log("DNS A record updated for " + domain);
+		// DuckDNS needs none: it answers for all subdomains of a domain
+		if(provider.ensureWildcardRecord) return provider.ensureWildcardRecord(domain);
+	}).then(function() {
 		var existingAccountKey = existing && existing.provider == providerName ? existing.acmeAccountKey : null;
 		return issueCertificate({
 			domain: domain,
@@ -2615,6 +2861,9 @@ function main() {
 			var covered = x509.checkHost(domain);
 			if(!covered) {
 				throw new Error("Issued certificate does not cover domain " + domain);
+			}
+			if(!certificateCoversSubdomains(result.certPem, domain)) {
+				throw new Error("Issued certificate does not cover subdomains of " + domain);
 			}
 		}
 		catch(err) {
@@ -2636,6 +2885,7 @@ function main() {
 		if(provider.getToken && provider.getToken() && !args["no-save-token"]) {
 			config.providerToken = provider.getToken();
 		}
+		if(provider.url) config.providerUrl = provider.url;
 		if(staging) config.staging = true;
 
 		module_sslConfig.saveSslConfig(configPath, config);

@@ -24,7 +24,8 @@ guides/ssgconf.json
 dropbox/*
 .DS_Store
 
-/ssl-config.json
+/ssl-config*.json
+/.*.token
 
 # Written by dev-scripts/write-version.sh (from the git hooks in dev-scripts/git-hooks)
 /version.json
