@@ -1,5 +1,6 @@
 /*
-	Compare the performance of two (or more) checkouts of the editor
+	Run the performance tests in two (or more) checkouts/worktrees of the editor and compare them
+	(to compare reports that are already saved in perflog/, use dev-scripts/perflog-compare.js)
 
 	Runs the benchmarks in client/tests/performance.js with the headless client in each folder,
 	several times, interleaved (A B A B ...) so that a slow period on the machine affects all versions equally,
@@ -10,10 +11,12 @@
 	Each folder needs to have client/tests/performance.js
 
 	Usage:
-	node dev-scripts/perf-compare.js [folder ...] [options]
+	node dev-scripts/perf-run-worktrees.js [folder ...] [options]
 
 	Example:
-	node dev-scripts/perf-compare.js ../webide . --runs=3 --only=open,type
+	node dev-scripts/perf-run-worktrees.js ../webide . --runs=3 --only=open,type
+
+	Without any arguments it lists the git worktrees and suggests a command.
 
 	Options:
 	--runs=1               How many times to run the suite in each folder (default 1). Use 2-3 for more reliable numbers
@@ -27,7 +30,7 @@
 	--out=results.json     Also save all results as JSON
 	--verbose              Show the output from the headless client
 
-	With only one folder, it just runs the benchmarks and prints the results.
+	With only one folder (or only options), it just runs the benchmarks there and prints the results.
 
 */
 
@@ -36,6 +39,11 @@
 var childProcess = require("child_process");
 var path = require("path");
 var fs = require("fs");
+
+if(process.argv.length <= 2) {
+	suggestWorktrees();
+	process.exit(1);
+}
 
 var args = parseArgs(process.argv.slice(2));
 
@@ -302,4 +310,82 @@ function repeat(str, times) {
 	var out = "";
 	for (var i=0; i<times; i++) out += str;
 	return out;
+}
+
+function suggestWorktrees() {
+	/*
+		Lists the git worktrees of this repository and suggests a command to compare them,
+		with the main branch (if there is one) first, as the baseline
+	*/
+	var repoRoot = path.resolve(__dirname, "..");
+	var worktrees = listWorktrees(repoRoot);
+	var self = "node " + path.relative(process.cwd(), __filename);
+
+	console.log("Runs the performance tests in two or more checkouts (folders) of the editor and compares them.");
+	console.log("Give the folders to compare, the first one is the baseline. See the top of " + path.relative(process.cwd(), __filename) + " for options.\n");
+
+	if(worktrees.length == 0) {
+		console.log("Example: " + self + " ../webide . --runs=2");
+		return;
+	}
+
+	console.log("Worktrees of this repository:");
+	worktrees.forEach(function showWorktree(worktree) {
+		var hasTests = fs.existsSync(path.join(worktree.path, "client/tests/performance.js"));
+		console.log("  " + worktree.path + "  (" + (worktree.branch || "detached") + " " + worktree.commit.slice(0, 8) + ")" + 
+		(hasTests ? "" : "  <- does not have client/tests/performance.js yet"));
+	});
+	console.log("");
+
+	var usable = worktrees.filter(function hasPerformanceTests(worktree) {
+		return fs.existsSync(path.join(worktree.path, "client/tests/performance.js"));
+	});
+
+	// The main branch first, as the baseline
+	usable.sort(function mainFirst(a, b) {
+		return isMainBranch(b.branch) - isMainBranch(a.branch);
+	});
+
+	if(usable.length >= 2) {
+		var sameCommit = usable.every(function sameAsFirst(worktree) { return worktree.commit == usable[0].commit; });
+		console.log("Compare them with:");
+		console.log("  " + self + " " + usable.map(function quotePath(worktree) { return quote(worktree.path); }).join(" ") + " --runs=2");
+		if(sameCommit) console.log("\n(They are on the same commit, so this shows how much the numbers vary between runs)");
+	}
+	else {
+		var current = usable[0] || worktrees[0];
+		console.log("There is only one worktree with the performance tests. Run the tests in it with:");
+		console.log("  " + self + " " + quote(current.path));
+		console.log("\nOr make a worktree with another branch to compare with, eg:");
+		console.log("  git worktree add " + quote(path.join(path.dirname(current.path), path.basename(current.path) + "-main")) + " main");
+	}
+
+	console.log("\nTo compare reports already saved in perflog/: node " + path.relative(process.cwd(), path.join(__dirname, "perflog-compare.js")));
+}
+
+function listWorktrees(repoRoot) {
+	var result = childProcess.spawnSync("git", ["worktree", "list", "--porcelain"], {cwd: repoRoot, encoding: "utf8"});
+	if(result.status != 0) return [];
+
+	var worktrees = [];
+	var current = null;
+	result.stdout.split("\n").forEach(function parseLine(line) {
+		if(line.indexOf("worktree ") == 0) {
+			current = {path: line.slice(9), commit: "", branch: ""};
+			worktrees.push(current);
+		}
+		else if(current && line.indexOf("HEAD ") == 0) current.commit = line.slice(5);
+		else if(current && line.indexOf("branch ") == 0) current.branch = line.slice(7).replace("refs/heads/", "");
+		else if(current && line == "bare") current.bare = true;
+	});
+
+	return worktrees.filter(function notBare(worktree) { return !worktree.bare; });
+}
+
+function isMainBranch(branch) {
+	return (branch == "main" || branch == "master") ? 1 : 0;
+}
+
+function quote(str) {
+	return /^[a-zA-Z0-9_\/.@:+-]+$/.test(str) ? str : "'" + str.replace(/'/g, "'\\''") + "'";
 }

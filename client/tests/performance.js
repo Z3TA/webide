@@ -12,7 +12,7 @@
 	node --expose-gc headless-client/index.js -q "user=ltest1&pw=123&perf=1&testName=perf_suite&maxWait=1800000"
 
 	Or compare two checkouts (runs the line above in each folder, several times, and prints a table):
-	node dev-scripts/perf-compare.js ../webide ../webide-no-grid-optimization
+	node dev-scripts/perf-run-worktrees.js ../webide ../webide-no-grid-optimization
 
 	Query string options:
 	perfOnly=open,typing     Only run benchmarks whose name contain one of these words
@@ -31,7 +31,7 @@
 	perfSave=0               Do not save the report to perflog/
 	
 	Every benchmark prints one line, and when all are done a JSON line starting with PERF_JSON is printed
-	(dev-scripts/perf-compare.js reads it).
+	(dev-scripts/perf-run-worktrees.js reads it).
 	
 	The report is also sent to the server, which saves it in the perflog/ folder (only in a development checkout),
 	named by date and version (EDITOR.gitVersion, eg. main@18.0.0-419-g3114fec2), so that you can look for performance regressions over time.
