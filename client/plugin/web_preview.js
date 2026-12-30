@@ -245,11 +245,7 @@ EDITOR.discoveryBar.remove(discoveryBarIcon);
 			
 			//console.log("web_preview: url=" + url);
 			
-			// note: we might not need jsDiff?!
-			EDITOR.loadScript("/JsDiff.js", function(err) {
-				if(err) throw err;
-
-				var wEditor = new WysiwygEditor({
+			var wEditor = new WysiwygEditor({
 					sourceFile: file,
 					onlyPreview: !!!wysiwyg,
 					url: url,
@@ -261,11 +257,9 @@ EDITOR.discoveryBar.remove(discoveryBarIcon);
 					});
 				}
 
-
 				if(wysiwyg) EDITOR.stat("web_wysiwyg");
 				else EDITOR.stat("web_preview");
 
-			});
 		});
 	}
 	

@@ -44,7 +44,7 @@ var WysiwygEditor;
 	* 
 	* 			// make sure it's saved, and that the preview is from the last save
 	if(!sourceFile.isSaved ) {
-	var diff = UTIL.textDiff(srcBodyHtml, main.innerHTML);
+	var diff = EDITOR.textDiff(srcBodyHtml, main.innerHTML);
 	if(diff.inserted.length > 0 || diff.removed.length > 0) {
 	alertBox("The page (" + UTIL.getFilenameFromPath(sourceFile.path) + ") will not be editable from WYSIWYG mode because there are unsaved changes in the source file!");
 	disableContentEdit();
@@ -65,19 +65,14 @@ var WysiwygEditor;
 	var oldPreviewWindowSize;
 	var oldCodeWindowPosition;
 	var oldCodeWindowSize;
-	var jsDiffLoaded = false;
-
+	
 	var knowsAboutIgnoreTransformNotYetImplemented = []; // Only tell the user once per file
 	
-	/*
-		note: jsDiff.js needs to be loaded before calling WysiwygEditor!
-	*/
 	WysiwygEditor = function WysiwygEditor(options) {
 		var wysiwygEditor = this;
 		
 		if(arguments.length != 1) throw new Error("Expected one argument (options object) got " + arguments.length + " arguments/parameters !");
 		
-		if(!window.JsDiff) EDITOR.loadScript("/JsDiff.js"); // Hope it loads before we needed it :)
 
 		var sourceFile = options.sourceFile;
 		var bodyTagSource = options.bodyTagSource;
@@ -225,7 +220,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			}
 
 
-			wysiwygEditor.ignoreTransform = UTIL.textDiff(srcHTML, rawMainHtml);
+			wysiwygEditor.ignoreTransform = EDITOR.textDiff(srcHTML, rawMainHtml);
 
 			// Make sure there are no errors
 
@@ -1324,7 +1319,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 				
 				//console.log("prevBodyHtml=\n" + UTIL.debugWhiteSpace(prevBodyHtml) + "\n");
 				//console.log("sanitized=\n" + UTIL.debugWhiteSpace(sanitized) + "\n");
-				//console.log("diff=" + JSON.stringify(UTIL.textDiff(prevBodyHtml, sanitized)));
+				//console.log("diff=" + JSON.stringify(EDITOR.textDiff(prevBodyHtml, sanitized)));
 				
 				/*
 					Problem: contenteditable will lose the caret when the html is updated, 
@@ -1355,7 +1350,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			//console.log("prevBodyHtml=" + UTIL.lbChars(prevBodyHtml));
 			
 			// Compare the source with the editable preview
-			var diff = UTIL.textDiff(srcBodyHtml, prevBodyHtml);
+			var diff = EDITOR.textDiff(srcBodyHtml, prevBodyHtml);
 			
 			/*
 				Problem: When ignoreTransform removes a diff ...
@@ -2183,7 +2178,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 				throw new Error("Source code does not match!\n \
 				wysiwygEditor.getContentEditableCode()=" + UTIL.lbChars(wysiwygEditor.getContentEditableCode()) + "\n\n\
 				sourceBody=" + UTIL.lbChars(sourceBody) + "\n\n\
-				diff=" + JSON.stringify(UTIL.textDiff(wysiwygEditor.getContentEditableCode(), sourceBody, null, 2)));
+				diff=" + JSON.stringify(EDITOR.textDiff(wysiwygEditor.getContentEditableCode(), sourceBody, null, 2)));
 			}
 			
 			sourceFile.checkGrid();
@@ -2191,7 +2186,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			// Problem: The source code and a "compiled" page might diff a lot
 			// Solution: .... ???
 			
-			var danceDiff = UTIL.textDiff(srcHtmlBeforeDance, sourceBody);
+			var danceDiff = EDITOR.textDiff(srcHtmlBeforeDance, sourceBody);
 		//console.log("danceDiff=" + JSON.stringify(danceDiff, null, 2));
 			
 			// It's ok to add new lines, but not OK to add new content

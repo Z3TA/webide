@@ -3374,6 +3374,191 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		
 	}
 	
+	var jsDiffLoadError = null;
+	
+	function loadJsDiff() {
+		// It's small (22KB), so load it right away instead of making EDITOR.textDiff async
+		if(window.JsDiff) return;
+		EDITOR.loadScript("/JsDiff.js", function jsDiffLoaded(err) {
+			if(err) {
+				jsDiffLoadError = err;
+				console.warn("Unable to load JsDiff.js (needed by EDITOR.textDiff): " + err.message);
+			}
+		});
+	}
+	
+	// EDITOR.jsDiff is the JsDiff library (https://github.com/kpdecker/jsdiff)
+	// It throws instead of returning undefined if used before JsDiff.js has loaded
+	Object.defineProperty(EDITOR, "jsDiff", {
+		get: function getJsDiff() {
+			if(!window.JsDiff) throw new Error("EDITOR.jsDiff: JsDiff has not been loaded yet!" + (jsDiffLoadError ? " Loading it failed: " + jsDiffLoadError.message : ""));
+			return window.JsDiff;
+		},
+		enumerable: false // So looping over EDITOR (or JSON.stringify) doesn't throw before JsDiff has loaded
+	});
+	
+	EDITOR.textDiff = function textDiff(originalText, editedText) {
+		/*
+			returns {inserted: inserted, removed: removed};
+
+		*/
+
+		// JsDiff starts loading when the editor loads (see loadJsDiff), so textDiff can be sync
+		var jsdiff = EDITOR.jsDiff; // Throws if JsDiff is not loaded yet
+
+		var lb = /\r\n|\n/;
+		var lbOriginalText = originalText.indexOf("\r\n") != -1 ? "\r\n" : "\n";
+		var lbEditedText = editedText.indexOf("\r\n") != -1 ? "\r\n" : "\n";
+
+		var editedRow = editedText.split(lbEditedText);
+		var originalRow = originalText.split(lbOriginalText);
+
+		//console.log("editedRow.length=" + editedRow.length);
+		//console.log("originalRow.length=" + originalRow.length);
+
+		/*
+			if(ignoreTransform) {
+			for(var i=ignoreTransform.inserted.length-1; i>=0; i--) { // Reverse for loop to not mess up array indexes
+			editedRow.splice(ignoreTransform.inserted[i].row, 1);
+			console.log("Ignoring edited text: row=" + ignoreTransform.inserted[i].row + " text=" + ignoreTransform.inserted[i].text + "");
+			}
+			for(var i=ignoreTransform.removed.length-1; i>=0; i--) { // Reverse for loop to not mess up array indexes
+			originalRow.splice(ignoreTransform.removed[i].row, 1);
+			console.log("Ignoring original text: row=" + ignoreTransform.removed[i].row + " text=" + ignoreTransform.removed[i].text + "");
+			}
+			}
+		*/
+
+		// Trim white space from all lines
+		for (var i=0; i<editedRow.length; i++) {
+			editedRow[i] = editedRow[i].trim();
+		}
+		for (var i=0; i<originalRow.length; i++) {
+			originalRow[i] = originalRow[i].trim();
+		}
+
+		//if(editedRow[editedRow.length-1] != "") throw new Error("Edited text must end with a line break to make it easier to diff! editedText=" + UTIL.lbChars(editedText));
+		//if(originalRow[originalRow.length-1] != "") throw new Error("Original text must end with a line break to make it easier to diff! originalText=" + UTIL.lbChars(originalText));
+
+		// Add an ending line-break if one doesn't exist. Why ? To make diff easier, so that each line ends with a line break (including the last line)
+		var extraLbAddedToEdited = false;
+		var extraLbAddedToOriginal = false;
+		if(editedRow[editedRow.length-1] != "") {
+			editedRow.push("");
+			extraLbAddedToEdited = true;
+		}
+		if(originalRow[originalRow.length-1] != "") {
+			originalRow.push("");
+			extraLbAddedToOriginal = true;
+		}
+		editedText = editedRow.join(lbEditedText);
+		originalText = originalRow.join(lbOriginalText);
+
+		var extraLbAdded = false;
+		var lastCharactersOriginalText = originalText.substr(originalText.length - lbOriginalText.length);
+		if(lastCharactersOriginalText != lbOriginalText) {
+			// original text doesn't end with a line break!
+			// Each line must end with a line break, even the last line.
+			//console.log("Original text last " + lbOriginalText.length + " chars are not a line break: " + UTIL.lbChars(lastCharactersOriginalText));
+			//originalText += lbOriginalText;
+			//extraLbAdded = true;
+
+			// Because an extra linebreak was added to the original text, we also need to add one (or two) to the edited text to not mess up the diff
+			//if(editedText.substr(editedText.length - lbEditedText.length) != lbEditedText) editedText += lbEditedText + lbEditedText; // Add two line-breaks
+			//else editedText += lbEditedText; // or add only one if it already had one
+		}
+
+		var diff = jsdiff.diffTrimmedLines(originalText, editedText); // diffLines or diffChars
+		var totalLineBreaks = 0;
+		var removed = [];
+		var inserted = [];
+		var line;
+		var lineBreakCount = 0;
+		var removedLines = 0; // Removed lines can be replaced with inserts
+		var row = 0;
+
+		//console.log("diff=" + JSON.stringify(diff, null, 2));
+
+		for (var i=0; i<diff.length; i++) {
+			line = diff[i].value.split(lb);
+
+			if(line.length < 2 || line[line.length-1] != "") {
+				console.log("diff[" + i + "]=" + JSON.stringify(diff[i]) + "");
+				console.log("line=" + JSON.stringify(line));
+				throw new Error("Line does not end with a new-line character! See console.log's");
+			}
+
+			lineBreakCount = 0;
+
+			for (var j=0; j<line.length-1; j++) { // line always end with a line break
+				// removed always comes before added
+				if(diff[i].added) {
+					// if(line[j].length > 0)
+					//console.log("j=" + j + " line.length-1=" + (line.length-1) + " text=" + line[j]);
+
+					if(removedLines > 0) {
+						// If lines where removed, added lines will replace them
+						lineBreakCount -= removedLines;
+						removedLines = 0;
+					}
+
+					row = totalLineBreaks + lineBreakCount;
+
+					inserted.push({text: line[j], row: row});
+
+					//console.log("++++ " + line[j] + " (row=" + row + ")");
+
+					if(lineBreakCount < 0) lineBreakCount++; // Keep replacing lines that have been removed
+
+				}
+				else if(diff[i].removed) {
+
+					row = totalLineBreaks + lineBreakCount;
+
+					removed.push({text: line[j], row: row});
+
+					//console.log("---- " + line[j] + "(row=" + row + ")");
+
+					removedLines++;
+					lineBreakCount++;
+
+				}
+				else {
+
+					row = totalLineBreaks + lineBreakCount;
+
+					//console.log("" + line[j] + "(row=" + row + ")");
+
+					lineBreakCount++;
+					removedLines = 0;
+
+				}
+				//console.log("lineBreakCount=" + lineBreakCount);
+			}
+
+			totalLineBreaks = totalLineBreaks + lineBreakCount;
+			//console.log("totalLineBreaks=" + totalLineBreaks);
+		}
+
+		//console.log("extraLbAdded=" + extraLbAdded);
+		if(extraLbAdded) inserted.pop();
+
+		if(extraLbAddedToEdited && !extraLbAddedToOriginal) {
+			if(line[line.length-1] != "") throw new Error("Expected last line line[" + (line.length-1) + "]=" + line[line.length-1] + " to be emty");
+			//console.log("The last row was removed! line.length=" + line.length + " totalLineBreaks=" + totalLineBreaks + " lineBreakCount=" + lineBreakCount + "");
+			removed.push({text: "", row: totalLineBreaks});
+		}
+
+		//console.log("inserted=" + JSON.stringify(inserted, null, 2));
+		//console.log("removed=" + JSON.stringify(removed, null, 2));
+
+		//console.log("originalText=" + UTIL.debugWhiteSpace(originalText));
+		//console.log("editedText=" + UTIL.debugWhiteSpace(editedText));
+
+		return {inserted: inserted, removed: removed};
+
+	}
+
 	EDITOR.clearColumn = function(row, col) {
 		// For optimization: Clears a box (screen area) instead of doing a full re-render
 		
@@ -11785,6 +11970,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 		sendStatistics();
 		
+		loadJsDiff();
 		
 		windowLoaded = true;
 	}

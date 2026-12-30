@@ -1933,20 +1933,12 @@ for(var i=0; i<options.length; i++) {
 							var previewPath = sourceFile.path.replace(resolvePath(site, site.source), resolvePath(site, site.preview));
 							
 							EDITOR.readFromDisk(previewPath, function gotPreviewSource(err, path, txt) {
-								
 								if(err) throw err;
 								
-								// note: we might not need jsDiff?!
-								EDITOR.loadScript("/JsDiff.js", function(err) {
-									if(err) throw err;
-
 									var compiledSource = txt;
 									var compliedSourceBodyTag = "main";
 									loadWysiwygEditor(compiledSource, compliedSourceBodyTag);
-
-								});
-								
-							});
+});
 							
 							//}
 							//else loadWysiwygEditor();

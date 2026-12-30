@@ -545,7 +545,7 @@
 						Run a diff to see if there's anything in common !?
 					
 					*/
-					var jsdiff = window.JsDiff;
+					var jsdiff = EDITOR.jsDiff;
 					var diff = jsdiff.diffChars(rowText, inline);
 					diff = diff.concat(jsdiff.diffChars(rowText, desc)); // The error can also be helpful
 					diff.sort(function(a, b) {
@@ -718,8 +718,6 @@
 			return ALLOW_DEFAULT;
 		}
 		
-		if(!window.JsDiff) EDITOR.loadScript("/JsDiff.js"); // Hope it loads before we needed it :)
-
 		var filePath = file.path;
 		
 		//console.log("Run nodejs script: " + filePath);
