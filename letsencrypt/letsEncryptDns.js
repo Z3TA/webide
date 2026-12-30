@@ -101,6 +101,9 @@ var TLDS;
 var HTTP_PORT;
 var HTTP_IP;
 var SECRET;
+var PUBLIC_TLDS; // Zones where anyone may add challenge records (no secret or trusted IP needed)
+var PUBLIC_REQUESTS = {}; // IP -> request times, to limit requests to public zones
+var PUBLIC_MAX_REQUESTS_PER_HOUR = 30;
 
 var WAIT_ON_AFTER = "";
 var LAST_VALUE = "";
@@ -126,8 +129,16 @@ MODULE_FS.readFile(CONFIG_FILE, function readDomains(err, data) {
 	HTTP_IP = config.http_ip || "127.0.0.1";
 	SECRET = config.secret || "changeme"; // Change this to prevent a malicious user to add custom TXT records to your TLD's!!
 	
+	// eg. "public_tld": ["webide-test.webtigerteam.com"] where the zone file has $GENERATE'd records like 53 and *.53 -> 10.0.0.53,
+	// so anyone can get a certificate for 53.webide-test.webtigerteam.com and *.53.webide-test.webtigerteam.com
+	PUBLIC_TLDS = config.public_tld || [];
+	PUBLIC_TLDS.forEach(function addPublicTld(zone) {
+		if(TLDS.indexOf(zone) == -1) TLDS.push(zone);
+	});
+	
 	console.log("Trusted IP addresses: " + JSON.stringify(IP_OK));
 	console.log("Top level domains to handle: " + JSON.stringify(TLDS));
+	console.log("Public domains (no secret needed): " + JSON.stringify(PUBLIC_TLDS));
 	console.log("Secret code: " + SECRET);
 	console.log("HTTP server listening on: " + HTTP_IP + ":" + HTTP_PORT);
 	
@@ -143,24 +154,38 @@ function handleHttpRequest(req, resp) {
 	
 	log("Request from " + IP + ": " + req.url);
 	
-	if(IP_OK.indexOf(IP) == -1) return resp.end("IP not authorized: " + IP + "\n");
-	
 	var match = req.url.match(/.*\?stage=(before|after)&name=([A-Za-z0-9_.-]*)&value=([A-Za-z0-9_.-]*)&secret=([A-Za-z0-9_.-]*)/);
+	
+	var name = match && match[2].toLowerCase();
+	var isPublic = !!name && PUBLIC_TLDS.some(function isInPublicZone(zone) {
+		return name == zone || name.slice(-(zone.length + 1)) == "." + zone;
+	});
+	
+	if(!isPublic && IP_OK.indexOf(IP) == -1) return resp.end("IP not authorized: " + IP + "\n");
 	
 	if(match == null) return resp.end("Malformed request url: " + req.url + "\n");
 	
 	var stage = match[1];
-	var name = match[2];
 	var value = match[3];
 	var secret = match[4];
 	
-	if(secret != SECRET) return resp.end("Bad secret: " + secret + "\n");
+	if(isPublic) {
+		// Anyone can use it, so don't let one IP fill up the zone file
+		var hourAgo = Date.now() - 3600000;
+		var times = (PUBLIC_REQUESTS[IP] || []).filter(function isWithinLastHour(time) { return time > hourAgo; });
+		if(times.length >= PUBLIC_MAX_REQUESTS_PER_HOUR) return resp.end("Too many requests from " + IP + ", try again later\n");
+		times.push(Date.now());
+		PUBLIC_REQUESTS[IP] = times;
+	}
+	else if(secret != SECRET) return resp.end("Bad secret: " + secret + "\n");
 	
 	var work = {stage: stage, name: name, value: value, resp: resp, time: new Date()};
 	
 	QUEUE.push(work);
 	
+  setTimeout(function() {
 	workQueue();
+  }, stage=="before" ? 20000: 0); // Let existing records time out
 }
 
 function workQueue() {
@@ -237,15 +262,22 @@ log("Ending work=" + JSON.stringify(work) + " because IN_PROGRESS=" + IN_PROGRES
 	
 	var domainParts = name.split(".");
 	
-	var tld = domainParts[domainParts.length-2] + "." +  domainParts[domainParts.length-1];
-	
+	// The zone isn't always the last two labels (eg. webide-test.webtigerteam.com), so use the longest zone we handle that the name is in
+	var tld = TLDS.filter(function isZoneOfName(zone) {
+		return name == zone || name.slice(-(zone.length + 1)) == "." + zone;
+	}).sort(function longestFirst(a, b) {
+		return b.length - a.length;
+	})[0] || domainParts.slice(-2).join(".");
+
 	if(TLDS.indexOf(tld) == -1) {
 		if(resp) resp.end("Unknown TLD: " + tld);
 		log("Ending work=" + JSON.stringify(work) + " Unknown tld=" + tld);
+		IN_PROGRESS = false; // Or the queue would wait for this work forever
 		return;
 	}
 	
-	var subname =  domainParts[domainParts.length-3];
+	// The label just before the zone (undefined when the name is the zone itself)
+	var subname =  domainParts[domainParts.length - tld.split(".").length - 1];
 	
 	/*
 		Bacause we add a very specific TXT record,
@@ -268,7 +300,15 @@ log("Ending work=" + JSON.stringify(work) + " because IN_PROGRESS=" + IN_PROGRES
 		}
 		
 		
-		var specificString = "*." + subname + " IN CNAME " + tld + ".\n";
+		/*
+			Zones with $GENERATE'd records (eg. "$GENERATE 0-255 *.$ A 10.0.0.$") already have subname and *.subname,
+			adding them again would break the zone (a CNAME can't be next to other records)
+		*/
+		var usesGenerate = /^\$GENERATE/m.test(zoneData);
+		var specificString = "";
+		
+		if(subname && !usesGenerate) {
+			specificString = "*." + subname + " IN CNAME " + tld + ".\n";
 		
 		/*
 			note: Zone file can not contain CNAME and A records pointing to the same host!
@@ -284,6 +324,8 @@ log("Ending work=" + JSON.stringify(work) + " because IN_PROGRESS=" + IN_PROGRES
 			if(!matchA) {
 				if(resp) resp.end("Error: Cannot find A record for " + tld + " in zone file: " + zoneFile);
 				console.error("Error: Unable match A record in " + zoneFile);
+				IN_PROGRESS = false; // It used to go on and crash on matchA[1]
+				return;
 			}
 			
 			var aRecord = matchA[1];
@@ -295,6 +337,7 @@ log("Ending work=" + JSON.stringify(work) + " because IN_PROGRESS=" + IN_PROGRES
 			specificString += subname + " IN AAAA " + aaaaRecord + "\n";
 		}
 
+		}
 		}
 		
 		/*
@@ -308,13 +351,13 @@ log("Ending work=" + JSON.stringify(work) + " because IN_PROGRESS=" + IN_PROGRES
 		if(stage == "after") {
 			// Clean up
 			if(start == -1) {
-				if(resp) resp.end("Error: Cannot find start padding for " + subname + " in zone file: " + zoneFile);
+				if(resp) resp.end("Error: Cannot find start padding for " + (subname || tld) + " in zone file: " + zoneFile);
 				console.error("Error: Unable to find string '" + paddingStart + "' in " + zoneFile);
 				IN_PROGRESS = false;
 				return;
 			}
 			if(end == paddingEnd.length-1) {
-				if(resp) resp.end("Error: Cannot find end padding for " + subname + " in zone file: " + zoneFile);
+				if(resp) resp.end("Error: Cannot find end padding for " + (subname || tld) + " in zone file: " + zoneFile);
 				console.error("Error: Unable to find string '" + paddingEnd + "' in " + zoneFile);
 				IN_PROGRESS = false;
 				return;
@@ -346,7 +389,7 @@ console.warn("zoneData doesn't contain challangeString=" + challangeString + "\n
 				// No challange records exist
 				zoneData += paddingStart;
 				zoneData += challangeString;
-				if(subname) zoneData += specificString;
+				zoneData += specificString;
 				zoneData += paddingEnd;
 			}
 			else {
@@ -364,7 +407,7 @@ console.warn("zoneData doesn't contain challangeString=" + challangeString + "\n
 				
 				
 				// Add another inside the padding
-				log("Adding challange string (TXT record) for " + name + "");
+        log("Adding challange string (TXT record) for " + name + ":\n" + challangeString);
 				zoneData = zoneData.slice(0, start + paddingStart.length) + challangeString + zoneData.slice(start + paddingStart.length);
 			}
 		}
@@ -406,6 +449,8 @@ console.warn("zoneData doesn't contain challangeString=" + challangeString + "\n
 		serialNr++;
 		zoneData = zoneData.replace(reSerial, "$1" + serialNr + "$3");
 		
+    console.log("Writing to " +zoneFile + ":\n===================================================\n" + zoneData + "\n===================================================");
+
 		MODULE_FS.writeFile(zoneFile, zoneData, function writeZoneFile(err) {
 			if(err) {
 				if(resp) resp.end("Problem writing to zone file: " + zoneFile);
