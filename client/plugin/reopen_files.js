@@ -249,6 +249,20 @@
 			}
 
 			EDITOR.once("storageReady", function combineOpenedFilesString() {
+				/*
+					Read the local list again, instead of using the one we got before waiting for storageReady:
+					Files might have been opened or closed while we waited (eg. tests that start right after the editor has loaded),
+					and saving the old list would remove them from the list (removeFromOpenedFiles would then throw when they are closed)
+					or bring back files that have been closed.
+				*/
+				EDITOR.localStorage.getItem("openedFiles", function gotCurrentOpenedFiles(err, currentOpenedFilesString) {
+					if(err) throw err;
+					openedFilesString = (currentOpenedFilesString == null) ? "" : currentOpenedFilesString;
+					combineWithServerList();
+				});
+			});
+			
+			function combineWithServerList() {
 				
 				var server = [];
 				var path = ""
@@ -315,7 +329,7 @@
 				});
 				
 				
-			});
+			}
 			
 		});
 		
