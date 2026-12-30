@@ -247,14 +247,18 @@ echo "#webide: Installing Python"
 apt-get install python3 python3-pip python3-venv -y
 
 echo "#webide: Installing hggit for Mercruial"
-# The official hggit package seem to be broken. Install directly from source:
-cd /tmp/
-hg clone https://foss.heptapod.net/mercurial/hg-git/
-cd hg-git
+# The latest hg-git needs Mercurial 6.6 or newer, but Debian 12 comes with 6.3, so hg-git disables itself and cloning from Git fails.
+# hg-git 1.1.x is the last version that works with Mercurial older then 6.6
+HG_VERSION=$(hg --version | head -1 | sed -E 's/.*version ([0-9]+)\.([0-9]+).*/\1 \2/')
+read HG_MAJOR HG_MINOR <<< "$HG_VERSION"
+if [ "$HG_MAJOR" -lt 6 ] || { [ "$HG_MAJOR" -eq 6 ] && [ "$HG_MINOR" -lt 6 ]; }; then
+  HGGIT_PACKAGE="hg-git==1.1.4"
+else
+  HGGIT_PACKAGE="hg-git"
+fi
+echo "#webide: Mercurial $HG_MAJOR.$HG_MINOR: installing $HGGIT_PACKAGE"
 # Debian 12 (Python 3.11) marks the system python as externally managed (PEP 668)
-python3 -m pip install . --break-system-packages || python3 -m pip install .
-cd ..
-rm -rf /tmp/hg-git
+python3 -m pip install "$HGGIT_PACKAGE" --break-system-packages || python3 -m pip install "$HGGIT_PACKAGE"
 
 
 echo "#webide: Installing Letsencrypt's certbot"
