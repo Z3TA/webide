@@ -53,6 +53,10 @@ else {
 					return callback(err);
 				}
 				else {
+					// Dropping the current database leaves the connection without a database,
+					// so we need to USE it again if it's created again
+					if(json.query.match(/^\s*DROP\s+(DATABASE|SCHEMA)\s/i)) lastDatabase = undefined;
+
 					callback(null, {results: results, fields: fields});
 				}
 			});
