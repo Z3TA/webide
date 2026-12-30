@@ -1,0 +1,9 @@
+# Line endings: LF everywhere (we mostly work on Linux and macOS).
+# Git normalizes text files to LF when committing and checks them out with LF, whatever the OS or core.autocrlf.
+# Binary files are detected and left alone.
+* text=auto eol=lf
+
+# Windows scripts need CRLF to work on Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sln text eol=crlf
