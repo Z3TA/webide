@@ -635,8 +635,6 @@ function doYourThing() {
 		dialog.close();
 	});
 
-	EDITOR.changeWorkingDir("/home/ltest1/wwwpub/");
-
 	//console.log("CLIENT.connected=" + interfaceContext.CLIENT.connected);
 
 	//console.log("EDITOR.openDialogs.length=" + EDITOR.openDialogs.length);
@@ -668,7 +666,46 @@ function doYourThing() {
 		EDITOR.testUncaughtError(reason);
 	});
 
-	runTests();
+	// Like a user, wait until the editor has logged in before running the tests.
+	// Otherwise the first tests run while the editor is still connecting and setting up (eg. they don't know about other clients logged in as the same user)
+	waitUntilLoggedIn(function editorReady() {
+		EDITOR.changeWorkingDir("/home/ltest1/wwwpub/");
+		runTests();
+	});
+
+	function waitUntilLoggedIn(callback) {
+		var CLIENT = interfaceContext.CLIENT;
+		var maxWait = 60000;
+		var loggedIn = false;
+
+		var loginTimeout = setTimeout(function notLoggedIn() {
+			console.error("The editor did not log in to the server within " + (maxWait/1000) + " seconds. Is the server running, and are user and pw in the query string (-q) correct?");
+			process.exit(1);
+		}, maxWait);
+
+		// Called right away if already logged in, and again on every reconnect
+		CLIENT.on("loginSuccess", function headlessLoginSuccess() {
+			if(loggedIn) return;
+			loggedIn = true;
+
+			// When logging in, the editor asks the server for the working directory and sets it when the answer comes.
+			// Ask too, and wait for the answer (the server answers in order), so that our EDITOR.changeWorkingDir is not overwritten by that answer
+			CLIENT.cmd("workingDirectory", null, function gotWorkingDirectory(err) {
+				if(err) console.warn("Unable to get the working directory from the server: " + err.message);
+				waitForServerStorage();
+			});
+		});
+
+		function waitForServerStorage() {
+			if(EDITOR.storage.ready()) return ready();
+			EDITOR.once("storageReady", ready);
+		}
+
+		function ready() {
+			clearTimeout(loginTimeout);
+			callback();
+		}
+	}
 
 	function stop() {
 		process.exit();
