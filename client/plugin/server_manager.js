@@ -16,12 +16,13 @@
 	var serverManager;
 	
 	
+	// Logs in to the sftp server in the Docker test container (see etc/docker-test/setup.sh), port 22
 	var defaultServer = {
-		name: "CHANGE ME (press edit)",
+		name: "Test sftp server - CHANGE ME (press edit)",
 		protocol: "SFTP",
 		host: "127.0.0.1",
-		user: "test",
-		pw: "test",
+		user: "sftptest",
+		pw: "12345",
 		key: ""
 	};
 	
