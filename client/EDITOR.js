@@ -13516,8 +13516,9 @@ function resizeAndRender(afterResize) {
 	//keyDownEvent.preventDefault();
 	
 		if(keyDownEvent.metaKey) EDITOR.metaKeyIsDown = true;
-		if(keyDownEvent.ctrlKey) EDITOR.ctrlKeyIsDown = true;
-		
+		// Every keydown tells if Ctrl is held, so a lost Ctrl keyup (or a mocked Ctrl+key without keyup) does not leave Ctrl stuck
+		EDITOR.ctrlKeyIsDown = !!keyDownEvent.ctrlKey;
+
 	var charCode = keyDownEvent.charCode || keyDownEvent.keyCode || null;
 	var character = String.fromCharCode(charCode);
 	var combo = getCombo(keyDownEvent);

@@ -1794,7 +1794,11 @@ return;
 		
 		ignoreUnknownTerminalErrors = true;
 
+		// The file is left open (and reopened by reopen_files) if the test failed earlier
+		if(EDITOR.files.hasOwnProperty("terminal1337")) EDITOR.closeFile("terminal1337");
+		
 		EDITOR.openFile("terminal1337", '', function terminalTestFileOpened(err, file) {
+			if(err) throw err;
 			
 			file.lineBreak = "\n"; // Default line-break on Windows is \r\n. But we always use just \n in the terminal (also pty on Windows!)
 			
