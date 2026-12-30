@@ -475,13 +475,24 @@ for(var i=0; i<options.length; i++) {
 		if(EDITOR.files.hasOwnProperty(stdOutFile)) {
 			appendBuildLog(EDITOR.files[stdOutFile], msg);
 		}
+		else if(buildLogMessagesWaiting.hasOwnProperty(stdOutFile)) {
+			// Messages come faster then the file opens, and opening it again would fail because it's already in the open queue
+			buildLogMessagesWaiting[stdOutFile].push(msg);
+		}
 		else {
+			buildLogMessagesWaiting[stdOutFile] = [msg];
 			EDITOR.openFile(stdOutFile, "\n\n" + (new Date()) + ": Building " + selectedSite.name + " ...", function fileOpened(err, file) {
+				var messages = buildLogMessagesWaiting[stdOutFile];
+				delete buildLogMessagesWaiting[stdOutFile];
+
 				if(err) throw err;
-				appendBuildLog(file, msg);
+
+				for (var i=0; i<messages.length; i++) appendBuildLog(file, messages[i]);
 			});
 		}
 	}
+
+	var buildLogMessagesWaiting = {}; // path: messages to write to the build log once it has opened
 	
 	function ssgProgressStatus(status) {
 		//console.log("ssgProgressStatus: " + JSON.stringify(status));
