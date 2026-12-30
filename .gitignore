@@ -28,3 +28,6 @@ dropbox/*
 # Written by dev-scripts/write-version.sh (from the git hooks in dev-scripts/git-hooks)
 /version.json
 /version.json.tmp.*
+
+# Performance reports (from client/tests/performance.js), they are only comparable on the same machine
+/perflog/

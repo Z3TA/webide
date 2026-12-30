@@ -424,6 +424,19 @@ var CLIENT = {}; // Client object is global
 		if(json.cId == undefined) throw new Error("Did not get cId from loginSuccess event!");
 		CLIENT.connectionId = json.cId;
 		loggedIn = json;
+		if(json.connectedClientIds) CLIENT.connectedClientIds = json.connectedClientIds.slice();
+	});
+	
+	/*
+		All clients (browser tabs, devices) logged in as the same user, including this one.
+		When it's more then one, the collaboration plugin is in collaboration mode (file changes are sent to the other clients)
+	*/
+	CLIENT.connectedClientIds = [];
+	CLIENT.on("clientJoin", function clientJoined(json) {
+		if(json.connectedClientIds) CLIENT.connectedClientIds = json.connectedClientIds.slice();
+	});
+	CLIENT.on("clientLeave", function clientLeft(json) {
+		if(json.connectedClientIds) CLIENT.connectedClientIds = json.connectedClientIds.slice();
 	});
 	
 	CLIENT.on("editorVersion", function updateServiceWorkerCacheMaybe(version) {

@@ -184,7 +184,16 @@ interfaceContext.document.activeElement = globalElements.head;
 
 interfaceContext.navigator = {
 	platform: process.platform,
-	userAgent: "headless"
+	userAgent: "headless", // CLIENT.js checks for this
+	// Like in browsers (deviceMemory is in GB, like in Chrome)
+	hardwareConcurrency: require("os").cpus().length,
+	deviceMemory: Math.round(require("os").totalmem() / 1024 / 1024 / 1024),
+	language: "en-US",
+	// Not in browsers, but good to know eg. in performance reports (client/tests/performance.js)
+	cpuModel: require("os").cpus().length > 0 ? require("os").cpus()[0].model : "",
+	arch: process.arch,
+	osRelease: require("os").release(),
+	nodeVersion: process.version
 };
 
 interfaceContext.location = {
@@ -304,7 +313,19 @@ interfaceContext.window = {
 	},
 	console: console,
 	WebSocket: WebSocket,
+	// Like in Chrome: performance.now() for timing and performance.memory for the heap size (used by client/tests/performance.js)
+	performance: {
+		now: function now() { return performance.now(); },
+		memory: {
+			get usedJSHeapSize() { return process.memoryUsage().heapUsed; },
+			get totalJSHeapSize() { return process.memoryUsage().heapTotal; },
+			get jsHeapSizeLimit() { return require("v8").getHeapStatistics().heap_size_limit; }
+		}
+	},
 };
+
+// Chrome has window.gc when started with --js-flags=--expose-gc, do the same when node is started with --expose-gc
+if(typeof global.gc == "function") interfaceContext.window.gc = global.gc;
 
 // In a browser, window is the global object: a script that sets this.foo or a top-level var foo can be reached as window.foo (eg. UMD libraries like JsDiff)
 Object.keys(interfaceContext.window).forEach(function copyToGlobal(key) {

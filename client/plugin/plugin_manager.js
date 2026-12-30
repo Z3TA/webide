@@ -54,7 +54,8 @@
 		"/tests/readLines.js",
 		"/tests/testEditor.js",
 		"/tests/jsx.js",
-		"/tests/ssg.js"
+		"/tests/ssg.js",
+		"/tests/performance.js"
 	];
 
 	var menuLoadTests;

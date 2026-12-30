@@ -97,6 +97,7 @@ var LAST_RELEASE_TIME = 0; // unix_timestamp populated by release script
 // The git version (from version.json, see server/git_version.js), eg. main@18.0.0-419-g3114fec2
 // Not used for updating the client (that's EDITOR_VERSION), only to know which code is running, eg. in performance logs
 var INSTALL_DIRECTORY = __dirname.replace(/server$/, "");
+var MAX_PERF_LOG_SIZE = 5 * 1024 * 1024;
 refreshGitVersion();
 
 var DEFAULT = require("./default_settings.js");
@@ -3511,6 +3512,13 @@ function sockJsConnection(connection) {
 				send(answer);
 				
 				
+			}
+			else if(command == "savePerfLog") {
+				// Handled here and not in the user worker, because the user worker is not allowed to write to the install directory
+				savePerfLog(userConnectionName, json, function perfLogSaved(err, filePath) {
+					if(err) send({error: err.message, errorCode: err.code});
+					else send({resp: {path: filePath}});
+				});
 			}
 			else if(command == "logout") {
 				//userCleanup();
@@ -7951,4 +7959,63 @@ function refreshGitVersion() {
 function gitVersionString() {
 	var info = module_gitVersion.cached();
 	return info ? info.version : null;
+}
+
+function savePerfLog(username, json, callback) {
+	/*
+		Saves a performance report (from client/tests/performance.js) to perflog/ in the install directory,
+		so that performance can be compared over time, between versions.
+		
+		Only allowed in a development checkout (where there is a version.json),
+		so that users on a production server can't fill up the disk of the server.
+		
+		The file name is made here from the date and version, not taken from the client.
+	*/
+	
+	if(!json || !json.report || typeof json.report != "object") return callback(new Error("savePerfLog: report missing!"));
+	
+	var report = json.report;
+	var text = JSON.stringify(report);
+	if(text.length > MAX_PERF_LOG_SIZE) return callback(new Error("savePerfLog: The report is too big (" + text.length + " characters, max " + MAX_PERF_LOG_SIZE + ")"));
+	
+	// Read the version again, in case files changed since the user logged in
+	module_gitVersion.read(INSTALL_DIRECTORY, function gitVersionRead(err, info) {
+		if(err) return callback(err);
+		if(!info) {
+			var notAllowed = new Error("savePerfLog: Only allowed in a development checkout! (" + module_path.join(INSTALL_DIRECTORY, "version.json") + " is missing, create it with dev-scripts/write-version.sh)");
+			notAllowed.code = "NOT_A_DEV_CHECKOUT";
+			return callback(notAllowed);
+		}
+		
+		report.saved = new Date().toISOString();
+		// How much the clock of the client machine differs from the server's (positive = the client clock is ahead). Includes the network delay
+		var sentAt = typeof report.sentAt == "string" ? Date.parse(report.sentAt) : NaN;
+		if(!isNaN(sentAt)) report.clientClockOffsetMs = sentAt - Date.now();
+		report.savedBy = username;
+		report.serverVersion = info; // The version of the server code (the client code can be another version, eg. in the headless client)
+		report.serverMachine = {
+			platform: process.platform,
+			arch: process.arch,
+			nodeVersion: process.version,
+			cpus: module_os.cpus().length,
+			cpuModel: module_os.cpus().length > 0 ? module_os.cpus()[0].model : "",
+			totalMemoryMB: Math.round(module_os.totalmem() / 1024 / 1024),
+			insideDocker: !!INSIDE_DOCKER
+		};
+		
+		var version = (report.version && typeof report.version == "string") ? report.version : info.version;
+		var fileName = report.saved.replace(/[:.]/g, "-") + "_" + version.replace(/[^a-zA-Z0-9._+@-]/g, "_") + ".json";
+		var folder = module_path.join(INSTALL_DIRECTORY, "perflog");
+		var filePath = module_path.join(folder, fileName);
+		
+		module_fs.mkdir(folder, {recursive: true}, function perflogFolderCreated(err) {
+			if(err) return callback(err);
+			
+			module_fs.writeFile(filePath, JSON.stringify(report, null, 2), "utf8", function perfLogWritten(err) {
+				if(err) return callback(err);
+				log(username + " saved performance log " + filePath, INFO);
+				callback(null, module_path.join("perflog", fileName));
+			});
+		});
+	});
 }
