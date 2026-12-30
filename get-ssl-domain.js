@@ -7,7 +7,7 @@
 	Registers (or reuses) a free, randomly named, easy-to-remember domain and
 	obtains a trusted Let's Encrypt certificate for it via the DNS-01 challenge.
 	The domain, certificate and private key are saved to a JSON config file
-	(default: <repo>/ssl-config.json). When you then start the WebIDE server with
+	(default: <repo>/secrets/ssl-config.json). When you then start the WebIDE server with
 	--username and --password, it automatically detects that config and listens
 	over HTTPS (honoring --port if given).
 
@@ -53,7 +53,7 @@
 	   node get-ssl-domain.js --new-domain     # register a new random domain
 	   node get-ssl-domain.js --staging        # use Let's Encrypt staging (untrusted)
 	   node get-ssl-domain.js --no-save-token  # do not store API token in config JSON
-	   node get-ssl-domain.js --config=/path/to/ssl-config.json
+	   node get-ssl-domain.js --config=secrets/ssl-config.desec.json   # eg. one config per provider
 
 	Then start the server on your LAN, for example:
 	   node server/server.js --username=admin --password=admin --ip=0.0.0.0 --port=8443

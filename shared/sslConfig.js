@@ -3,7 +3,7 @@
 /*
 	Shared SSL config handling for the LAN HTTPS feature.
 
-	get-ssl-domain.js writes a JSON file (default: <repo>/ssl-config.json) that
+	get-ssl-domain.js writes a JSON file (default: <repo>/secrets/ssl-config.json) that
 	contains the free domain name, the Let's Encrypt certificate and private key.
 
 	server.js reads the same file and automatically starts HTTPS when a valid
@@ -14,7 +14,12 @@ var module_fs = require("fs");
 var module_path = require("path");
 var module_crypto = require("crypto");
 
-var DEFAULT_SSL_CONFIG_PATH = module_path.resolve(__dirname, "..", "ssl-config.json");
+// All secrets are in one folder, so they're easy to copy between git worktrees (git ignores it)
+var SECRETS_DIR = module_path.resolve(__dirname, "..", "secrets");
+var DEFAULT_SSL_CONFIG_PATH = module_path.join(SECRETS_DIR, "ssl-config.json");
+// It used to be in the repo root. Keep using it there until it's moved
+var LEGACY_SSL_CONFIG_PATH = module_path.resolve(__dirname, "..", "ssl-config.json");
+if(!module_fs.existsSync(DEFAULT_SSL_CONFIG_PATH) && module_fs.existsSync(LEGACY_SSL_CONFIG_PATH)) DEFAULT_SSL_CONFIG_PATH = LEGACY_SSL_CONFIG_PATH;
 
 function defaultSslConfigPath() {
 	return DEFAULT_SSL_CONFIG_PATH;
@@ -130,7 +135,7 @@ function loadValidSslConfig(configPath) {
 function saveSslConfig(configPath, config) {
 	if(!configPath) configPath = DEFAULT_SSL_CONFIG_PATH;
 	var dir = module_path.dirname(configPath);
-	module_fs.mkdirSync(dir, {recursive: true});
+	module_fs.mkdirSync(dir, {recursive: true, mode: 448}); // 0700, only for new folders like secrets/
 	var tmpPath = configPath + ".tmp." + process.pid + "." + Date.now();
 	module_fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2) + "\n", {mode: 384}); // 0600
 	try { module_fs.chmodSync(tmpPath, 384); } catch(err) {}
@@ -141,6 +146,7 @@ function saveSslConfig(configPath, config) {
 
 module.exports = {
 	DEFAULT_SSL_CONFIG_PATH: DEFAULT_SSL_CONFIG_PATH,
+	SECRETS_DIR: SECRETS_DIR,
 	defaultSslConfigPath: defaultSslConfigPath,
 	readSslConfigFile: readSslConfigFile,
 	validateSslConfig: validateSslConfig,

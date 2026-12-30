@@ -14,7 +14,7 @@
 # Nginx is in front of server.js (which listens on 127.0.0.1:8099), using the configs in etc/nginx:
 #  * http://localhost/ and http://127.0.0.1/ always work (etc/nginx/webide-dev.se.nginx), the headless client uses them
 #  * With WEBIDE_DOMAIN, the domain gets etc/nginx/webide.se.nginx (installed by etc/nginx/install.sh)
-#    If /srv/webide/ssl-config.json (made by get-ssl-domain.js) has a certificate for the domain, it's installed in
+#    If /srv/webide/secrets/ssl-config.json (made by get-ssl-domain.js, or the file in WEBIDE_SSL_CONFIG) has a certificate for the domain, it's installed in
 #    /etc/letsencrypt/live/ and the domain is served over https. Otherwise over http.
 #    server.js then also makes nginx configs for each user (username.domain)
 #
@@ -33,6 +33,20 @@ function isRunning() {
 if [ ! -d node_modules/sockjs ]; then
 	echo "#docker-test: Installing node modules (first run only) ..."
 	npm ci || exit 1
+fi
+
+# The image makes a new ssh key for ltest1 on every build, and the key has to be added to the Github test account (for cloneFromGithubAndPush).
+# Keep the first key with the other secrets in the mounted repo (git ignores it), so it survives rebuilds
+SAVED_SSH=/srv/webide/secrets/docker-test-ssh/ltest1
+if [ -f $SAVED_SSH/id_rsa ]; then
+	cp $SAVED_SSH/id_rsa $SAVED_SSH/id_rsa.pub /home/ltest1/.ssh/
+	chown ltest1:ltest1 /home/ltest1/.ssh/id_rsa /home/ltest1/.ssh/id_rsa.pub
+	chmod 600 /home/ltest1/.ssh/id_rsa
+else
+	mkdir -p $SAVED_SSH && chmod 700 /srv/webide/secrets /srv/webide/secrets/docker-test-ssh $SAVED_SSH
+	cp /home/ltest1/.ssh/id_rsa /home/ltest1/.ssh/id_rsa.pub $SAVED_SSH/ && chmod 600 $SAVED_SSH/id_rsa
+	echo "#docker-test: Saved ltest1's ssh key in secrets/docker-test-ssh/ltest1/ (it's kept between rebuilds). Add it to the Github test account:"
+	cat $SAVED_SSH/id_rsa.pub
 fi
 
 echo "#docker-test: Starting MariaDB ..."
@@ -86,7 +100,7 @@ if [ -n "$WEBIDE_DOMAIN" ]; then
 		fi
 	done
 	
-	CERT_TYPE=$(node etc/docker-test/install_cert.js ${WEBIDE_SSL_CONFIG:-/srv/webide/ssl-config.json} $DOMAIN)
+	CERT_TYPE=$(node etc/docker-test/install_cert.js ${WEBIDE_SSL_CONFIG:-/srv/webide/secrets/ssl-config.json} $DOMAIN)
 	if [ -n "$CERT_TYPE" ]; then
 		echo "#docker-test: Installed the certificate ($CERT_TYPE) for $DOMAIN in /etc/letsencrypt/live/$DOMAIN/"
 		PUBLIC_PORT=443

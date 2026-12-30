@@ -1,10 +1,10 @@
 /*
 	Used by etc/docker-test/start.sh (inside the test container)
 
-	Copies the certificate made by get-ssl-domain.js (ssl-config.json) to where the nginx configs in etc/nginx expect it:
+	Copies the certificate made by get-ssl-domain.js (secrets/ssl-config.json) to where the nginx configs in etc/nginx expect it:
 	/etc/letsencrypt/live/DOMAIN/fullchain.pem and privkey.pem
 
-	node install_cert.js /srv/webide/ssl-config.json DOMAIN
+	node install_cert.js /srv/webide/secrets/ssl-config.json DOMAIN
 
 	Prints "wildcard" if the certificate also covers subdomains, otherwise "single".
 	Exits with code 1 (and prints why to stderr) if there is no usable certificate for DOMAIN.

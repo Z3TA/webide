@@ -24,6 +24,9 @@ guides/ssgconf.json
 dropbox/*
 .DS_Store
 
+# Keys, tokens and certificates (see shared/sslConfig.js and etc/docker-test/start.sh)
+/secrets/
+# Where they used to be
 /ssl-config*.json
 /.*.token
 

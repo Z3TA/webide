@@ -31,7 +31,7 @@
 #
 # Access from: https://d80.johan.webide.se/
 #
-# Before running tests: Run ssh-keygen in the "d80.johan.webide.se" terminal (not docker) and cat /home/ltest1/.ssh/id_rsa.pub - then add the ssh public key to the Github test account
+# Before running tests: Add the ssh public key of ltest1 to the Github test account. start.sh prints it on the first start and keeps it in secrets/docker-test-ssh/ltest1/ so it survives rebuilds
 # 
 # hint: EDITOR.changeWorkingDir("/home/ltest1/wwwpub/");
 #
