@@ -37,3 +37,4 @@ Frontend plugins should use EDITOR methods and avoid using web api's directly
 Plugins should try to be platform agnostic, do not assume the editor is running inside a web browser.
 
 When making commits, explain WHY you did the change rather then what you did
+Keep commit messages small, only one line. Do not add "Co-Authored-By" or "Claude-Session" (we can already see that in Author)
