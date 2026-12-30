@@ -65,6 +65,12 @@ var scriptTagsLoaded = 0;
 var pendingModuleLoads = 0;
 var pendingAsyncInits = 0;
 
+// Test files that need a real browser (eg. a popup window with a live DOM), which the fake DOM doesn't provide
+// (Declared up here because scripts can be loaded while the editor starts, before the rest of this file has run)
+var SKIP_IN_HEADLESS = [
+	"client/tests/testWysiwygEditor.js"
+];
+
 
 var createFakeDom = require("./fakeDom.js");
 var dom = createFakeDom({
@@ -760,11 +766,6 @@ function doYourThing() {
 	});
 	}
 }
-
-// Test files that need a real browser (eg. a popup window with a live DOM), which the fake DOM doesn't provide
-var SKIP_IN_HEADLESS = [
-	"client/tests/testWysiwygEditor.js"
-];
 
 function dynamicLoadScript(src, element) {
 
