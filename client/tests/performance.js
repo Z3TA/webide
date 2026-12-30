@@ -36,6 +36,7 @@
 	The report is also sent to the server, which saves it in the perflog/ folder (only in a development checkout),
 	named by date and version (EDITOR.gitVersion, eg. main@18.0.0-419-g3114fec2), so that you can look for performance regressions over time.
 	Only compare reports from the same machine, and the same browser/headless client!
+	List and compare the saved reports with: node dev-scripts/perflog-compare.js
 
 	Only the public File/EDITOR API and simulated key presses are used, so that the benchmarks keep working
 	when the internals of File (eg. file.grid) change.
