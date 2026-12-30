@@ -7,8 +7,11 @@
 node_modules
 **/node_modules
 
-# Secrets - never copy into image layers
-ssl-config.json
+# Secrets - never copy into image layers (the Dockerfile deletes /srv/webide after ADD, but the ADD layer keeps the files)
+secrets
+ssl-config*.json
+.*.token
+.docker-test-ssh
 *.pem
 *.key
 
