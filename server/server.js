@@ -56,6 +56,7 @@ var module_dns = require("dns");
 var module_dgram = require("dgram");
 var module_pwHash = require("./pwHash.js");
 var module_mimeMap = require("./mimeMap.js");
+var module_gitVersion = require("./git_version.js");
 
 var module_mount = require("../shared/mount.js");
 var module_string_decoder = require('string_decoder');
@@ -92,6 +93,11 @@ if(testedNodeVersions.indexOf(nodeVersion) == -1) log("warn: The editor has only
 
 var EDITOR_VERSION = 0; // Populated by release script. Or it will be the latest commit id
 var LAST_RELEASE_TIME = 0; // unix_timestamp populated by release script
+
+// The git version (from version.json, see server/git_version.js), eg. main@18.0.0-419-g3114fec2
+// Not used for updating the client (that's EDITOR_VERSION), only to know which code is running, eg. in performance logs
+var INSTALL_DIRECTORY = __dirname.replace(/server$/, "");
+refreshGitVersion();
 
 var DEFAULT = require("./default_settings.js");
 
@@ -2667,6 +2673,9 @@ function sockJsConnection(connection) {
 
 	var userAlias = userBrowser + "(" + IP + ")";
 	
+	// Files might have been changed since last time, read it now so it's up to date when the user logs in
+	refreshGitVersion();
+	
 	// ipv6 can give ::ffff:127.0.0.1 or 127.0.0.1-xxxx
 	// PS: SockJS filters connection headers! The version we use lets x-real-ip through though.
 	
@@ -3281,7 +3290,8 @@ function sockJsConnection(connection) {
 								platform: process.platform,
 								homeDir: (VIRTUAL_ROOT) ? "/" : homeDir,
 								cloud: CLOUD,
-								adminMail: ADMIN_EMAIL
+								adminMail: ADMIN_EMAIL,
+								gitVersion: gitVersionString()
 							};
 							
 							userClientInfo.installDirectory = __dirname.replace(/server$/, "");
@@ -7932,3 +7942,13 @@ function getCpuModel() {
 main();
 
 
+function refreshGitVersion() {
+	module_gitVersion.read(INSTALL_DIRECTORY, function gitVersionRead(err, info) {
+		if(err) log("Unable to read the git version: " + err.message, WARN);
+	});
+}
+
+function gitVersionString() {
+	var info = module_gitVersion.cached();
+	return info ? info.version : null;
+}

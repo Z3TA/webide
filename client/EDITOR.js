@@ -8,6 +8,7 @@
 var EDITOR = {};
 
 EDITOR.version = 0; // Populated by release.sh, DO NOT ALTER!
+EDITOR.gitVersion = null; // Which git version the code is, eg. main@18.0.0-419-g3114fec2 Sent by the server on login (from version.json), null in a release
 EDITOR.dist = "repo"; // Populated by release.sh, DO NOT ALTER!
 
 //console.log("EDITOR.version=" + EDITOR.version);
@@ -11537,6 +11538,8 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			};
 
 			if(login.netnsIP) EDITOR.user.netnsIP = login.netnsIP;
+			
+			if(login.gitVersion) EDITOR.gitVersion = login.gitVersion;
 		
 			if(login.homeDir != "/") EDITOR.stat("nochroot");
 			

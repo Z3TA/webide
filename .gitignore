@@ -24,3 +24,7 @@ guides/ssgconf.json
 dropbox/*
 
 /ssl-config.json
+
+# Written by dev-scripts/write-version.sh (from the git hooks in dev-scripts/git-hooks)
+/version.json
+/version.json.tmp.*

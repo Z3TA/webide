@@ -39,6 +39,18 @@ if(!process.execArgv.includes("--experimental-vm-modules")) {
 
 var getArg = require("../shared/getArg.js");
 
+// The client code is loaded from this folder (not from the server), so the version of the client code is the version of this folder.
+// Update version.json first (we are on the host, where git works), so that "dirty" is current
+var LOCAL_GIT_VERSION = null;
+(function updateLocalGitVersion() {
+	var writeVersion = require("child_process").spawnSync("sh", [__dirname + "/../dev-scripts/write-version.sh"], {stdio: "inherit"});
+	if(writeVersion.error) console.warn("Unable to run dev-scripts/write-version.sh: " + writeVersion.error.message);
+	require("../server/git_version.js").read(process.cwd(), function localGitVersionRead(err, info) {
+		if(err) console.warn("Unable to read the local git version: " + err.message);
+		else if(info) LOCAL_GIT_VERSION = info.version;
+	});
+})();
+
 var queryString = getArg(["q", "queryString"]);
 //var interactionScript = getArg(["q", "script"]);
 var getLayout = getArg(["-l", "layout"])
@@ -587,6 +599,14 @@ function doYourThing() {
 	var allInSync = true;
 
 	var EDITOR = interfaceContext.EDITOR;
+	
+	// The server sends its own version on login, but the client code we run comes from this folder
+	interfaceContext.CLIENT.on("loginSuccess", function useLocalGitVersion(login) {
+		if(LOCAL_GIT_VERSION) {
+			if(login.gitVersion && login.gitVersion != LOCAL_GIT_VERSION) console.log("Client code version " + LOCAL_GIT_VERSION + " (server version " + login.gitVersion + ")");
+			EDITOR.gitVersion = LOCAL_GIT_VERSION;
+		}
+	});
 
 	//console.log("Closing the following open dialogs:");
 	EDITOR.openDialogs.forEach(function closeIt(dialog) {
