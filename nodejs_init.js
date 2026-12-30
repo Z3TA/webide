@@ -418,6 +418,7 @@ function startNodejsInitWorker(homeDir, username, uid, gid, messageToWorker) {
 			
 			if(INSIDE_DOCKER) {
 				spawnOptions.env.NO_NETNS = "true";
+				spawnOptions.env.DISPLAY = ":1000"; // Same as server.js gives the user worker, so scripts get the same env in prod as in dev
 			}
 			else { // When not inside docker
 				spawnOptions.env.HOST = netnsIP;
