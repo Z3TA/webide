@@ -388,7 +388,16 @@ user.remoteConnectionClosed = function remoteConnectionClosed(protocol, serverAd
 	});
 	
 	delete user.remoteConnections[serverAddress]; // Remove the connection
-	
+
+	// Don't leave the user in a folder on a server we are no longer connected to (the worker outlives the browser session)
+	// Match on the address only, because protocol is "ftp" for ftps and "ssh" for sftp connections
+	var workingDir = user.workingDirectory ? user.workingDirectory.toLowerCase() : "";
+	var afterProtocol = workingDir.indexOf("://");
+	var workingDirHost = afterProtocol == -1 ? "" : workingDir.slice(afterProtocol + 3).split("/")[0];
+	if(workingDirHost == serverAddress.toLowerCase()) {
+		user.changeWorkingDir(user.defaultWorkingDirectory);
+	}
+
 }
 
 user.translatePath = function translatePath(pathToFileOrDir) {

@@ -48,7 +48,7 @@
 	});
 	*/
 	
-	EDITOR.addTest(function sftp_enoent(callback) {
+	EDITOR.addTest(false, function sftp_enoent(callback) { // Not parallel, see sftpConnection in connections.js
 		// bug: SFTP does not give proper ENOENT error code when file doesn't exist
 		
 		var protocol = "sftp";
@@ -502,7 +502,7 @@
 		
 	});
 	
-	EDITOR.addTest(function testHashOnSftp(callback) {
+	EDITOR.addTest(false, function testHashOnSftp(callback) { // Not parallel, see sftpConnection in connections.js
 		
 		// Todo: Also test on FTP!
 		
@@ -576,18 +576,15 @@
 						if(err) throw err
 						else {
 							
-							// Don't disconnect right away because other tests might depend on the connection
-							callback(true);
-							callback = null;
-							
-							setTimeout(function disconnectFromSftp() {
-								CLIENT.cmd("disconnect", connJson, function(err, json) {
-									console.warn("Failed to disconnect from " + protocol + "! err=" + (err ? err.msg : err) + " json=" + JSON.stringify(json));
-									
-									setTimeout(closeDialogs, 1000);
+							// Disconnect before calling back, or the working directory is left on the sftp server if the test run ends first
+							CLIENT.cmd("disconnect", connJson, function disconnectedFromSftp(err, json) {
+								if(err) throw err;
 								
-								});
-							}, 10000);
+								setTimeout(function closeConnectionDialog() {
+									closeDialogs();
+									callback(true);
+								}, 1000);
+							});
 							
 						}
 					});

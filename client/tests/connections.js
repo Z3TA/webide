@@ -1,7 +1,8 @@
 (function() {
 	"use strict";
 	
-	EDITOR.addTest(function sftpConnection(callback) {
+	// Not parallel: The remote tests all connect to 127.0.0.1, and the server only keeps one connection per server address
+	EDITOR.addTest(false, function sftpConnection(callback) {
 		
 		var protocol = "sftp";
 		var serverAddress = "127.0.0.1"; // The test container runs a sftp server (see etc/docker-test/setup.sh)
@@ -83,15 +84,15 @@
 									if(err) throw err
 									else {
 										
-										// Don't disconnect right away because other tests might depend on the connection
-										callback(true);
-										
-										// Cleanup
-										setTimeout(function disconnectFromSftp() {
-											CLIENT.cmd("disconnect", {protocol: protocol, serverAddress: serverAddress}, function(err, json) {
-												
-											});
-										}, 10000);
+										// Disconnect before calling back, or the working directory is left on the sftp server if the test run ends first
+										CLIENT.cmd("disconnect", {protocol: protocol, serverAddress: serverAddress}, function disconnectedFromSftp(err, json) {
+											if(err) throw err;
+											
+											setTimeout(function closeConnectionDialog() {
+												EDITOR.closeAllDialogs("REMOTE_CONNECTION_CLOSE");
+												callback(true);
+											}, 1000);
+										});
 										
 									}
 								});
@@ -108,7 +109,7 @@
 	});
 	
 	
-	EDITOR.addTest(function testFtpConnection(callback) {
+	EDITOR.addTest(false, function testFtpConnection(callback) { // Not parallel, see sftpConnection
 		var testFolder = "ftp://127.0.0.1/demo/editor-test/";
 		var protocol = "ftp";
 		var serverAddress = "127.0.0.1"; // The test container runs a ftp server (see etc/docker-test/setup.sh)
