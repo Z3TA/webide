@@ -36,6 +36,10 @@ function createFakeDom(options) {
 	// Need to keep track of all elements so they can get returned by getElementById
 	var allElements = [];
 
+	// Browsers look up ids in a map. Searching all elements every time made document.getElementById
+	// a big part of the time in the performance tests (eg. plugins that call it on every file change), which a browser would not have
+	var idCache = Object.create(null);
+
 	var document = {
 		createElement: createElement,
 		createTextNode: createTextNode,
@@ -71,11 +75,18 @@ function createFakeDom(options) {
 		node.__registered = false;
 	}
 
+	function hasId(el, id) {
+		return el.getId() == id || el.id == id || el.attributes.id === id;
+	}
+
 	function getElementWithId(id) {
+		var cached = idCache[id];
+		if(cached && cached.__registered && hasId(cached, id)) return cached;
 		for (var i=0; i<allElements.length; i++) {
-			if(allElements[i].getId() == id) return allElements[i];
-			if(allElements[i].id == id) return allElements[i];
-			if(allElements[i].attributes.id === id) return allElements[i];
+			if(hasId(allElements[i], id)) {
+				idCache[id] = allElements[i];
+				return allElements[i];
+			}
 		}
 		return null;
 	}

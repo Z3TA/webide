@@ -135,7 +135,26 @@ interfaceContext.document.getElementById = function getElementById(id) {
 	if(globalElements.hasOwnProperty(id)) return globalElements[id];
 	return dom.getElementWithId(id);
 };
-interfaceContext.document.cookie = "deviceAlias=headless;";
+// Like in a browser: setting document.cookie adds or changes one cookie (attributes like path and expires are ignored), reading it gives all cookies
+(function fakeCookieJar() {
+	var cookies = {deviceAlias: "headless"};
+	Object.defineProperty(interfaceContext.document, "cookie", {
+		get: function getCookies() {
+			return Object.keys(cookies).map(function nameValue(name) { return name + "=" + cookies[name]; }).join("; ");
+		},
+		set: function setCookie(str) {
+			var nameValue = str.split(";")[0];
+			var eq = nameValue.indexOf("=");
+			if(eq == -1) return;
+			var name = nameValue.slice(0, eq).trim();
+			var value = nameValue.slice(eq + 1).trim();
+			if(/expires=Thu, 01 Jan 1970/i.test(str) || /max-age=0/i.test(str)) delete cookies[name];
+			else cookies[name] = value;
+		},
+		enumerable: true,
+		configurable: true
+	});
+})();
 interfaceContext.document.addEventListener = addGlobalEventListener;
 interfaceContext.document.head = globalElements.head;
 interfaceContext.document.body = globalElements.body;
