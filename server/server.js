@@ -7279,6 +7279,47 @@ function vpnCommand(username, homeDir, options, callback) {
 }
 
 
+function dockerDaemonInsideDocker(options, callback) {
+	/*
+		We can't create a Docker VM for each user inside a container,
+		but the test container (see etc/docker-test/start.sh) runs a dockerd on 127.0.0.1:2376 that all users share,
+		if the container is run with --privileged
+	*/
+	var IP = "127.0.0.1";
+	var port = 2376;
+	var answered = false;
+
+	var socket = module_net.createConnection({host: IP, port: port});
+	socket.setTimeout(3000);
+	socket.on("connect", function insideDockerDaemonFound() {
+		answer(null);
+	});
+	socket.on("timeout", function insideDockerDaemonTimeout() {
+		answer(new Error("Timed out"));
+	});
+	socket.on("error", function insideDockerDaemonError(err) {
+		answer(err);
+	});
+
+	function answer(err) {
+		if(answered) return;
+		answered = true;
+		socket.destroy();
+
+		if(err) {
+			log("Found no Docker daemon on " + IP + ":" + port + " " + err.message, DEBUG);
+			var error = new Error("Docker inside docker is only supported if the container is run with --privileged and a Docker daemon listens on " + IP + ":" + port + " (see etc/docker-test/start.sh)");
+			error.code = "ENOSUPPORT";
+			return callback(error);
+		}
+
+		// The daemon is shared by all users, so stop should not stop it
+		if(options.command == "stop") return callback(null, {stopped: true, created: true});
+
+		callback(null, {started: true, IP: IP, created: true});
+	}
+}
+
 function dockerDaemon(username, homeDir, uid, gid, options, callback) {
 	"use strict";
 	
@@ -7306,11 +7347,7 @@ function dockerDaemon(username, homeDir, uid, gid, options, callback) {
 	
 	if(options == undefined) return error(new Error("No options specified for the docker daemon! options=" + options));
 	
-	if(INSIDE_DOCKER) {
-		var error = new Error("Docker inside docker currently not supported! (disabled by -insidedocker server flag)");
-		error.code = "ENOSUPPORT";
-		return callback(error);
-	}
+	if(INSIDE_DOCKER) return dockerDaemonInsideDocker(options, callback);
 
 	if(DOCKER_LOCK.hasOwnProperty(username)) {
 		return callback(new Error("Waiting for last command=" + DOCKER_LOCK[username]));

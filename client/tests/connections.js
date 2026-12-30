@@ -4,7 +4,7 @@
 	EDITOR.addTest(function sftpConnection(callback) {
 		
 		var protocol = "sftp";
-		var serverAddress = "65.108.140.51";
+		var serverAddress = "127.0.0.1"; // The test container runs a sftp server (see etc/docker-test/setup.sh)
 		var testFolder = protocol + "://" + serverAddress + "/uploads/deletemeuniquefolder/";
 		var testFile = "testReadWrite.txt";
 		var testText = "abc123\n";
@@ -109,14 +109,14 @@
 	
 	
 	EDITOR.addTest(function testFtpConnection(callback) {
-		var testFolder = "ftp://100m.se/demo/editor-test/";
+		var testFolder = "ftp://127.0.0.1/demo/editor-test/";
 		var protocol = "ftp";
-		var serverAddress = "100m.se";
+		var serverAddress = "127.0.0.1"; // The test container runs a ftp server (see etc/docker-test/setup.sh)
 
 		CLIENT.cmd("connect", {
 			protocol: protocol, 
 			serverAddress: serverAddress,
-			user: "test", 
+			user: "ftptest", 
 			passw: "12345"
 		}, function(err, json) {
 			if(err) throw err

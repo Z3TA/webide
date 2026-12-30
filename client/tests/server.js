@@ -9,9 +9,9 @@
 
 
 	EDITOR.addTest(1, function createAndRenameSftpFolder(callback) {
-		// sftp "sftptest"@"kaj.100m.se"
+		// sftp "sftptest"@"127.0.0.1"
 		var protocol = "sftp";
-		var serverAddress = "65.108.140.51"; // Use IP in case of DNS issues
+		var serverAddress = "127.0.0.1"; // The test container runs a sftp server (see etc/docker-test/setup.sh)
 		var testFolder = protocol + "://" + serverAddress + "/uploads/testRenameFolder/";
 		var renameTo =   protocol + "://" + serverAddress + "/uploads/renameFolderTo/";
 		var connJson = {protocol: protocol, serverAddress: serverAddress,  user: "sftptest", passw: "12345"};
@@ -52,7 +52,7 @@
 		// bug: SFTP does not give proper ENOENT error code when file doesn't exist
 		
 		var protocol = "sftp";
-		var serverAddress = "65.108.140.51"; // Use IP so that hosts file wont interfere
+		var serverAddress = "127.0.0.1"; // The test container runs a sftp server (see etc/docker-test/setup.sh)
 		var testFile =  protocol + "://" + serverAddress + "/uploads/nonexistingfile.txt";
 		var connJson = {protocol: protocol, serverAddress: serverAddress,  user: "sftptest", passw: "12345"};
 		
@@ -507,7 +507,7 @@
 		// Todo: Also test on FTP!
 		
 		var protocol = "sftp";
-		var serverAddress = "65.108.140.51";
+		var serverAddress = "127.0.0.1"; // The test container runs a sftp server (see etc/docker-test/setup.sh)
 		var testFolder = protocol + "://" + serverAddress + "/uploads/testHashOnSftp/";
 		var testFile = "testHash.txt";
 		var testText = "";
@@ -622,7 +622,7 @@
 				test("bash --version");
 				test("tar --version");
 				test("echo test > testzip && gzip testzip && gunzip testzip && rm testzip");
-				test('ssh-keygen -b 2048 -t rsa -f ./testkey -q -N "" && rm testkey');
+				test('ssh-keygen -b 2048 -t rsa -f ./testkey -q -N "" && rm testkey testkey.pub');
 				test('sh -c "echo hi"');
 			}
 			

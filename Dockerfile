@@ -16,7 +16,10 @@
 # docker exec -it cloudide-test bash
 # .dockerignore keeps host node_modules/.git/ssl-config.json out of the image.
 # 
-# Inside the container:
+# Easiest is to let etc/docker-test/start.sh start everything the tests need (it's the default CMD):
+# docker run -it --privileged -v /Users/johan/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 cloudide
+#
+# Or do it manually inside the container:
 # cd /srv/webide
 # npm ci   (first run only; needs the anonymous volume from above, not the host's node_modules)
 # service mariadb start
@@ -72,6 +75,9 @@ RUN ./adduser.js ltest1 123 -nozfs
 
 RUN echo -n true > /home/ltest1/.webide/storage/jsx
 
+# Services the tests expect: sftp, ftp, Mercurial server, MariaDB user, Docker daemon, testfile.txt
+RUN ./etc/docker-test/setup.sh
+
 RUN rm -rf /srv/webide
 # Will be mounted when running the container
 
@@ -81,6 +87,11 @@ RUN chown ltest1:ltest1 /home/ltest1/.ssh/id_rsa.pub
 # Add the public key to Github so we can test cloning from Github!
 
 EXPOSE 80
+
+# Starts the test services, nodejs_init.js and server.js (the repo must be mounted at /srv/webide)
+# docker run -it --privileged -v ~/repo/webide:/srv/webide -v /srv/webide/node_modules -p 80:80 cloudide
+# (--privileged is needed for Docker in Docker. Add "bash" at the end to get a shell instead)
+CMD ["/bin/bash", "/srv/webide/etc/docker-test/start.sh"]
 
 #CMD ["nginx", "-g", "daemon off;"]
 

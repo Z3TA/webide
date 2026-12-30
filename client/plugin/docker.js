@@ -137,8 +137,31 @@ deamonAwake = false;
 			}
 		});
 	}
-	
-	
+
+	// TEST-CODE-START
+
+	EDITOR.addTest(function testDockerDaemon(callback) {
+		// Inside the test container this needs docker run --privileged (see etc/docker-test/start.sh)
+		CLIENT.cmd("dockerDaemon", {command: "start"}, 120000, function dockerDaemonStarted(err, status) {
+			if(err) throw err;
+
+			if(!status.IP) throw new Error("Did not get IP from dockerDaemon status=" + JSON.stringify(status));
+
+			var dockerHost = "tcp://" + status.IP + ":2376";
+
+			CLIENT.cmd("run", {command: "docker -H " + dockerHost + " version --format '{{.Server.Version}}'"}, function dockerVersion(err, resp) {
+				if(err) throw err;
+
+				var serverVersion = resp.stdout.trim();
+				if(!serverVersion.match(/^\d+\.\d+/)) throw new Error("Unable to talk to the Docker daemon on " + dockerHost + ": stdout=" + resp.stdout + " stderr=" + resp.stderr);
+
+				callback(true);
+			});
+		});
+	});
+
+	// TEST-CODE-END
+
 })();
 
 

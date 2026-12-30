@@ -1,6 +1,8 @@
 (function() {
 	"use strict";
 	
+	var HG_TEST_REPO = "http://127.0.0.1:8010/"; // Served by "hg serve" in the test container (see etc/docker-test/start.sh)
+	
 	EDITOR.addTest(true, function noNeedToCommit(callback) {
 		/*
 			bug: Server says "no need to commit" even though files have been changed.
@@ -29,7 +31,7 @@
 		});
 		
 		function clone() {
-			CLIENT.cmd("mercurial.clone", {local: testFolder, remote: "https://hg.webtigerteam.com/test", user: "user", pw: "pass"}, 160000, function clonedRepo(err, json) {
+			CLIENT.cmd("mercurial.clone", {local: testFolder, remote: HG_TEST_REPO, user: "user", pw: "pass"}, 160000, function clonedRepo(err, json) {
 				if(err) {
 					alertBox(err.message, err.code || "HG_CLONE_ERROR");
 					throw err
@@ -97,7 +99,7 @@
 function testClone() {
 			if(++testCounter > 2) throw new Error("Clone test retry more then twice!");
 			
-			CLIENT.cmd("mercurial.clone", {local: testFolder, remote: "https://hg.webtigerteam.com/test", user: "user", pw: "pass"}, 160000, function(err, json) {
+			CLIENT.cmd("mercurial.clone", {local: testFolder, remote: HG_TEST_REPO, user: "user", pw: "pass"}, 160000, function(err, json) {
 				if(err && err.code == "EXIST") {
 					// The folder might already exist from and earlier test that failed.
 					cleanup(function(err) {
@@ -148,8 +150,10 @@ function testClone() {
 			hggit =
 			
 			Cloning from Github has stopped working 3-4 times already so we need an automatic test
-			Make sure the test user has a SSH key registered on Github!
-			
+			Make sure the test user has a SSH key registered on Github:
+			docker exec cloudide-test cat /home/ltest1/.ssh/id_rsa.pub
+			Add it as a Deploy Key under repo settings 
+
 			Of course it works in dev!
 			Is it because we have more then one user/ssh-key per IP !?
 			

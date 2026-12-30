@@ -16,10 +16,12 @@
 	pre-setup
 	---------
 	Run the server in Docker:
-	docker build .
-	docker run -it -v C:\Users\zetaf\Documents\repo\webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide bash   or  docker run -it -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 -p 8000:8000 cloudide bash)
+	docker build -t cloudide .
+	docker run -it --privileged -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 cloudide
+	That runs etc/docker-test/start.sh, which starts the services the tests need (sftp, ftp, hg, MariaDB, dockerd, nodejs_init) and server.js
+	(--privileged is only needed for the Docker in Docker test)
 
-	Inside the container:
+	Or start a shell in the container (add bash at the end of docker run) and do it manually:
 	npm ci   (first run only; the anonymous volume keeps Linux modules out of the host's node_modules)
 	service mariadb start
 	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 0.0.0.0

@@ -1552,11 +1552,45 @@ name: "Lord of the Rings",
 			write(results, file);
 			
 			EDITOR.closeFile(file);
-			
+
 			return callback(true);
 			});
 		});
-	
+
+	EDITOR.addTest(function testMysqlCreateDbAndQuery(callback) {
+		// Needs a MySQL/MariaDB server (the test container has one, see etc/docker-test/setup.sh)
+		var dbName = EDITOR.user.name + "_mysqltest";
+
+		CLIENT.cmd("createMysqlDb", {name: dbName}, function dbCreated(err) {
+			// The database is left behind if an earlier test run failed
+			if(err && err.message.indexOf("database exists") == -1) throw err;
+
+			query("CREATE TABLE IF NOT EXISTS people (name VARCHAR(100), age INT) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", function tableCreated() {
+				query("DELETE FROM people", function tableEmptied() {
+					query("INSERT INTO people (name, age) VALUES ('Åke Åkare', 61), ('My Musk', 42)", function rowsInserted() {
+						query("SELECT name, age FROM people ORDER BY age", function rowsSelected(resp) {
+							var rows = resp.results;
+							if(rows.length != 2) throw new Error("Expected 2 rows: " + JSON.stringify(rows));
+							if(rows[0].name != "My Musk" || rows[0].age != 42) throw new Error("rows[0]=" + JSON.stringify(rows[0]));
+							if(rows[1].name != "Åke Åkare" || rows[1].age != 61) throw new Error("rows[1]=" + JSON.stringify(rows[1]));
+
+							query("DROP DATABASE " + dbName, function dbDropped() {
+								callback(true);
+							});
+						});
+					});
+				});
+			});
+		});
+
+		function query(sql, queryCallback) {
+			CLIENT.cmd("mysql.query", {database: dbName, query: sql}, function queryDone(err, resp) {
+				if(err) throw new Error("Query failed: " + sql + " Error: " + err.message);
+				queryCallback(resp);
+			});
+		}
+	});
+
 	// TEST-CODE-END
 	
 })();
