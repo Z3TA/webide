@@ -227,9 +227,9 @@ EDITOR.addTest(function singleQuoteInDoubleQuoteHtml(callback) {
 EDITOR.addTest(function singleDblQuoteHtml(callback) {
 	EDITOR.openFile("singleDblQuoteHtml", '<!DOCTYPE html>\n<html>\n<body>\n<script>\nvar foo = \'<span class="foo"></span>\';\n</script>\n<div id="foo">\n\n</div>\n</body>\n</html>\n', function(err, file) {
 		
-		//console.log("singleDblQuoteHtml: typeof file.grid[7].indentation is " + typeof file.grid[7].indentation);
+		//console.log("singleDblQuoteHtml: typeof file.rows[7].indentation is " + typeof file.rows[7].indentation);
 
-		if(file.grid[7].indentation != 1) throw new Error("Expected indentation on line 8 to be 1, not " + file.grid[7].indentation);
+		if(file.rows[7].indentation != 1) throw new Error("Expected indentation on line 8 to be 1, not " + file.rows[7].indentation);
 		
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -240,7 +240,7 @@ EDITOR.addTest(function singleDblQuoteHtml(callback) {
 EDITOR.addTest(function arrowInIf(callback) {
 	EDITOR.openFile("arrowInIf.js", 'if((foo) == "<") {\n\n}\n', function(err, file) {
 		
-		if(file.grid[1].indentation != 1) throw new Error("Expected indentation on line 2 to be 1, not " + file.grid[1].indentation);
+		if(file.rows[1].indentation != 1) throw new Error("Expected indentation on line 2 to be 1, not " + file.rows[1].indentation);
 		
 			EDITOR.closeFile(file.path);
 			callback(true);
@@ -340,7 +340,8 @@ EDITOR.addTest(function xmlUnclosedTagColorWeirdness(callback) {
 		if(xmlTags[2].wordLength != 4) throw new Error("Unexpected wordLength=" + xmlTags[2].wordLength);
 		
 		// Run prerenders to see the colors
-		var buffer = file.grid;
+		var buffer = [];
+		for(var row=0; row<file.rows.length; row++) buffer.push(file.renderRow(row, 1000));
 		for(var i=0; i<EDITOR.preRenderFunctions.length; i++) {
 			//funName = UTIL.getFunctionName(EDITOR.preRenderFunctions[i]);
 			//console.time("prerender: " + funName);
@@ -348,9 +349,9 @@ EDITOR.addTest(function xmlUnclosedTagColorWeirdness(callback) {
 			//console.timeEnd("prerender: " + funName);
 		}
 		
-		var quoteColor = buffer[0][0].color;
+		var quoteColor = buffer[0].color[0];
 		
-		if(buffer[1][5].color != quoteColor) throw new Error("Expected letter " + buffer[1][5].char + " on line 2 to have color " + quoteColor + " not " + buffer[1][5].color);
+		if(buffer[1].color[5] != quoteColor) throw new Error("Expected letter " + buffer[1].text.charAt(5) + " on line 2 to have color " + quoteColor + " not " + buffer[1].color[5]);
 		
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -365,7 +366,7 @@ EDITOR.addTest(function templateLiterals(callback) {
 		
 		file.reload('{\n`<div>Hello</div>`;\n}\n');
 		
-		UTIL.assert(file.grid[2].indentation, 0);
+		UTIL.assert(file.rows[2].indentation, 0);
 		
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -468,8 +469,8 @@ EDITOR.addTest(function varPointAtAnonFunction(callback) {
 		file.putCharacter("b");
 		
 		if(file.parsed.functions[0].subFunctions[0].subFunctions.length != 0) throw new Error("Did not expect a second subfunction: " + file.parsed.functions[0].subFunctions[0].subFunctions[0].name);
-		if(file.grid[3].indentation != 1) throw new Error("Expected indentation on line 4 to be 1, not " + file.grid[3].indentation);
-		if(file.grid[4].indentation != 0) throw new Error("Expected indentation on line 5 to be 0, not " + file.grid[4].indentation);
+		if(file.rows[3].indentation != 1) throw new Error("Expected indentation on line 4 to be 1, not " + file.rows[3].indentation);
+		if(file.rows[4].indentation != 0) throw new Error("Expected indentation on line 5 to be 0, not " + file.rows[4].indentation);
 		
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -559,7 +560,7 @@ EDITOR.addTest(function singleStatementContext(callback) {
 		callback(true);
 		
 		function ind(row, val) {
-			if(file.grid[row].indentation != val) throw new Error("Expected file.grid[" + row + "].indentation=" + file.grid[row].indentation + " (line " + (row+1) + ") to be " + val);
+			if(file.rows[row].indentation != val) throw new Error("Expected file.rows[" + row + "].indentation=" + file.rows[row].indentation + " (line " + (row+1) + ") to be " + val);
 		}
 		
 	});
@@ -632,7 +633,7 @@ EDITOR.addTest(function regexInObj(callback) {
 
 		if(file.parsed.quotes.length > 0) throw new Error("Did not expect any quotes in the parsed code! file.parsed=" + JSON.stringify(file.parsed, null, 2));
 
-		if(file.grid[1].indentation != 1) throw new Error("Expected indentation on line 2 to be 1, not " + file.grid[1].indentation);
+		if(file.rows[1].indentation != 1) throw new Error("Expected indentation on line 2 to be 1, not " + file.rows[1].indentation);
 
 		EDITOR.closeFile(file.path);
 		callback(true);

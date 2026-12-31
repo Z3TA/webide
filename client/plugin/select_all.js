@@ -33,16 +33,7 @@ return selectAll(file);
 		if(file && EDITOR.input) {
 			// Select everything
 			
-			var everything = [],
-				grid = file.grid;
-			
-			for(var row=0; row<grid.length; row++) {
-				for(var col=0; col<grid[row].length; col++) {
-					everything.push(grid[row][col]);
-				}
-			}
-			
-			file.select(everything, "right");
+			if(file.text.length > 0) file.toggleSelection(0, file.text.length - 1);
 				
 			EDITOR.renderNeeded();
 			

@@ -90,7 +90,6 @@
 		var colStop = 0;
 		var left = 0;
 		var middle = 0;
-		var bufferRowCol;
 		var char = "";
 		var characters = "";
 		var indentationWidth = 0;
@@ -112,8 +111,7 @@
 			gotCharacter = false;
 			
 			for(var col = colStart; col < colStop; col++) {
-				bufferRowCol = buffer[row][col];
-				char = bufferRowCol.char;
+				char = buffer[row].text.charAt(col);
 				
 				if(char==" ") {
 					characters += "•";
@@ -165,7 +163,6 @@
 		var colStop = 0;
 		var left = 0;
 		var middle = 0;
-		var bufferRowCol;
 		var char = "";
 		var characters = "";
 		var indentationWidth = 0;
@@ -190,7 +187,7 @@
 			
 			tabs = 0;
 			
-			walker = EDITOR.gridWalker( buffer[row] );
+			walker = EDITOR.textWalker( buffer[row].text );
 			
 			while(walker.col + walker.extraSpace < colStart-walker.charWidth && !walker.done) walker.next();
 			left += (walker.col + walker.extraSpace - colStart + walker.charWidth) * EDITOR.settings.gridWidth;
@@ -251,8 +248,7 @@
 		var row = file.caret.row;
 		var indentationCurrentRow = getIndentationOn(file, row);
 		var indentationRowAbove = getIndentationOn(file, row-1);
-		var rowAbove = file.grid[row-1];
-		var last = rowAbove && rowAbove.length > 0 ? rowAbove[rowAbove.length-1].char : "";
+		var last = row > 0 ? file.charAt(row-1, file.rowLength(row-1)-1) : "";
 		var lastRowEndWithLeftBracket = (last=="{" || last=="[" || last=="(");
 		var shouldHaveIndentation = indentationRowAbove;
 		
@@ -263,10 +259,10 @@
 		//console.log("indentate: addindentation: row=" + row + " indentationCurrentRow=" + indentationCurrentRow.length + " shouldHaveIndentation=" + shouldHaveIndentation.length + " lastRowEndWithLeftBracket=" + lastRowEndWithLeftBracket + " last=" + last);
 		
 		if( indentationCurrentRow != shouldHaveIndentation  && (shouldHaveIndentation.length > 0 || file.caret.col > 0)) {
-			var currentRow = file.grid[row];
-			var caret = file.createCaret(currentRow.startIndex);
+			var start = file.rowStart(row);
+			var caret = file.createCaret(start);
 			
-			if(indentationCurrentRow.length > 0) file.deleteTextRange(currentRow.startIndex, currentRow.startIndex + indentationCurrentRow.length - 1);
+			if(indentationCurrentRow.length > 0) file.deleteTextRange(start, start + indentationCurrentRow.length - 1);
 			file.insertText(shouldHaveIndentation, caret);
 			file.moveCaretRight(file.caret, shouldHaveIndentation.length);
 			EDITOR.renderNeeded();
@@ -278,15 +274,7 @@
 	function getIndentationOn(file, row) {
 		if(row < 0) row = 0;
 		
-		var indentation = "";
-		var gridRow = file.grid[row];
-		var char = "";
-		for(var col=0; col<gridRow.length; col++) {
-			char = gridRow[col].char;
-			if( char == " " || char == "\t" ) indentation += char;
-			else break;
-		}
-		return indentation;
+		return file.whiteSpaceOnRow(row);
 	}
 	
 	
@@ -318,7 +306,7 @@
 			var col = caret.col;
 			var char = "";
 			while(col--) {
-				char = file.grid[caret.row][col].char;
+				char = file.charAt(caret.row, col);
 				//console.log("indentate: row=" + caret.row + " col=" + col + " char=" + UTIL.lbChars(char));
 				if(char != "\t" && char != " ") {
 					break;
@@ -359,12 +347,12 @@
 		else if(beforeText || shift) {
 			
 			if(shift) {
-				removeIndentation(file, file.grid[caret.row].startIndex);
+				removeIndentation(file, file.rows[caret.row].startIndex);
 			}
 			else if(beforeText) {
-				insertIndentation(file, file.grid[caret.row].startIndex);
+				insertIndentation(file, file.rows[caret.row].startIndex);
 				
-				var lastCharOnLine = file.grid[caret.row][ file.grid[caret.row].length-1 ].char;
+				var lastCharOnLine = file.charAt(caret.row,  file.rowLength(caret.row)-1 );
 				
 				//console.log("indentate: lastCharOnLine=" + lastCharOnLine );
 				
@@ -410,27 +398,21 @@
 		var char = "";
 		var row = 0;
 		var col = 0;
-		var selected = false;
-		var gridRow;
-		var nonWhiteSpaceCharacter = false;
 		var nonWhiteSpaceCharacterWasFound = false;
-		for (row=0; row<file.grid.length; row++) {
-			gridRow = file.grid[row];
-			if(gridRow.length > 0) { // Don't check empty rows!
-				// Check if the none-white space part of the row is selected
-				nonWhiteSpaceCharacterWasFound = false;
-				for(col=0; col<gridRow.length; col++) {
-					char = gridRow[col].char;
-					selected = gridRow[col].selected;
-					nonWhiteSpaceCharacter = (char != "\t" && char != " ");
-					
-					if(nonWhiteSpaceCharacter) nonWhiteSpaceCharacterWasFound = true;
-					
-					if(nonWhiteSpaceCharacter && !selected) break;
-				}
-				if(col == gridRow.length && nonWhiteSpaceCharacterWasFound) rows.push(gridRow.startIndex); // All non-white-space character are selected!
-				
+		for (row=0; row<file.rows.length; row++) {
+			var start = file.rowStart(row);
+			var rowText = file.rowText(row, false);
+			
+			// Check if the none-white space part of the row is selected
+			nonWhiteSpaceCharacterWasFound = false;
+			for(col=0; col<rowText.length; col++) {
+				char = rowText.charAt(col);
+				if(char == "\t" || char == " ") continue;
+				nonWhiteSpaceCharacterWasFound = true;
+				if(!file.isSelected(start + col)) break;
 			}
+			// All non-white-space character are selected!
+			if(col == rowText.length && nonWhiteSpaceCharacterWasFound) rows.push(start);
 		}
 		
 		return rows;

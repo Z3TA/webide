@@ -12,7 +12,7 @@
 		blockMatch = true|false (if there are as many { as there are }
 		xmlTags
 		
-		It also updates the indentation property on the grid rows!!
+		It also updates the indentation property on file.rows!!
 		
 		Goals: 
 		Intelli:
@@ -475,7 +475,7 @@
 							var oldEnd = f.end;
 							
 							// Try to find the function declaration
-							var gridRowStartIndex = file.grid[parseStartRow].startIndex;
+							var gridRowStartIndex = file.rows[parseStartRow].startIndex;
 							// Prevent from searching too far
 							var funcDecText = file.text.substring(gridRowStartIndex, f.start);
 							
@@ -484,12 +484,12 @@
 								// Seek to the left until we find a line that has function in it 
 								while(parseStartRow > 0 && funcDecText.indexOf("function")==-1) {
 									parseStartRow--;
-									gridRowStartIndex = file.grid[parseStartRow].startIndex;
+									gridRowStartIndex = file.rows[parseStartRow].startIndex;
 									funcDecText = file.text.substring(gridRowStartIndex, f.start);
 								}
 							}
 							
-							var baseIndentation = file.grid[parseStartRow].indentation;
+							var baseIndentation = file.rows[parseStartRow].indentation;
 							
 							//console.log("funcDecText=" + funcDecText);
 							
@@ -552,7 +552,6 @@
 							//console.log("Gonna parse text=\n" + UTIL.lbChars(file.text.substring(parseStart, parseEnd)));
 							
 							if(file.text.charAt(parseEnd-1) != "}") {
-								file.debugGrid();
 								throw new Error("Expected parseEnd-1 = " + (parseEnd-1) + " character=" + UTIL.lbChars(file.text.charAt(parseEnd-1)) + " to be an } when about to parse only f.name=" + f.name + " head: " + file.text.slice(parseStart, parseStart+50) + " tail: " + file.text.slice(Math.max(0,parseEnd-50), parseEnd) );
 							}
 							
@@ -898,12 +897,10 @@
 					// We will get an alert if we add a { inside a function, then add more content before it.
 					// But we should be able to recover from this when there's a full reparse. Or should this trigger a full reparse !?
 					if(file.text.charAt(func.start) != "{") {
-						file.debugGrid();
 						alertBox("Expected func.name=" + func.name + " start=" + func.start + " character=" + UTIL.lbChars(file.text.charAt(func.start)) + " to be a {  in file.path=" + file.path, "parser", "warning");
 					}
 					
 					if(file.text.charAt(func.end) != "}") {
-						file.debugGrid();
 						alertBox("Expected func.name=" + func.name + " end=" + func.end + " character=" + UTIL.lbChars(file.text.charAt(func.end)) + " to be a } in file.path=" + file.path, "parser", "warning");
 					}
 				}
@@ -952,12 +949,10 @@
 			
 			// Make sure the function starts with an { and ends with an }
 			if(file.text.charAt(func.start) != "{") {
-				file.debugGrid();
 				throw new Error("Expected func.name=" + func.name + " start=" + func.start + " character=" + UTIL.lbChars(file.text.charAt(func.start)) + " to be a {");
 			}
 			
 			if(file.text.charAt(func.end) != "}") {
-				file.debugGrid();
 				throw new Error("Expected func.name=" + func.name + " end=" + func.end + " character=" + UTIL.lbChars(file.text.charAt(func.end)) + " to be a }");
 			}
 			
@@ -1284,8 +1279,8 @@
 			//insideVariableDeclaration[codeBlockDepth] = false; // Don't change because of bug with multi line var.
 			//console.log()
 			
-			if(indentate && file.grid[row].indentation > 0 && codeBlockLeftRow != codeBlockRightRow) {
-				file.grid[row].indentation--;
+			if(indentate && file.rows[row].indentation > 0 && codeBlockLeftRow != codeBlockRightRow) {
+				file.rows[row].indentation--;
 			}
 		}
 		
@@ -1721,16 +1716,16 @@
 					insideBlockComment = true;
 					insideRegExp = false;
 					commentStart = i-1;
-					commentStartIndentation = indentate && file.grid[row].indentation;
+					commentStartIndentation = indentate && file.rows[row].indentation;
 					//console.log("insideBlockComment!");
 				}
 				else if(char=="/" && lastChar=="*" && insideBlockComment) {
 					insideBlockComment = false;
 					comments.push(new Comment(commentStart, i));
 					//console.log("Found block comment: " + text.substring(commentStart, i));
-					if(indentate && file.grid[row].indentation > 0) {
+					if(indentate && file.rows[row].indentation > 0) {
 						// Set same indentation as the start of the comment
-						file.grid[row].indentation = commentStartIndentation;
+						file.rows[row].indentation = commentStartIndentation;
 					}
 					
 					return;
@@ -2030,7 +2025,7 @@
 						if(insideXmlTagEnding) {
 							// It's a ending tag </tag>
 							openXmlTags--;
-							if(indentate && xmlTagLastOpenRow != row && file.grid[row].indentation > 0) file.grid[row].indentation--;
+							if(indentate && xmlTagLastOpenRow != row && file.rows[row].indentation > 0) file.rows[row].indentation--;
 						}
 						else {
 							// It's a tag opening
@@ -2222,7 +2217,7 @@
 					
 					if(codeBlock[codeBlockDepth].indentation > 0) codeBlock[codeBlockDepth].indentation--;
 					
-					if(indentate && file.grid[row].indentation > 0 && arrayStartRow != row) file.grid[row].indentation--;				
+					if(indentate && file.rows[row].indentation > 0 && arrayStartRow != row) file.rows[row].indentation--;				
 					
 				}
 				else if(char=="}") {
@@ -2388,8 +2383,8 @@
 					
 					if(singleStatementContext==1) singleStatementContext = 0;
 					
-					if(indentate && singleStatementContext==2 && file.grid[row].indentation > 0) {
-						file.grid[row].indentation--;
+					if(indentate && singleStatementContext==2 && file.rows[row].indentation > 0) {
+						file.rows[row].indentation--;
 					}
 					// ### Found function maybe
 					
@@ -2801,7 +2796,7 @@
 				vb_insideCondition = false;
 				
 				//console.log("--- new line=" + (row) + " vb_thisRowIndentation=" + vb_thisRowIndentation + " ---");
-				if(indentate) file.grid[row].indentation = Math.max(0, file.grid[row].indentation + vb_thisRowIndentation);
+				if(indentate) file.rows[row].indentation = Math.max(0, file.rows[row].indentation + vb_thisRowIndentation);
 				
 				if(vb_nextRowIndentation==1) {
 					vb_thisRowIndentation++;
@@ -2823,15 +2818,15 @@
 				//console.log("Setting indentation on line=" + lineNumber + " : " + Math.max(0, codeBlock[codeBlockDepth].indentation + insideBlockComment + openXmlTags + baseIndentation));
 				
 				if(indentate) {
-					if(!file.grid[row]) error( new Error("Grid row=" + row + " does not exist! file.grid.length=" + (file.grid && file.grid.length)) + " file.path=" + file.path );
-					file.grid[row].indentation = Math.max(0, codeBlock[codeBlockDepth].indentation + insideBlockComment + openXmlTags + baseIndentation + singleStatementContext);
+					if(!file.rows[row]) error( new Error("Row=" + row + " does not exist! file.rows.length=" + file.rows.length) + " file.path=" + file.path );
+					file.rows[row].indentation = Math.max(0, codeBlock[codeBlockDepth].indentation + insideBlockComment + openXmlTags + baseIndentation + singleStatementContext);
 				}
 				
 				if(insideXmlTag && !insideQuote) insideXmlTag = false;
 				
 				if(singleStatementContext==1) singleStatementContext++;
 				
-				//console.warn("Line=" + lineNumber + " file.grid[" + row + "].indentation=" + file.grid[row].indentation + " insideBlockComment=" + insideBlockComment + " codeBlock[" + codeBlockDepth + "].indentation=" + codeBlock[codeBlockDepth].indentation + " insideVariableDeclaration[" + codeBlockDepth + "]=" + insideVariableDeclaration[codeBlockDepth]);
+				//console.warn("Line=" + lineNumber + " file.rows[" + row + "].indentation=" + file.rows[row].indentation + " insideBlockComment=" + insideBlockComment + " codeBlock[" + codeBlockDepth + "].indentation=" + codeBlock[codeBlockDepth].indentation + " insideVariableDeclaration[" + codeBlockDepth + "]=" + insideVariableDeclaration[codeBlockDepth]);
 				//console.log("Row " + row);
 			}
 			

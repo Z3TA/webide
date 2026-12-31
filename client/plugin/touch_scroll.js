@@ -248,8 +248,8 @@
 				if(lastMoveDirectionX == 1) {
 					var foundText = false;
 					// Prevent scrolling too far to the right
-					for (var row=file.startRow; row<=(file.startRow+EDITOR.view.visibleRows) && row < file.grid.length; row++) {
-						if( (file.startColumn + EDITOR.view.visibleColumns) < file.grid[row].length) {
+					for (var row=file.startRow; row<=(file.startRow+EDITOR.view.visibleRows) && row < file.rows.length; row++) {
+						if( (file.startColumn + EDITOR.view.visibleColumns) < file.rowLength(row)) {
 							// Found something. Do the scrolling
 							foundText = true;
 							file.scrollTo(scrollToColumn, undefined);
@@ -306,9 +306,9 @@
 		
 		// Show where in the file we are, like a traditional scroll-bar
 		var width = 2; // EDITOR.settings.leftVerticalScrollZone;
-		var height = Math.max(30,Math.ceil(EDITOR.view.visibleRows / file.grid.length * EDITOR.view.canvasHeight));
+		var height = Math.max(30,Math.ceil(EDITOR.view.visibleRows / file.rows.length * EDITOR.view.canvasHeight));
 		var x = 0;
-		var y = Math.min(EDITOR.view.canvasHeight-height, Math.max(0,Math.ceil(file.startRow / file.grid.length * EDITOR.view.canvasHeight)));
+		var y = Math.min(EDITOR.view.canvasHeight-height, Math.max(0,Math.ceil(file.startRow / file.rows.length * EDITOR.view.canvasHeight)));
 		
 		// First clear
 		ctx.fillStyle=EDITOR.settings.style.bgColor;

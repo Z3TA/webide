@@ -3,7 +3,7 @@
 		The editor can render (single row) before the index's for the grid is recalculated!
 		So we can not depend on these index's for rendering!
 		
-		A renderer should Only depend on the buffer! Not the text nor the grid!
+		A renderer should Only depend on the buffer! Not the text nor file.rows!
 	*/
 	
 	var xMatcher = []; // For unloading
@@ -69,15 +69,15 @@
 			var charToTheLeft = "";
 			
 			if(!file.caret.eol && buffer[row].length > 0) {
-				if(!buffer[row][col]) throw new Error("Unable to find character on row=" + row + " col=" + col + " buffer[row][col]=" + buffer[row][col] + " bufferStartRow=" + bufferStartRow +
+				if(!buffer[row].text.charAt(col)) throw new Error("Unable to find character on row=" + row + " col=" + col + " bufferStartRow=" + bufferStartRow +
 				" bufferEndRow=" + bufferEndRow + " startRow=" + startRow + " buffer.length=" + buffer.length + " buffer[" + row + "].length=" + (buffer[row] && buffer[row].length) + " maxColumns=" + maxColumns + " file.path=" + file.path + " How come the col/row doesn't exist on the grid!?");
-				charAtCaret = buffer[row][col].char;
+				charAtCaret = buffer[row].text.charAt(col);
 			}
 			
 			if(col > 0) {
-				if(!buffer[row][col-1]) throw new Error("row=" + row + " col=" + col + " buffer[row][col-1]=" + buffer[row][col-1] + " bufferStartRow=" + bufferStartRow + 
+				if(!buffer[row].text.charAt(col-1)) throw new Error("row=" + row + " col=" + col + " bufferStartRow=" + bufferStartRow + 
 				" bufferEndRow=" + bufferEndRow + " startRow=" + startRow + " buffer.length=" + buffer.length + " buffer[" + row + "].length=" + (buffer[row] && buffer[row].length));
-				charToTheLeft = buffer[row][col-1].char;
+				charToTheLeft = buffer[row].text.charAt(col-1);
 			}
 			
 			
@@ -190,7 +190,7 @@ return;
 			
 			// Draw a line depending on the caret indentation
 			/*
-			var indentation = file.grid[file.caret.row].indentation;
+			var indentation = file.rows[file.caret.row].indentation;
 			
 			var x = EDITOR.settings.leftMargin + (indentation * EDITOR.settings.tabSpace) * EDITOR.settings.gridWidth;
 			
@@ -210,7 +210,7 @@ return;
 			//console.log("Searching right:");
 			for(var row=row; row<buffer.length; row++) {
 				for(var col=col; col<buffer[row].length; col++) {
-					char = buffer[row][col].char;
+					char = buffer[row].text.charAt(col);
 					//console.log(char + "=" + rP + " ? " + (char==rP));
 					if(char == lP) skip++
 					else if(char == rP) {
@@ -232,7 +232,7 @@ return;
 			// First search current row
 			var skip = 0, char = "";
 		for(var col=col; col>=0; col--) {
-			char = buffer[row][col].char;
+			char = buffer[row].text.charAt(col);
 			//console.log(char + "=" + lP + " ? " + (char==lP));
 				if(char == rP) {
 					skip++;
@@ -251,7 +251,7 @@ return;
 		// Then search the rest
 		for(var row=row-1; row>=0; row--) { // Search up
 				for(var col=buffer[row].length-1; col>-1; col--) { // Search left
-				char = buffer[row][col].char;
+				char = buffer[row].text.charAt(col);
 				//console.log(char + "=" + lP + " ? " + (char==lP));
 					if(char == rP) {
 						skip++;

@@ -136,7 +136,7 @@
 			
 		if(caret.row != lastRow) add("line " + (parseInt(caret.row) +1) + ", ");
 		
-			//if(file.grid[caret.row].length == 0) add("empty line");
+			//if(file.rowLength(caret.row) == 0) add("empty line");
 		
 			// Say char or word
 			var char = file.text.charAt(caret.index).toString("utf-8");
@@ -198,7 +198,7 @@
 		}
 			else add(char);
 			
-			if(caret.eol && file.grid[caret.row].length > 0) add("End of line " + (caret.row + 1));
+			if(caret.eol && file.rowLength(caret.row) > 0) add("End of line " + (caret.row + 1));
 			if(caret.eof) add("End of file!");
 		
 			lastRow = caret.row;

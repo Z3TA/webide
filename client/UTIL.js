@@ -1811,7 +1811,7 @@ console.warn("Unable to decodeURIComponent on filePath=" + filePath);
 		
 		if(!file) throw new Error("No current file open!");
 		
-		var indentationWidth = file.grid[row].indentation * EDITOR.settings.tabSpace;
+		var indentationWidth = file.rows[row].indentation * EDITOR.settings.tabSpace;
 		var top = EDITOR.settings.topMargin + (row-file.startRow) * EDITOR.settings.gridHeight;
 		var left = EDITOR.settings.leftMargin + (Math.max(0, indentationWidth - file.startColumn) + col) * EDITOR.settings.gridWidth;
 		

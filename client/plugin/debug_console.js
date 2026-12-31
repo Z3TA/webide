@@ -191,7 +191,7 @@
 	function color(gridRow, start, len, color) {
 		for(var i=start; i<start+len; i++) {
 			//consoleLogOriginal("gridRow.length=" + gridRow.length + " start=" + start + " len=" + len + " gridRow[" + i + "]=" + gridRow[i]);
-			gridRow[i].color = color;
+			gridRow.color[i] = color;
 		}
 	}
 

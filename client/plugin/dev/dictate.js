@@ -62,7 +62,7 @@ unload: function unloadDictate() {
 		insertP.onclick = function() {
 			var file = EDITOR.currentFile;
 			
-			if(file.grid[file.caret.row][0] == "<" && file.grid[file.caret.row][1] == "p" && file.grid[file.caret.row][2] == ">") {
+			if(file.rowText(file.caret.row, false).substring(0, 3) == "<p>") {
 				file.insertText("</p>");
 			}
 			
@@ -221,7 +221,7 @@ unload: function unloadDictate() {
 		
 		var file = EDITOR.currentFile;
 		var caret = file.caret;
-		var emptyLine = (file.grid[file.caret.row].length == 0);
+		var emptyLine = (file.rowLength(file.caret.row) == 0);
 		
 		if(isHTML(file) && emptyLine) file.insertText("<p>");
 		

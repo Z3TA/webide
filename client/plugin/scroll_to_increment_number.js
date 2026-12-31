@@ -29,7 +29,7 @@ desc: "Shift+scroll to increment/decrement a numeric value",
 		/*
 			EDITOR.addRender(scrollToIncrementDebugPosition, 20000);
 			function scrollToIncrementDebugPosition() {
-			var indentation = file.grid[caret.row].indentation;
+			var indentation = file.rows[caret.row].indentation;
 			var indentationWidth = indentation * EDITOR.settings.tabSpace
 			var top = EDITOR.settings.topMargin + (caret.row-file.startRow) * EDITOR.settings.gridHeight;
 			var left = EDITOR.settings.leftMargin + (caret.col + indentationWidth - file.startColumn) * EDITOR.settings.gridWidth;

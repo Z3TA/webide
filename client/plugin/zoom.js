@@ -223,9 +223,9 @@ zoomedOnce = true;
 			var bufferRow = buffer[row];
 			
 			if(columns > 3) {
-				var char1 = bufferRow[0].char;
-				var char2 = bufferRow[1].char;
-				var char3 = bufferRow[2].char;
+				var char1 = bufferRow.text.charAt(0);
+				var char2 = bufferRow.text.charAt(1);
+				var char3 = bufferRow.text.charAt(2);
 				
 				if(char1 == H || char2 == H || char3 == H) {
 					headingMaybe(row); 
@@ -237,8 +237,8 @@ zoomedOnce = true;
 					headingMaybe(row-1, 1);
 				}
 				else if(char1 == "/" && (char2 == "/" || char2 == "*") && columns > 4) { // It's a line comment
-					var char4 = bufferRow[3].char;
-					var char5 = bufferRow[4].char;
+					var char4 = bufferRow.text.charAt(3);
+					var char5 = bufferRow.text.charAt(4);
 					
 					if(char3 == H || char4 == H || char5 == H) {
 						headingMaybe(row);
@@ -266,7 +266,7 @@ zoomedOnce = true;
 			if(size == undefined) size = 0;
 			
 			for (var col=0; col<buffer[row].length; col++) {
-				var char = buffer[row][col].char;
+				var char = buffer[row].text.charAt(col);
 				
 				//console.log("char=" + char);
 				

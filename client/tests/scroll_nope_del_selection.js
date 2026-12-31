@@ -1,7 +1,7 @@
 EDITOR.addTest(function doNotScrollWhenDeletingSelection(testCallback) {
 	/*
 
-		Do not scroll/jump when deleting a selection unless file.startRow >= file.grid.length - EDITOR.veiw.visibleRows / 2
+		Do not scroll/jump when deleting a selection unless file.startRow >= file.rows.length - EDITOR.veiw.visibleRows / 2
 
 	*/
 
@@ -21,11 +21,7 @@ EDITOR.addTest(function doNotScrollWhenDeletingSelection(testCallback) {
 
 		if(startRow != (selRow-3)) throw new Error("Expected file.startRow=" + file.startRow + " to be " + (selRow-3));
 		
-		file.select(file.grid[selRow][0], "right")
-		file.select(file.grid[selRow][1], "right")
-		file.select(file.grid[selRow][2], "right")
-		file.select(file.grid[selRow][3], "right")
-		//file.select(file.grid[selRow][4], "right")
+		file.select(file.rowStart(selRow), file.rowStart(selRow)+3);
 		
 		
 		//throw new Error("hey0");

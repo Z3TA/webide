@@ -194,7 +194,7 @@
 					style = theme[ colors[i].styles[k] ];
 
 					for(var prop in style) {
-						if( row[col].hasOwnProperty(prop) ) row[col][prop] = style[prop];
+						if( Array.isArray(row[prop]) ) row[prop][col] = style[prop];
 					}
 
 				}

@@ -51,7 +51,7 @@
 		//console.log("selectColumn: rowText=" + rowText + " delimiter=" + delimiter + " tabs=" + tabs + " pipe=" + pipe + " semicolon=" + semicolon + " comma=" + comma + " twoSpaces=" + twoSpaces + " ");
 
 		// Select the column we clicked on
-		var col = findColumn(rowText, file.grid[caret.row].startIndex);
+		var col = findColumn(rowText, file.rows[caret.row].startIndex);
 		var columnToFind = col.column;
 		//console.log("selectColumn: columnToFind=" + columnToFind + " row=" + caret.row + " col=", col);
 		
@@ -61,15 +61,15 @@
 
 		// Search up
 		for (var row=caret.row-1; row>1; row--) {
-			col = findColumn(file.rowText(row, false), file.grid[row].startIndex, columnToFind);
+			col = findColumn(file.rowText(row, false), file.rows[row].startIndex, columnToFind);
 			if(col.tot < totalColumns) break;
 
 			cols.push(col);
 		}
 
 		// Search down
-		for (var row=caret.row+1; row<file.grid.length; row++) {
-			col = findColumn(file.rowText(row, false), file.grid[row].startIndex, columnToFind);
+		for (var row=caret.row+1; row<file.rows.length; row++) {
+			col = findColumn(file.rowText(row, false), file.rows[row].startIndex, columnToFind);
 			if(col.tot < totalColumns) break;
 
 			cols.push(col);
@@ -85,8 +85,7 @@
 		}
 
 		cols.forEach(function(col) {
-			var textRange = file.createTextRange(col.start, col.end);
-			file.select(textRange);
+			file.select(col.start, col.end);
 		});
 
 		return PREVENT_DEFAULT;

@@ -61,12 +61,12 @@
 			
 			if(comment.file != EDITOR.currentFile) continue;
 			
-			if(comment.row >= file.grid.length) {
+			if(comment.row >= file.rows.length) {
 				throw new Error("row=" + comment.row + " above file grid! comment=" + JSON.stringify(comment) + " curren-file: " + EDITOR.currentFile.path);
 				}
 			
 			// Calculate position ...
-			indentation = file.grid[comment.row].indentation;
+			indentation = file.rows[comment.row].indentation;
 			indentationWidth = indentation * tabSpace;
 
 			x = leftMargin + (comment.col + indentationWidth - startColumn) * gridWidth + adjustX;

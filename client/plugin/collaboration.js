@@ -963,17 +963,16 @@ setTimeout(function() {
 			
 			// Index is needed for the transform
 			//console.log("recordMouseMovement: row=" + grid.row + " col=" + grid.col);
-			if(grid.row >= 0 && file.grid.length-1 >= grid.row) {
-				if(grid.col >= 0 && file.grid[grid.row].length-1 >= grid.col) {
+			if(grid.row >= 0 && file.rows.length-1 >= grid.row) {
+				if(grid.col >= 0 && file.rowLength(grid.row)-1 >= grid.col) {
 					var index = file.getIndexFromRowCol(grid.row, grid.col);
 				}
 				else {
-					var gridRow = file.grid[grid.row];
-					if(file.grid.length-1 == grid.row) {
-						if(gridRow.length > 0) var index = gridRow[gridRow.length-1].index;
-						else var index = gridRow.startIndex;
+					if(file.rows.length-1 == grid.row) {
+						if(file.rowLength(grid.row) > 0) var index = file.rowEnd(grid.row) - 1;
+						else var index = file.rowStart(grid.row);
 					}
-					else var index = file.grid[grid.row+1].startIndex;
+					else var index = file.rows[grid.row+1].startIndex;
 				}
 			}
 			else var index = -1;
@@ -1747,7 +1746,7 @@ isPlaying = true;
 			}
 			
 			
-			var indentation = file.grid[row] && file.grid[row].indentation || 0;
+			var indentation = file.rows[row] && file.rows[row].indentation || 0;
 			var indentationWidth = indentation * EDITOR.settings.tabSpace;
 			var top = EDITOR.settings.topMargin + row * EDITOR.settings.gridHeight;
 			var middle = top + Math.floor(EDITOR.settings.gridHeight/2);
@@ -2438,14 +2437,11 @@ isPlaying = true;
 			return true;
 		}
 		
-		selection.sort(function sortByIndex(a, b) {
-			return a.index - b.index;
-		});
 		
 		var selectEvent = {
 			filePath: file.path,
-			start: selection[0].index,
-			end: selection[selection.length-1].index,
+			start: selection[0].start,
+			end: selection[selection.length-1].end,
 		};
 		
 		if(lastSelectEvent.filePath == selectEvent.filePath && lastSelectEvent.start == selectEvent.start && lastSelectEvent.end == selectEvent.end) {
@@ -2479,14 +2475,11 @@ isPlaying = true;
 		
 		if(selection.length == 0) return true;
 		
-		selection.sort(function sortByIndex(a, b) {
-			return a.index - b.index;
-		});
 		
 		var deselectEvent = {
 			filePath: file.path,
-			start: selection[0].index,
-			end: selection[selection.length-1].index,
+			start: selection[0].start,
+			end: selection[selection.length-1].end,
 		};
 		
 		//if(collabMode) CLIENT.cmd("echo", {eventOrder: ++eventOrder, select: selectEvent});
@@ -3155,7 +3148,7 @@ isPlaying = true;
 			var caret = file.createCaret(ev.index, ev.row, ev.col);
 			//console.log("Undoing insert text (" + ev.text.length + " chars) at caret=" + JSON.stringify(caret));
 			file.deleteTextRange(caret.index, caret.index + ev.text.length - 1);
-			if(file.grid[caret.row].length == caret.col) caret.eol = true; 
+			if(file.rowLength(caret.row) == caret.col) caret.eol = true; 
 		}
 		else if(ev.type == "insert") { // One character was inserted
 			var caret = file.createCaret(ev.index, ev.row, ev.col);
@@ -3270,7 +3263,7 @@ isPlaying = true;
 			row = fileCarets[cId].row;
 			col = fileCarets[cId].col;
 			top = Math.floor(EDITOR.settings.topMargin + (row - file.startRow) * EDITOR.settings.gridHeight);
-			left = Math.floor(EDITOR.settings.leftMargin + (col + (file.grid[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
+			left = Math.floor(EDITOR.settings.leftMargin + (col + (file.rows[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
 			mod = cId % (EDITOR.settings.style.altColors.length-1);
 			color = EDITOR.settings.style.altColors[ mod ];
 			
@@ -3636,8 +3629,8 @@ isPlaying = true;
 			file.insertText("123\nabc\ndef\n456");
 			if(file.text != "123\nabc\ndef\n456\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			
-			var sel = file.createTextRange(4,10); // abc#def
-			file.select(sel);
+			// abc#def
+			file.select(4, 10);
 			file.deleteSelection();
 			if(file.text != "123\n\n456\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			EDITOR.mock("keydown", {char: "Z", ctrlKey: true}); // Undo delete selection

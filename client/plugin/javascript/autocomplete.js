@@ -1366,9 +1366,8 @@
 			if(caret == undefined) caret = file.caret;
 		
 			var row = caret.row,
-			gridRow = file.grid[row],
-			rowStartIndex = gridRow.startIndex,
-			rowEndIndex = rowStartIndex + gridRow.length + gridRow.indentationCharacters,
+			rowStartIndex = file.rowStart(row),
+			rowEndIndex = file.rowEnd(row),
 			text = file.text,
 			char,
 			endOfArguments,
@@ -1777,10 +1776,10 @@
 				word = "";
 				for (var col=0; col<gridRow.length; col++) {
 				
-					if(insideComment(gridRow[col].index, file)) continue;
-					if(insideQuote(gridRow[col].index, file)) continue;
+					if(insideComment(gridRow.startIndex+col, file)) continue;
+					if(insideQuote(gridRow.startIndex+col, file)) continue;
 				
-					char = gridRow[col].char;
+					char = gridRow.text.charAt(col);
 					//console.log("char=" + char + " word=" + word);
 				
 					if( char.match(/\W/) ) {
@@ -1796,7 +1795,7 @@
 					}
 					else {
 						if(word == "") {
-							wordIndex = gridRow[col].index;
+							wordIndex = gridRow.startIndex+col;
 							wordCol = col;
 							wordBufferRow = row;
 							wordLine = bufferStartRow + row + 1;
@@ -1897,14 +1896,8 @@
 			
 				var gridRow = buffer[bufferRow];
 			
-				var column;
-				for (var i=0; i<wordLength; i++) {
-					column = gridRow[col+i];
-					if(!column) {
-						//console.warn("bufferRow=" + bufferRow + " buffer.length=" + buffer.length + " gridRow.length=" + gridRow.length + " col=" + col + " i=" + i + " wordLength=" + wordLength);
-						break;
-					}
-					column.color = color;
+				for (var i=0; i<wordLength && col+i < gridRow.length; i++) {
+					gridRow.color[col+i] = color;
 				}
 			}
 		}

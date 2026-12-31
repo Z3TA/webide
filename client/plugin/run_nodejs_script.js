@@ -894,11 +894,11 @@
 	}
 	
 	function columnMinusIndention(file, row, col) {
-		var gridRow = file.grid[row];
+		var rows = file.rows;
 		
-		if(!gridRow) throw new Error("gridRow=" + gridRow + " row=" + row);
+		if(!rows[row]) throw new Error("file.rows.length=" + rows.length + " row=" + row);
 		
-		var indentation = gridRow.indentationCharacters.length;
+		var indentation = rows[row].indentationLength;
 		
 		// The v8 debugger gets the line number wrong because module stuff is inserted at the first line by Node.js
 		if(row==0 && col >= 62) col -= 62;

@@ -79,11 +79,11 @@
 			var file = EDITOR.currentFile;
 			
 if(file == undefined) return;
-			if(file.grid == undefined) return;
+			if(file.rows == undefined) return;
 			
 			if(file) {
 				
-				var maxStartRow = Math.max(0, EDITOR.currentFile.grid.length - EDITOR.view.visibleRows/2);
+				var maxStartRow = Math.max(0, EDITOR.currentFile.rows.length - EDITOR.view.visibleRows/2);
 				
 				
 				

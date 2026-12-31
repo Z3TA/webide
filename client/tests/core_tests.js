@@ -355,7 +355,7 @@
 			
 			file.removeRow(row);
 			
-			file.checkGrid();
+			file.checkRows();
 			
 			EDITOR.closeFile(file.path);
 			
@@ -375,7 +375,7 @@
 			
 			file.deleteTextRange(start,stop);
 			
-			// Uncaught Error: grid[3].startIndex=64 Expected startIndex=index=62
+			// Uncaught Error: rows[3].startIndex=64 Expected startIndex=index=62
 			
 			EDITOR.closeFile(file.path);
 			
@@ -487,7 +487,7 @@
 				
 				var charsBefore = file.text;
 				
-				file.grid = file.createGrid();
+				file.createRows();
 				file.fixCaret();
 				file.sanityCheck();
 				
@@ -588,7 +588,7 @@
 	EDITOR.addTest(function htmlForLoop(callback) {
 		EDITOR.openFile("htmlForLoop.js", 'for(var i=0; i<html.length; i++) {\n\n}\n', function(err, file) {
 			
-			if(file.grid[1].indentation != 1) throw new Error("Expected 1 indentation on row 1. indenttation=" + file.grid[1].indentation);
+			if(file.rows[1].indentation != 1) throw new Error("Expected 1 indentation on row 1. indenttation=" + file.rows[1].indentation);
 			
 			EDITOR.closeFile(file.path);
 			callback(true);
@@ -816,15 +816,15 @@
 				file.writeLine(i.toString());
 			}
 			
-			for (var i=Math.round(EDITOR.view.visibleRows/1.5); i<file.grid.length; i++) {
-				file.select(file.grid[i]);
+			for (var i=Math.round(EDITOR.view.visibleRows/1.5); i<file.rows.length; i++) {
+				file.select(file.rowStart(i), file.rowEnd(i));
 			}
 			
 			file.moveCaretToEndOfFile(undefined, function(caret) {
 				file.scrollToCaret();
 				file.deleteSelection();
 				
-				if(file.startRow > file.grid.length) throw new Error("File view out of range!");
+				if(file.startRow > file.rows.length) throw new Error("File view out of range!");
 				
 				callback(true);
 				
@@ -838,7 +838,7 @@
 		// bug: a slash inside a regex's bracket ended the regex, and in turn made the right ] deindent the row
 		EDITOR.openFile("regexBracket.js", '{\n\nfoo.replace(/[/]/, "")\n\n}', function(err, file) {
 			
-			if(file.grid[2].indentation != 1) throw new Error("Expected line 3 to be indented");
+			if(file.rows[2].indentation != 1) throw new Error("Expected line 3 to be indented");
 			
 			EDITOR.closeFile(file.path);
 			
@@ -851,8 +851,8 @@
 	EDITOR.addTest(function parentCodeBlockIndentation(callback) {
 		EDITOR.openFile("parentCodeBlockIndentation.js", ']\n{', function(err, file) {
 			
-			if(file.grid[0].indentation != 0) throw new Error("Expected 0 indentation on line 1");
-			if(file.grid[1].indentation != 0) throw new Error("Expected 0 indentation on line 2");
+			if(file.rows[0].indentation != 0) throw new Error("Expected 0 indentation on line 1");
+			if(file.rows[1].indentation != 0) throw new Error("Expected 0 indentation on line 2");
 			
 			EDITOR.closeFile(file.path);
 			
@@ -877,7 +877,7 @@
 			EDITOR.saveFile(file, file.path, function fileSaved(err) {
 				if(err) throw err;
 				
-				if(file.grid[6].indentationCharacters == "") throw new Error("Expected a tab (indentation character) on line 7");
+				if(file.indentationCharactersOnRow(6) == "") throw new Error("Expected a tab (indentation character) on line 7");
 				
 				EDITOR.closeFile(file.path);
 				EDITOR.deleteFile(file.path);
@@ -1119,11 +1119,11 @@
 		
 		EDITOR.openFile("negativeIndentationBrackets.js", "re = /]]]/i\n{\n\n}\n", function(err, file) {
 			
-			var grid = file.grid;
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 0) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 0) throw new Error("grid[3].indentation=" + grid[3].indentation);
+			var rows = file.rows;
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 0) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 0) throw new Error("rows[3].indentation=" + rows[3].indentation);
 			
 			
 			EDITOR.closeFile(file.path);
@@ -1164,12 +1164,12 @@
 	EDITOR.addTest(function aspOnErrorResumeNext(callback) {
 		EDITOR.openFile("aspOnErrorResumeNext.htm", "<%\nON ERROR RESUME NEXT\nIF 1 = 2 THEN\n\nEND IF\n%>\n", function(err, file) {
 			
-			var grid = file.grid;
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 0) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 0) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 0) throw new Error("grid[4].indentation=" + grid[4].indentation);
+			var rows = file.rows;
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 0) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 0) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 0) throw new Error("rows[4].indentation=" + rows[4].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1181,12 +1181,12 @@
 	EDITOR.addTest(function htmlStyleTag(callback) {
 		EDITOR.openFile("htmlStyleTag.htm", '<style>\nbody {\n\n}\n</style>\n', function(err, file) {
 			
-			var grid = file.grid;
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 2) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 0) throw new Error("grid[4].indentation=" + grid[4].indentation);
+			var rows = file.rows;
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 2) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 0) throw new Error("rows[4].indentation=" + rows[4].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1198,12 +1198,12 @@
 	EDITOR.addTest(function aspTagInHtmlFile(callback) {
 		EDITOR.openFile("aspTagInHtmlFile.htm", '<div>\n<%\nvar foo = "<b>bar</b>"\n%>\n</div>\n', function(err, file) {
 			
-			var grid = file.grid;
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 0) throw new Error("grid[4].indentation=" + grid[4].indentation);
+			var rows = file.rows;
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 0) throw new Error("rows[4].indentation=" + rows[4].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1271,14 +1271,14 @@
 	EDITOR.addTest(function htmlTag(callback) {
 		EDITOR.openFile("html", '<html>\n<head>\n<script type="text/javascript">\nfoo = 1;\n</script>\n</head>\n', function(err, file) {
 			// Test if the parser switch to thml mode when a the <html tag is found
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 0) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 2) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 1) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 0) throw new Error("grid[5].indentation=" + grid[5].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 0) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 2) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 1) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 0) throw new Error("rows[5].indentation=" + rows[5].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1289,11 +1289,11 @@
 	
 	EDITOR.addTest(function parseXML(callback) {
 		EDITOR.openFile("parseXML.xml", '<svg>\n<path></path>\n</svg>\n', function(err, file) {
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 0) throw new Error("grid[2].indentation=" + grid[2].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 0) throw new Error("rows[2].indentation=" + rows[2].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1304,12 +1304,12 @@
 	EDITOR.addTest(function preHtml(callback) {
 		EDITOR.openFile("preHtml.htm", '<pre></pre>\n<div>\nfoo\n</div>\n', function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 0) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 0) throw new Error("grid[3].indentation=" + grid[3].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 0) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 0) throw new Error("rows[3].indentation=" + rows[3].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1321,19 +1321,19 @@
 	EDITOR.addTest(function indentArrInJson(callback) {
 		EDITOR.openFile("indent_arr_in_json.js", '{\nlabel: "foo",\ndatasets: [\n{\nname: "Adam"\n},\n{\nname: "Eve"\n}\n]\n};\n', function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 2) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 3) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 2) throw new Error("grid[5].indentation=" + grid[5].indentation);
-			if(grid[6].indentation != 2) throw new Error("grid[6].indentation=" + grid[6].indentation);
-			if(grid[7].indentation != 3) throw new Error("grid[7].indentation=" + grid[7].indentation); 
-			if(grid[8].indentation != 2) throw new Error("grid[8].indentation=" + grid[8].indentation);
-			if(grid[9].indentation != 1) throw new Error("grid[9].indentation=" + grid[9].indentation);
-			if(grid[10].indentation != 0) throw new Error("grid[10].indentation=" + grid[10].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 2) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 3) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 2) throw new Error("rows[5].indentation=" + rows[5].indentation);
+			if(rows[6].indentation != 2) throw new Error("rows[6].indentation=" + rows[6].indentation);
+			if(rows[7].indentation != 3) throw new Error("rows[7].indentation=" + rows[7].indentation); 
+			if(rows[8].indentation != 2) throw new Error("rows[8].indentation=" + rows[8].indentation);
+			if(rows[9].indentation != 1) throw new Error("rows[9].indentation=" + rows[9].indentation);
+			if(rows[10].indentation != 0) throw new Error("rows[10].indentation=" + rows[10].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1345,16 +1345,16 @@
 	EDITOR.addTest(function indentVarObj(callback) {
 		EDITOR.openFile("indent_var_obj.js", 'var data = {\nobj1: {\nname: "Adam"\n},\nobj2: {\nname: "Eve"\n}\n};\n', function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 2) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 1) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 2) throw new Error("grid[5].indentation=" + grid[5].indentation);
-			if(grid[6].indentation != 1) throw new Error("grid[6].indentation=" + grid[6].indentation);
-			if(grid[7].indentation != 0) throw new Error("grid[7].indentation=" + grid[7].indentation); 
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 2) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 1) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 2) throw new Error("rows[5].indentation=" + rows[5].indentation);
+			if(rows[6].indentation != 1) throw new Error("rows[6].indentation=" + rows[6].indentation);
+			if(rows[7].indentation != 0) throw new Error("rows[7].indentation=" + rows[7].indentation); 
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1366,7 +1366,7 @@
 	EDITOR.addTest(function noRegExpInHtmlComment(callback) {
 		EDITOR.openFile("noRegExpInHtmlComment.htm", '<img src="foo"/><!-- comment -->', function(err, file) {
 			// .htm and .html files start with xmlMode on
-			var grid = file.grid;
+			var rows = file.rows;
 			
 			if(file.parsed.comments.length == 0) throw new Error("Expected at leat one comment");
 			
@@ -1380,16 +1380,16 @@
 	EDITOR.addTest(function scriptTagInHtmlMode(callback) {
 		EDITOR.openFile("scriptTagInHtmlMode.htm", '<div class="foo">\n<script type="text/javascript">\nif((1+1) <= b) {\nfoo ="<div></div>";\n}\n</script>\n<!-- foo -->\n</div>\n', function(err, file) {
 			// .htm and .html files start with xmlMode on
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 2) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 3) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 2) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 1) throw new Error("grid[5].indentation=" + grid[5].indentation);
-			if(grid[6].indentation != 1) throw new Error("grid[6].indentation=" + grid[6].indentation);
-			if(grid[7].indentation != 0) throw new Error("grid[7].indentation=" + grid[7].indentation); 
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 2) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 3) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 2) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 1) throw new Error("rows[5].indentation=" + rows[5].indentation);
+			if(rows[6].indentation != 1) throw new Error("rows[6].indentation=" + rows[6].indentation);
+			if(rows[7].indentation != 0) throw new Error("rows[7].indentation=" + rows[7].indentation); 
 			
 			if(file.parsed.comments.length == 0) throw new Error("Expected at leat one comment");
 			
@@ -1403,12 +1403,12 @@
 	EDITOR.addTest(function htmlWithIfAndArrow(callback) {
 		EDITOR.openFile("htmlWithIfAndArrow.js", "if((1+1) <= b) {\nfoo ='<div></div>';\n}\n", function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 0) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 0) throw new Error("grid[4].indentation=" + grid[4].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 0) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 0) throw new Error("rows[4].indentation=" + rows[4].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1437,18 +1437,18 @@
 	EDITOR.addTest(function indentCurlyBrackets(callback) {
 		EDITOR.openFile("indent_curly.js", "{{\n{\n{\n{\nvar foo = {};\n}\n}\n}\n}\n}\n", function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 2) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 3) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 4) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 5) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 4) throw new Error("grid[5].indentation=" + grid[5].indentation);
-			if(grid[6].indentation != 3) throw new Error("grid[6].indentation=" + grid[6].indentation);
-			if(grid[7].indentation != 2) throw new Error("grid[7].indentation=" + grid[7].indentation); 
-			if(grid[8].indentation != 1) throw new Error("grid[8].indentation=" + grid[8].indentation);
-			if(grid[9].indentation != 0) throw new Error("grid[9].indentation=" + grid[9].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 2) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 3) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 4) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 5) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 4) throw new Error("rows[5].indentation=" + rows[5].indentation);
+			if(rows[6].indentation != 3) throw new Error("rows[6].indentation=" + rows[6].indentation);
+			if(rows[7].indentation != 2) throw new Error("rows[7].indentation=" + rows[7].indentation); 
+			if(rows[8].indentation != 1) throw new Error("rows[8].indentation=" + rows[8].indentation);
+			if(rows[9].indentation != 0) throw new Error("rows[9].indentation=" + rows[9].indentation);
 			
 			
 			EDITOR.closeFile(file.path);
@@ -1461,12 +1461,12 @@
 	EDITOR.addTest(function indentHTML(callback) {
 		EDITOR.openFile("indent_html.htm", "<div>\n<div></div>\n\n</div>\n", function(err, file) {
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 1) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 0) throw new Error("grid[3].indentation=" + grid[3].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 1) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 0) throw new Error("rows[3].indentation=" + rows[3].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1481,14 +1481,14 @@
 			
 			// note: block comments are indented
 			
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-			if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-			if(grid[2].indentation != 2) throw new Error("grid[2].indentation=" + grid[2].indentation);
-			if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-			if(grid[4].indentation != 1) throw new Error("grid[4].indentation=" + grid[4].indentation);
-			if(grid[5].indentation != 0) throw new Error("grid[5].indentation=" + grid[5].indentation);
+			if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+			if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+			if(rows[2].indentation != 2) throw new Error("rows[2].indentation=" + rows[2].indentation);
+			if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+			if(rows[4].indentation != 1) throw new Error("rows[4].indentation=" + rows[4].indentation);
+			if(rows[5].indentation != 0) throw new Error("rows[5].indentation=" + rows[5].indentation);
 			
 			EDITOR.closeFile(file.path);
 			
@@ -1502,17 +1502,17 @@
 		EDITOR.addTest(function indentVarDeclarations(callback) {
 		EDITOR.openFile("indent_var.js", "{\nvar foo,\nbar;\nvar baz = {\nban:ana\n}\nvar bus = {};\n\n}\n", function(err, file) {
 		
-		var grid = file.grid;
+		var rows = file.rows;
 		
-		if(grid[0].indentation != 0) throw new Error("grid[0].indentation=" + grid[0].indentation);
-		if(grid[1].indentation != 1) throw new Error("grid[1].indentation=" + grid[1].indentation);
-		if(grid[2].indentation != 2) throw new Error("grid[2].indentation=" + grid[2].indentation);
-		if(grid[3].indentation != 1) throw new Error("grid[3].indentation=" + grid[3].indentation);
-		if(grid[4].indentation != 3) throw new Error("grid[4].indentation=" + grid[4].indentation);
-		if(grid[5].indentation != 2) throw new Error("grid[5].indentation=" + grid[5].indentation);
-		if(grid[6].indentation != 1) throw new Error("grid[6].indentation=" + grid[6].indentation);
-		if(grid[7].indentation != 1) throw new Error("grid[7].indentation=" + grid[7].indentation); 
-		if(grid[8].indentation != 0) throw new Error("grid[8].indentation=" + grid[8].indentation);
+		if(rows[0].indentation != 0) throw new Error("rows[0].indentation=" + rows[0].indentation);
+		if(rows[1].indentation != 1) throw new Error("rows[1].indentation=" + rows[1].indentation);
+		if(rows[2].indentation != 2) throw new Error("rows[2].indentation=" + rows[2].indentation);
+		if(rows[3].indentation != 1) throw new Error("rows[3].indentation=" + rows[3].indentation);
+		if(rows[4].indentation != 3) throw new Error("rows[4].indentation=" + rows[4].indentation);
+		if(rows[5].indentation != 2) throw new Error("rows[5].indentation=" + rows[5].indentation);
+		if(rows[6].indentation != 1) throw new Error("rows[6].indentation=" + rows[6].indentation);
+		if(rows[7].indentation != 1) throw new Error("rows[7].indentation=" + rows[7].indentation); 
+		if(rows[8].indentation != 0) throw new Error("rows[8].indentation=" + rows[8].indentation);
 		
 		EDITOR.closeFile(file.path);
 		
@@ -1586,16 +1586,59 @@
 		EDITOR.openFile("testing_select", "", function(err, file) {
 			file.write("abc def ghi");
 			
-			file.select([file.grid[0][4], file.grid[0][5], file.grid[0][6]]); // select def
+			file.toggleSelection(4, 6); // select def
 			
-			if(file.selected.length != 3) throw new Error("Expected file.selected.length=" + file.selected.length + " to be 3.");
+			if(file.getSelectedText().length != 3) throw new Error("Expected selected text=" + file.getSelectedText() + " to be 3 characters.");
 			
-			file.select([file.grid[0][0], file.grid[0][1], file.grid[0][2], file.grid[0][3], file.grid[0][4], file.grid[0][5], file.grid[0][6], file.grid[0][7], file.grid[0][8], file.grid[0][9], file.grid[0][10]]); // select all
+			file.toggleSelection(0, 10); // select all
 			
-			if(file.selected.length != 8) throw new Error("Expected file.selected.length=" + file.selected.length + " to be 8.");
+			if(file.getSelectedText().length != 8) throw new Error("Expected selected text=" + file.getSelectedText() + " to be 8 characters.");
 			
 			EDITOR.closeFile(file.path);
 			
+			callback(true);
+		});
+	});
+	
+	EDITOR.addTest(function selectionHighlightAndStylesFollowTheText(callback) {
+		EDITOR.openFile("testRanges.txt", "abc\ndef\nghi", function(err, file) {
+			file.select(4, 6); // def
+			file.highLightTextRange(8, 10); // ghi
+			file.setStyle("color", 4, 6, "red");
+			
+			file.moveCaretToIndex(0);
+			file.insertText("123\n");
+			
+			UTIL.assert(file.getSelectedText(), "def");
+			UTIL.assert(file.isHighlighted(12), true);
+			UTIL.assert(file.isHighlighted(11), false);
+			
+			var renderRow = file.renderRow(2, 100);
+			UTIL.assert(renderRow.text, "def");
+			UTIL.assert(renderRow.color[0], "red");
+			UTIL.assert(renderRow.color[2], "red");
+			
+			file.deleteTextRange(9, 9); // e
+			UTIL.assert(file.getSelectedText(), "df");
+			UTIL.assert(file.styleAt("color", 9), "red");
+			UTIL.assert(file.styleAt("color", 10), undefined);
+			
+			file.deleteSelection();
+			UTIL.assert(file.text, "123\nabc\n\nghi");
+			UTIL.assert(file.getSelectedText(), "");
+			
+			EDITOR.closeFile(file.path);
+			callback(true);
+		});
+	});
+	
+	EDITOR.addTest(function removeLastEmptyRow(callback) {
+		EDITOR.openFile("testRemoveLastEmptyRow.txt", "abc\n", function(err, file) {
+			file.removeRow(1);
+			UTIL.assert(file.text, "abc");
+			UTIL.assert(file.rows.length, 1);
+			
+			EDITOR.closeFile(file.path);
 			callback(true);
 		});
 	});
@@ -1927,7 +1970,7 @@
 			EDITOR.openFile(testFile, function gotoLine2000(err, file) {
 				if(err) throw err;
 				
-				if(!file.isBig) throw new Error("file.isBig=" + file.isBig + " file.text.length=" + file.text.length + " file.grid.length=" + file.grid.length);
+				if(!file.isBig) throw new Error("file.isBig=" + file.isBig + " file.text.length=" + file.text.length + " file.rows.length=" + file.rows.length);
 				if(file.totalRows != 33999) throw new Error("Expected file.totalRows=" + file.totalRows + " to be 33999 !");
 				
 				

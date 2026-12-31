@@ -454,7 +454,7 @@ for(var i=0; i<options.length; i++) {
 				if(msg.type=="eval-error") var level = 1;
 				
 				if(msg.col && msg.line) {
-					var indentationCharacters = file.grid[msg.line-1].indentationCharacters.length;
+					var indentationCharacters = file.rows[msg.line-1].indentationLength;
 					var col = msg.col - indentationCharacters;
 				}
 				

@@ -98,7 +98,7 @@
 				var row = file.caret.row;
 				
 				if(n < 1) n = 1;
-				if(n > file.grid[row].length) n = file.grid[row].length;
+				if(n > file.rowLength(row)) n = file.rowLength(row);
 				
 				//console.log("gotoColumn: Placing caret on column " + n + " ...");
 				

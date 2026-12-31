@@ -43,11 +43,11 @@
 		for(var row = 0, walker; row < buffer.length; row++) {
 			top = EDITOR.settings.topMargin + (row + startRow) * EDITOR.settings.gridHeight;
 			indentation = buffer[row].indentation;
-			walker = EDITOR.gridWalker(buffer[row]);
+			walker = EDITOR.textWalker(buffer[row].text);
 			startLeft = EDITOR.settings.leftMargin + (indentation * EDITOR.settings.tabSpace - file.startColumn) * EDITOR.settings.gridWidth;
 			while(!walker.done) {
 				walker.next();
-				if(buffer[row][walker.col].selected) {
+				if(file.isSelected(buffer[row].startIndex + walker.col)) {
 					ctx.rect(
 					startLeft + (walker.totalWidth - walker.charWidth) * EDITOR.settings.gridWidth, 
 					top, 

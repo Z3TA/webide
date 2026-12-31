@@ -295,7 +295,7 @@ return show_gotoInput(file, combo);
 				
 				//console.log("file.totalRows=" + file.totalRows);
 				
-				var maxLine = Math.max(file.grid.length, (file.totalRows+1));
+				var maxLine = Math.max(file.rows.length, (file.totalRows+1));
 				
 				if(line > maxLine) line = maxLine;
 				

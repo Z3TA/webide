@@ -28,7 +28,7 @@
 		var caret = EDITOR.mousePositionToCaret(EDITOR.canvasMouseX, EDITOR.canvasMouseY, 0);
 		
 		if(caret.eol) {
-			if(file.grid[caret.row].length > 0) {
+			if(file.rowLength(caret.row) > 0) {
 				//console.log("changeEmojiModifier: Caret on end of line. Stepping left...");
 				file.moveCaretLeft(caret);
 			}

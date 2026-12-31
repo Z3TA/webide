@@ -149,7 +149,7 @@
 			}
 			
 			
-			var totalPages = Math.ceil(file.grid.length / rowsPerPage);
+			var totalPages = Math.ceil(file.rows.length / rowsPerPage);
 			var fileStartRow = 0;
 			var fileEndRow = rowsPerPage;
 			var screenStartRow = 0; // Always zero
@@ -168,7 +168,7 @@
 			
 			for (var page=0; page<totalPages; page++) {
 				fileStartRow = page * rowsPerPage;
-				fileEndRow = Math.min(fileStartRow + rowsPerPage - 1, file.grid.length-1);
+				fileEndRow = Math.min(fileStartRow + rowsPerPage - 1, file.rows.length-1);
 				//console.log("print2pdf: page=" + page + " Render fileStartRow=" + fileStartRow + " fileEndRow=" + fileEndRow);
 				EDITOR.render(file, fileStartRow, fileEndRow, screenStartRow, canvas, ctx, renderOverride);
 				

@@ -303,7 +303,7 @@ sendit();
 					if(err) return alertBox("Unable to open errorReportFilePath=" + errorReportFilePath + " Error: " + err.message);
 					
 					// Select the row that contains repeat instructions
-					file.select(file.grid[4]);
+					file.select(file.rowStart(4), file.rowEnd(4));
 				});
 			}
 			

@@ -50,9 +50,9 @@
 		if(file.text.charAt(file.caret.index-1) != "/") return true;
 		
 		// Do not insert the closing if it's already there! eg we made the closing first and are now making the opening.
-		var indentation = file.grid[file.caret.row].indentation;
-		for(var row = file.caret.row; row < file.grid.length && file.grid[row].indentation == indentation; row++) {
-			if(file.grid[row].length == 2 && file.grid[row][0].char == "*" && file.grid[row][1].char == "/") {
+		var indentation = file.rows[file.caret.row].indentation;
+		for(var row = file.caret.row; row < file.rows.length && file.rows[row].indentation == indentation; row++) {
+			if(file.rowLength(row) == 2 && file.charAt(row, 0) == "*" && file.charAt(row, 1) == "/") {
 				//console.log("yaya");
 				return true;
 			}

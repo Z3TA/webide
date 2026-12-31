@@ -70,7 +70,7 @@ if(!file) return true;
 				/*
 					var firstSelRow = file.rowFromIndex(file.selected[0].index).row;
 					var lastSelRow = file.rowFromIndex(file.selected[file.selected.length-1].index).row;
-					var rowsBeforeDel = file.grid.length;
+					var rowsBeforeDel = file.rows.length;
 					
 					var caret = file.copyCaret(file.caret);
 				*/
@@ -81,7 +81,7 @@ if(!file) return true;
 				// Not deleting the rows is a "fature". Reason: it might make diff easier
 				
 				/*
-					var rowsAfterDel = file.grid.length;
+					var rowsAfterDel = file.rows.length;
 					var rowsDeletedBySelection = rowsBeforeDel - rowsAfterDel;
 					lastSelRow -= rowsDeletedBySelection;
 					
@@ -95,7 +95,7 @@ if(!file) return true;
 					var row = firstRow;
 					for (var i=firstRow; i<=lastRow; i++) {
 					console.log("i=" + i + " row=" + row);
-					if(file.grid[row].length == 0) file.removeRow(row);
+					if(file.rowLength(row) == 0) file.removeRow(row);
 					else row++;
 					}
 					}

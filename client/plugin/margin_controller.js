@@ -57,7 +57,7 @@ if(!file) return;
 			EDITOR.settings.rightMargin = defaultRightMargin;
 		}
 		else {
-			var maxLine = Math.max(10, file.grid.length+1);
+			var maxLine = Math.max(10, file.rows.length+1);
 			var lineLetters = (" " + maxLine).trim().length;
 			var margin = Math.floor(EDITOR.settings.gridWidth * lineLetters + EDITOR.settings.gridWidth + 5);
 			

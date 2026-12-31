@@ -171,21 +171,19 @@ var W = 87;
 		
 		file.moveCaretToIndex(startOfParagraph);
 		
-		var indentation = file.grid[file.caret.row].indentation;
+		var indentation = file.rows[file.caret.row].indentation;
 		
 		//console.log("file.caret=" + JSON.stringify(file.caret));
 		
-		//file.debugGrid();
-		file.checkGrid();
+		file.checkRows();
 		
 		file.deleteTextRange(startOfParagraph, endOfParagraph);
 		
 		var textLengthBefore = text.length;
 		var containedLineBreak = text.indexOf(file.lineBreak) != -1;
 		
-		file.checkGrid();
+		file.checkRows();
 		
-		//file.debugGrid();
 		
 		text = wordWrapText(text, maxTextWidth - indentation * EDITOR.settings.tabSpace);
 		var textLengthAfter = text.length;

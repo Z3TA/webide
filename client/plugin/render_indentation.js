@@ -43,7 +43,7 @@
 		if(change == "insert") {
 			if(text == "{") {
 				lastInsertCBLRow[file.path] = row;
-				lastInsertCBLLevel[file.path] = file.grid[row].indentation;
+				lastInsertCBLLevel[file.path] = file.rows[row].indentation;
 				}
 			else {
 				lastInsertCBLRow[file.path] = -1;
@@ -69,7 +69,7 @@
 		var problem = -1;
 		var problemRow = -1;
 		
-		var lastIndentation = file.grid[file.grid.length-1].indentation;
+		var lastIndentation = file.rows[file.rows.length-1].indentation;
 		
 		if(lastIndentation > 0 && lastInsertCBLRow[file.path] > -1) {
 			problem = lastInsertCBLLevel[file.path] + 1;

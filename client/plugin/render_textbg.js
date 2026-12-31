@@ -55,14 +55,14 @@
 			oldBgColor = null;
 			chars = 0;
 			
-			walker = EDITOR.gridWalker(buffer[row]);
+			walker = EDITOR.textWalker(buffer[row].text);
 
 
 			while(!walker.done) {
 				walker.next();
 
 				//console.log("textBgRender: walker.col=" + walker.col + " chars=" + chars);
-				if(buffer[row][walker.col].bgColor != oldBgColor) {
+				if(buffer[row].bgColor[walker.col] != oldBgColor) {
 					if(oldBgColor) {
 						
 						width = EDITOR.settings.gridWidth * chars;
@@ -74,7 +74,7 @@
 					}
 					
 					left += chars * EDITOR.settings.gridWidth;
-					oldBgColor = buffer[row][walker.col].bgColor;
+					oldBgColor = buffer[row].bgColor[walker.col];
 					chars = 0;
 				}
 				

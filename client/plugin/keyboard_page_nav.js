@@ -42,21 +42,7 @@
 	function selectToTop(file) {
 		if(!EDITOR.input) return true;
 		
-		var selection = [],
-		grid = file.grid;
-		
-		for(var row=0; row<file.caret.row; row++) {
-			for(var col=0; col<grid[row].length; col++) {
-				selection.push(grid[row][col]);
-			}
-		}
-		for(var col=0; col<file.caret.col; col++) {
-			selection.push(grid[file.caret.row][col]);
-		}
-		
-		//console.log("selectToTop: Selecting " + selection.length + " characters ...");
-		
-		file.select(selection, "right");
+		if(file.caret.index > 0) file.toggleSelection(0, file.caret.index - 1);
 		
 		EDITOR.renderNeeded();
 		
@@ -70,21 +56,7 @@
 	function selectToEnd(file) {
 		if(!EDITOR.input) return true;
 		
-		var selection = [],
-		grid = file.grid;
-		
-		for(var row=file.caret.row+1; row<grid.length; row++) {
-			for(var col=0; col<grid[row].length; col++) {
-				selection.push(grid[row][col]);
-			}
-		}
-		for(var col=file.caret.col; col<grid[file.caret.row].length; col++) {
-			selection.push(grid[file.caret.row][col]);
-		}
-		
-		//console.log("selectToEnd: Selecting " + selection.length + " characters ...");
-		
-		file.select(selection, "left");
+		if(file.caret.index < file.text.length) file.toggleSelection(file.caret.index, file.text.length - 1);
 		
 		EDITOR.renderNeeded();
 		
@@ -114,7 +86,7 @@
 		// Move the cursor one page down
 		
 		file.checkCaret();
-		file.caret.row = Math.min(file.grid.length, file.caret.row + EDITOR.view.visibleRows);
+		file.caret.row = Math.min(file.rows.length, file.caret.row + EDITOR.view.visibleRows);
 		
 		file.fixCaret();
 		file.checkCaret();
@@ -136,11 +108,11 @@
 
 		if(combo == CTRL) {
 			// Move caret to end of line
-			file.caret.col = file.grid[file.caret.row].length;
+			file.caret.col = file.rowLength(file.caret.row);
 		}
 		else {
 			// Move caret to the bottom
-			//file.caret.row = file.grid.length;
+			//file.caret.row = file.rows.length;
 			file.moveCaretToEndOfFile(file.caret, function() {
 				
 				file.scrollToCaret();
@@ -185,7 +157,7 @@
 		
 		var index = undefined;
 		var row = caret.row;
-		var col = file.grid[caret.row].length;
+		var col = file.rowLength(caret.row);
 		
 			file.moveCaret(index, row, col, caret);
 		file.scrollToCaret();

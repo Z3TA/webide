@@ -227,7 +227,7 @@ return;
 		var col = caret.col;
 		
 		var middle = Math.floor(EDITOR.settings.topMargin + (row - bufferStartRow + screenStartRow) * EDITOR.settings.gridHeight) + Math.floor(EDITOR.settings.gridHeight/2);
-		var left = Math.floor(EDITOR.settings.leftMargin + (col + (file.grid[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
+		var left = Math.floor(EDITOR.settings.leftMargin + (col + (file.rows[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
 		
 		var ctx = EDITOR.canvasContext;
 		
@@ -693,10 +693,10 @@ return;
 			else if(char == "K" && (inBracket || inNumber == "0") ) {
 				
 				//console.log("terminal: Clear line from cursor right ");
-				var row = file.grid[file.caret.row];
-				if(row.length > file.caret.col) {
+				var rowLength = file.rowLength(file.caret.row);
+				if(rowLength > file.caret.col) {
 					var firstIndex = file.caret.index;
-					var lastIndex = row[row.length-1].index;
+					var lastIndex = file.rowEnd(file.caret.row) - 1;
 					file.deleteTextRange(firstIndex, lastIndex);
 				}
 				inBracket = false;
@@ -730,7 +730,7 @@ return;
 			else if(char == "J" && inNumber == "2") { // J
 				var startRow = file.startRow;
 				
-				//console.log("terminal: Clear entire screen! startRow=" + startRow + " file.grid.length=" + file.grid.length);
+				//console.log("terminal: Clear entire screen! startRow=" + startRow + " file.rows.length=" + file.rows.length);
 				
 				file.moveCaretToEndOfFile();
 				file.insertLineBreak();
@@ -738,7 +738,7 @@ return;
 				EDITOR.renderNeeded();
 				
 				/*
-					for(var row=startRow; row<file.grid.length; row++) {
+					for(var row=startRow; row<file.rows.length; row++) {
 					console.log("terminal: Clearing row=" + row);
 					file.removeAllTextOnRow(row);
 					}
@@ -781,9 +781,9 @@ return;
 				var col = file.caret.col;
 				
 				for(var j=0; j<times;j++) {
-					//console.log("terminal: file.caret.row=" + file.caret.row + " file.grid.length=" + file.grid.length);
+					//console.log("terminal: file.caret.row=" + file.caret.row + " file.rows.length=" + file.rows.length);
 					
-					if(file.caret.row == file.grid.length-1) {
+					if(file.caret.row == file.rows.length-1) {
 						// Terminal wants to move the caret down, but there are no more lines in the editor:
 						file.moveCaretToEndOfFile();
 						file.insertLineBreak();
@@ -863,21 +863,21 @@ return;
 				
 				//console.log("terminal: Move cursor to screen location vertically row=" + toRow + ", horizontally col=" + toCol + " ");
 				
-				//console.log("terminal: file.startRow=" + file.startRow + " toCol=" + toCol + " toRow=" + toRow + " file.grid.length=" + file.grid.length + " " + toRow + "-" + file.grid.length + "=" + (toRow - file.grid.length));
+				//console.log("terminal: file.startRow=" + file.startRow + " toCol=" + toCol + " toRow=" + toRow + " file.rows.length=" + file.rows.length + " " + toRow + "-" + file.rows.length + "=" + (toRow - file.rows.length));
 				
-				while(toRow >= file.grid.length) {
+				while(toRow >= file.rows.length) {
 					file.writeLineBreak();
 				}
 				
-				//console.log("terminal:  file.grid.length=" + file.grid.length + " toRow=" + toRow);
-				//console.log("terminal:  file.grid[" + toRow + "].length=" + file.grid[toRow].length);
+				//console.log("terminal:  file.rows.length=" + file.rows.length + " toRow=" + toRow);
+				//console.log("terminal:  file.rowLength(" + toRow + ")=" + file.rowLength(toRow));
 				
-				if(toCol >= file.grid[toRow].length) {
+				if(toCol >= file.rowLength(toRow)) {
 					var spaces = "";
-					for(var j=0; j<toCol-file.grid[toRow].length; j++) {
+					for(var j=0; j<toCol-file.rowLength(toRow); j++) {
 						spaces += " ";
 					}
-					file.moveCaret(undefined, toRow, file.grid[toRow].length-1);
+					file.moveCaret(undefined, toRow, file.rowLength(toRow)-1);
 					if(spaces) file.insertText(spaces);
 				}
 				
@@ -959,7 +959,7 @@ return;
 				//console.log("terminal: Move/scroll window DOWN " + times + " line(s) startRow=" + startRow + " topLine=" + terminalState.topLine +" bottomLine=" + terminalState.bottomLine + " topRow=" + topRow + " bottomRow=" + bottomRow);
 				
 				// Should bottomRow always be -2 !?
-				if(bottomRow >= file.grid.length) bottomRow = file.grid.length-1;
+				if(bottomRow >= file.rows.length) bottomRow = file.rows.length-1;
 
 				var bottomLineText = "";
 				var topLineText = "";
@@ -1268,13 +1268,13 @@ return;
 					
 					if(charBuffer) print();
 					
-					//console.log("terminal: Terminal New line: terminalState.bottomLine=" + terminalState.bottomLine + " file.startRow=" + file.startRow + " file.caret.row=" + file.caret.row + " file.grid.length=" + file.grid.length + " caret=" + JSON.stringify(file.caret)  );
+					//console.log("terminal: Terminal New line: terminalState.bottomLine=" + terminalState.bottomLine + " file.startRow=" + file.startRow + " file.caret.row=" + file.caret.row + " file.rows.length=" + file.rows.length + " caret=" + JSON.stringify(file.caret)  );
 					
 					if(terminalState.topLine > 0 && terminalState.bottomLine > 0 && (terminalState.bottomLine -1 + file.startRow) == file.caret.row) {
 						file.removeRow(terminalState.topLine-1 + file.startRow);
 					}
 					
-					if(file.caret.row == file.grid.length-1) {
+					if(file.caret.row == file.rows.length-1) {
 						file.moveCaretToEndOfFile();
 						file.writeLineBreak();
 					}
@@ -1330,24 +1330,25 @@ return;
 			//if(!file.caret.eol && (data.charCodeAt(0) == 8 || data.charCodeAt(data.length-1) == 8 || data.charCodeAt(i-1) == 8 || data.length == 1 )) file.deleteCharacter();
 			// terminal always overwrite !?
 			var colStart = file.caret.col;
+			var colStartRow = file.caret.row;
 			if(!file.caret.eol && !terminalState.smoothScrolling) {
-				var deleteTo = Math.min(file.caret.index + charBuffer.length-1, file.caret.index + file.grid[file.caret.row].length - file.caret.col - 1);
+				var deleteTo = Math.min(file.caret.index + charBuffer.length-1, file.caret.index + file.rowLength(file.caret.row) - file.caret.col - 1);
 				file.deleteTextRange(file.caret.index, deleteTo);
 			}
 			file.insertText(charBuffer);
 			charBuffer = "";
 			
-			if(backgroundColor != defaultBackgroundColor) {
-				for(var col=colStart; col<file.caret.col; col++) file.grid[file.caret.row][col].bgColor = backgroundColor;
-			}
-			if(foregroundColor != defaultForeGroundColor) {
-				for(var col=colStart; col<file.caret.col; col++) file.grid[file.caret.row][col].color = foregroundColor;
-			}
-			else if(reverse) {
-				// Make the (default?) text color the background and the bacgkround the text color
-				for(var col=colStart; col<file.caret.col; col++) {
-					file.grid[file.caret.row][col].bgColor = EDITOR.settings.style.textColor;
-					file.grid[file.caret.row][col].color = EDITOR.settings.style.bgColor;
+			var rowStart = file.rowStart(file.caret.row);
+			var start = rowStart + (file.caret.row == colStartRow ? colStart : 0);
+			var end = rowStart + file.caret.col - 1;
+			if(end >= start) {
+				if(backgroundColor != defaultBackgroundColor) file.setStyle("bgColor", start, end, backgroundColor);
+				
+				if(foregroundColor != defaultForeGroundColor) file.setStyle("color", start, end, foregroundColor);
+				else if(reverse) {
+					// Make the (default?) text color the background and the bacgkround the text color
+					file.setStyle("bgColor", start, end, EDITOR.settings.style.textColor);
+					file.setStyle("color", start, end, EDITOR.settings.style.bgColor);
 				}
 			}
 			

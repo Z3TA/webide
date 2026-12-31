@@ -28,8 +28,6 @@
 		
 		if(!file.parsed) return buffer;
 		
-		//file.debugGrid();
-		
 		if(buffer.length === 0) return buffer;
 		
 		//var applyColor = applyColor1; // applyColor1 or applyColor2, applyColor1 might be sligly faster!?
@@ -39,9 +37,8 @@
 		// Asume the buffer doesn't have any colors applied? Nope! 
 		//resetColors(buffer); // Makes this function 6 times slower
 		
-		var firstIndex = buffer[0].startIndex;
 		var lastRow = buffer[buffer.length-1];
-		var lastIndex = lastRow.length > 0 ? lastRow[lastRow.length-1].index : lastRow.startIndex;
+		var lastIndex = lastRow.startIndex + Math.max(0, lastRow.length-1);
 		
 		// Color comments
 		var comments = file.parsed.comments;
@@ -91,165 +88,26 @@
 		return buffer;
 	}
 	
-	/*
-	function applyColor2(gridBuffer, colorStart, colorEnd, color) {
-		var gridRow, colIndex;
-		for(var row = 0; row<gridBuffer.length; row++) {
-			gridRow = gridBuffer[row];
-			
-			for(var col=gridRow.length-1; col>=0; col--) { // Check last column first
-				colIndex = gridRow[col].index;
-
-				if(colIndex < colorStart) {
-					//console.log("col=" + col + "colIndex=" +colIndex + " colorStart=" + colorStart + " colorEnd=" + colorEnd + " char=" + gridRow[col].char + " color=" + color + " break");
-
-					break; // We are done on this row
-				}
-				else if(colIndex >= colorStart && colIndex <= colorEnd) {
-					//console.log("col=" + col + "colIndex=" +colIndex + " colorStart=" + colorStart + " colorEnd=" + colorEnd + " char=" + gridRow[col].char + " color=" + color + " coloring!");
-					gridRow[col].color = color;
-				}
-				else {
-					//console.log("col=" + col + "colIndex=" +colIndex + " colorStart=" + colorStart + " colorEnd=" + colorEnd + " char=" + gridRow[col].char + " color=" + color + " no color");
-				}
-			}
-			
-		}
-	}
-	*/
-	
-	function applyColor(grid, startIndex, endIndex, color, quote, comment) {
+	function applyColor(buffer, startIndex, endIndex, color, quote, comment) {
 		
-		var gridRow;
+		if(endIndex < buffer[0].startIndex) return; // Above the view. There can be thousands of these!
 		
-		for(var row=grid.length-1; row>=0; row--) { // Start from bottom
-
-			gridRow = grid[row];
+		for(var row=buffer.length-1; row>=0; row--) { // Start from bottom
+			var renderRow = buffer[row];
+			var from = Math.max(0, startIndex - renderRow.startIndex);
+			var to = Math.min(renderRow.length-1, endIndex - renderRow.startIndex);
 			
-			if(endIndex >= gridRow.startIndex) {
+			for(var col=from; col<=to; col++) {
+				renderRow.color[col] = color;
 				
-				for(var col=gridRow.length-1; col>=0; col--) {
-					
-					
-					if(gridRow[col].index < startIndex) {
-						//console.log("col=" + col + " gridRow[" + col + "].index=" + gridRow[col].index + " startIndex=" + startIndex + " endIndex=" + endIndex + " char=" + gridRow[col].char + " color=" + color + " break");
-						break;
-					}
-					else if(gridRow[col].index <= endIndex) {
-						//console.log("col=" + col + " gridRow[" + col + "].index=" + gridRow[col].index + " startIndex=" + startIndex + " endIndex=" + endIndex + " char=" + gridRow[col].char + " color=" + color + " Coloring!");
-
-						gridRow[col].color = color;
-						
-						// This needs to be refactored as it creates dependencies between plugins!
-						if(quote) {
-							gridRow[col].quote = true;
-						}
-						else if(comment) {
-							gridRow[col].comment = true;
-						}
-						
-					}
-					else {
-						//console.log("col=" + col + " gridRow[" + col + "].index=" + gridRow[col].index + " startIndex=" + startIndex + " endIndex=" + endIndex + " char=" + gridRow[col].char + " color=" + color + " do nothing");
-					}
-					
-				}
-			}
-			else if(startIndex >= gridRow.startIndex) {
-				break;
-			}
-
-		}
-		
-	}
-	
-	
-	
-	/*
-	
-	function colorize(file) {
-
-		console.time("colorize");
-		var js = file.parsed;
-		
-		resetColors(file.grid);
-		
-		colorComments(js.comments, file);
-		
-		colorQuotes(js.quotes, file);
-		
-		console.timeEnd("colorize");
-	}
-	
-
-	function colorComments(comments, file) {
-		
-		var color = EDITOR.settings.style.commentColor;
-
-		comments.forEach(colorComment);
-		
-		function colorComment(comment) {
-			var range = file.createTextRange(comment.start, comment.end);
-			
-			range.forEach(changeBoxColor);
-			
-			function changeBoxColor(box) {
-				box.color = color;
-				box.comment = true;
+				// This needs to be refactored as it creates dependencies between plugins!
+				if(quote) renderRow.quote[col] = true;
+				else if(comment) renderRow.comment[col] = true;
 			}
 			
-		}
-		
-	}
-	
-	
-	function colorQuotes(quotes, file) {
-		
-		var color = EDITOR.settings.style.quoteColor;
-		
-		//console.log(JSON.stringify(quotes, null, 4));
-		
-		//console.log("Total quotes: " + quotes.length);
-		
-		// Computer Heuristics
-		
-		for(var i=0; i<quotes.length; i++) {
-			//console.log(i + " = " + JSON.stringify(quotes[i], null, 4));
-			
-			colorQuote(quotes[i]);
-		}
-		
-		function colorQuote(quote) {
-			
-			//console.log(typeof quote);
-			
-			var range = file.createTextRange(quote.start, quote.end);
-			
-			//console.log(JSON.stringify(range, null, 4));
-			
-			range.forEach(changeBoxColor);
-			
-			function changeBoxColor(box) {
-				box.color = color;
-				//box.char = "Z";
-				box.quote = true;
-			}
-			
-		}
-		
-
-	}
-	
-	function resetColors(grid) {
-		var defaultColor = EDITOR.settings.style.textColor;
-		for(var row=0; row<grid.length; row++) {
-			for(var col=0; col<grid[row].length; col++) {
-				grid[row][col].color = defaultColor;
-			}
+			if(renderRow.startIndex <= startIndex) break;
 		}
 	}
 	
-*/
-
 })();
 

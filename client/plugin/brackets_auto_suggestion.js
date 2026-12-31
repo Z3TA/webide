@@ -43,7 +43,7 @@ unload: function() {
 		
 		var row = file.caret.row;
 		
-		if(col > 0 && file.grid[row][col-1].char!=" ") file.putCharacter(" ");
+		if(col > 0 && file.charAt(row, col-1)!=" ") file.putCharacter(" ");
 		
 		file.putCharacter("{");
 		file.putCharacter("}");
@@ -65,7 +65,7 @@ unload: function() {
 		
 		var row = file.caret.row;
 		
-		if(col > 0 && file.grid[row][col-1].char!=" ") file.putCharacter(" ");
+		if(col > 0 && file.charAt(row, col-1)!=" ") file.putCharacter(" ");
 		
 		file.putCharacter("{");
 		file.insertLineBreak();
@@ -103,7 +103,7 @@ file.moveCaretLeft();
 		var char = "";
 		var word = "";
 		for(var i=col-1; i>-1; i--) {
-			char = file.grid[row][i].char;
+			char = file.charAt(row, i);
 			//console.log("suggestBrackets: i=" + i + " char=" + char + " pL=" + pL + " pR=" + pR + "");
 			if(pL==pR && char==".") return true;
 			
@@ -126,7 +126,7 @@ file.moveCaretLeft();
 		
 		if(!reKeywords.test(word)) return true;
 		
-		if( file.caret.eol || file.grid[row][col].char==" " ) {
+		if( file.caret.eol || file.charAt(row, col)==" " ) {
 			if(activated) deactivate();
 			
 			renderFunction = renderBrackets("{}");
@@ -146,12 +146,12 @@ file.moveCaretLeft();
 		var bufferStartRow = file.startRow;
 		var screenStartRow = 0;
 		
-		var walker = EDITOR.gridWalker(file.grid[row], col);
+		var walker = EDITOR.textWalker(file.rowText(row, false), col);
 		while(!walker.done) walker.next();
 		var colAdjustment = walker.extraSpace;
 		
 		var top = Math.floor(EDITOR.settings.topMargin + (row - bufferStartRow + screenStartRow) * EDITOR.settings.gridHeight);
-		var left = Math.floor(EDITOR.settings.leftMargin + (col + colAdjustment + ((file.grid[row].indentation) * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
+		var left = Math.floor(EDITOR.settings.leftMargin + (col + colAdjustment + ((file.rows[row].indentation) * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
 		var middle = top + Math.floor(EDITOR.settings.gridHeight/2);
 		
 		//console.log("suggestBrackets: Rendering on left=" + left + " middle=" + middle);

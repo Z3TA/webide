@@ -133,7 +133,7 @@
 		
 		var row = file.caret.row;
 		var col = file.caret.col;
-		var indentationCharactersLength = file.grid[row].indentationCharacters.length;
+		var indentationCharactersLength = file.rows[row].indentationLength;
 		
 		var position = {
 			line: row, 

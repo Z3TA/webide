@@ -4,7 +4,7 @@
 
 	/*
 
-		Renders the grid
+		Renders the text
 
 		note: fillText is about 3 times faster then putImageData or drawImage on Windows!
 
@@ -84,7 +84,7 @@
 		var transpLvlStepLeft = 100 / transparentCharsLeft;
 		var transpLvlStepRight = 100 / transparentCharsRight;
 		
-		var gridRow
+		var renderRow, color;
 		
 		var start = 0;
 		
@@ -121,11 +121,11 @@
 			//renderRow(ctx, buffer[row], colStart, colStop, left, middle);
 
 			
-			gridRow = buffer[row];
+			renderRow = buffer[row];
 			
 			
 			start = 0;
-			walker = EDITOR.gridWalker(gridRow);
+			walker = EDITOR.textWalker(renderRow.text);
 			if(colStart > 0) {
 				/*
 					colStart is how much is scrolled to the right
@@ -156,19 +156,17 @@
 					//console.log("paint: Stopping because col=" + walker.col + " colStop=" + colStop + " extraSpace=" + walker.extraSpace + " transparentCharsRight=" + transparentCharsRight + " ");
 					break;
 				}
-				bufferRowCol = gridRow[walker.col];
-				if(!bufferRowCol) {
-					//console.log("paint: Stopping because bufferRowCol=" + bufferRowCol + " col=" + col + " gridRow.length=" + gridRow.length);
+				color = renderRow.color[walker.col] || EDITOR.settings.style.textColor;
+				if(walker.col >= renderRow.length) {
 					break;
 				}
 				
-				//console.log("paint: col=" + walker.col + " extraSpace=" + walker.extraSpace + " walker.char=" + walker.char + " charWidth=" + walker.charWidth + " oldStyle=" + oldStyle + " start=" + start + " colStart=" + colStart + " colStop=" + colStop + " extraSpace=" + extraSpace + " gridRow.length=" + gridRow.length);
 				
 				if( (walker.col + walker.extraSpace) < colStart && (walker.col + walker.extraSpace) >= start) {
 					// Chars in left margin
 					//console.log("paint: col=" + walker.col + " left margin");
 
-					ctx.fillStyle = oldStyle = UTIL.makeColorTransparent(bufferRowCol.color, transpLvlLeft);
+					ctx.fillStyle = oldStyle = UTIL.makeColorTransparent(color, transpLvlLeft);
 					
 					transpLvlLeft += transpLvlStepLeft * walker.charWidth;
 					//ctx.fillStyle = oldStyle = "orange";
@@ -187,13 +185,12 @@
 					
 					//console.log("paint: col=" + walker.col + " walker.char=" + walker.char + " right margin");
 					
-					ctx.fillStyle = oldStyle = UTIL.makeColorTransparent(bufferRowCol.color, transpLvlRight);
+					ctx.fillStyle = oldStyle = UTIL.makeColorTransparent(color, transpLvlRight);
 					transpLvlRight -= transpLvlStepRight * walker.charWidth;
 					//ctx.fillStyle = oldStyle = "orange";
 					ctx.fillText(walker.char, left, middle);
 				}
-				else if( (walker.col + walker.extraSpace) >= start && oldStyle != bufferRowCol.color) {
-					//console.log("paint: col=" + walker.col + " oldStyle=" + oldStyle + " bufferRowCol.color=" + bufferRowCol.color + "  ");
+				else if( (walker.col + walker.extraSpace) >= start && oldStyle != color) {
 					
 					if(charBuffer.length > 0) {
 						//console.log("paint: col=" + walker.col + " charBuffer=" + charBuffer + " ctx.fillStyle=" + ctx.fillStyle + " ???");
@@ -201,7 +198,7 @@
 						charBuffer = "";
 					}
 					
-					ctx.fillStyle = oldStyle = bufferRowCol.color; // for fillText rgb
+					ctx.fillStyle = oldStyle = color; // for fillText rgb
 					if(walker.charWidth != 1) {
 						//console.log("paint: col=" + walker.col + " walker.char=" + walker.char + " ctx.fillStyle=" + ctx.fillStyle + " because walker.charWidth=" + walker.charWidth);
 						ctx.fillText(walker.char, left, middle);
@@ -235,8 +232,8 @@
 					//console.log("paint: Not painting walker.char=" + walker.char + " because col=" + walker.col + " plus extraSpace=" + walker.extraSpace + " is less then start=" + start + "  ");
 				}
 				
-				if(bufferRowCol.wave) renderWave(ctx, middle-EDITOR.settings.gridHeight/2, left, walker.charWidth);
-				else if(bufferRowCol.circle) renderCircle(ctx, middle-EDITOR.settings.gridHeight/2, left, walker.charWidth)
+				if(renderRow.wave[walker.col]) renderWave(ctx, middle-EDITOR.settings.gridHeight/2, left, walker.charWidth);
+				else if(renderRow.circle[walker.col]) renderCircle(ctx, middle-EDITOR.settings.gridHeight/2, left, walker.charWidth)
 				
 				if(  (walker.col + walker.extraSpace) >= start  ) {
 					left += EDITOR.settings.gridWidth * walker.charWidth;
@@ -293,41 +290,3 @@
 
 
 })();
-
-/*
-function drawLineWithSingleLengthCharacter(gridRow, colStart, colStop, left, middle, tabIndention) {
-
-var bufferRowCol;
-var characters = "";
-
-if(colStart > 0) {
-ctx.fillStyle = oldStyle = "orange";
-left -= colStart * EDITOR.settings.gridWidth;
-}
-
-for(var col = colStart; col < colStop && col < gridRow.length; col++) {
-
-bufferRowCol = gridRow[col];
-
-if(oldStyle != bufferRowCol.color) {
-
-ctx.fillText(characters, left, middle);
-
-left += characters.length * EDITOR.settings.gridWidth;
-
-characters = "";
-
-ctx.fillStyle = oldStyle = bufferRowCol.color; // for fillText rgb
-}
-
-characters += bufferRowCol.char;
-
-if(bufferRowCol.wave) renderWave(middle, left, characters.length);
-else if(bufferRowCol.circle) renderCircle(middle, left, characters.length)
-}
-
-if(characters != "") {
-ctx.fillText(characters, left, middle);
-}
-}
-*/

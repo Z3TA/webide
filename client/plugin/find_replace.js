@@ -548,7 +548,7 @@ regexOptionLabel.insertBefore(regexOption, regexOptionLabel.firstChild);
 				if(selectedText.length > 0) {
 					// Put the selected text into the search box and make a search
 					inputFind.value = selectedText;
-					lastSearchEnd = file.selected[file.selected.length-1].index; // Begin search at the selected text
+					lastSearchEnd = file.selectionEnd(); // Begin search at the selected text
 					//console.log("lastSearchEnd=" + lastSearchEnd);
 					EDITOR.resize(); // Recalculate height so that the highlight dont show outside the screen
 					find(inputFind.value, file, regexOption.checked);
@@ -741,13 +741,7 @@ regexOptionLabel.insertBefore(regexOption, regexOptionLabel.firstChild);
 			
 			
 			
-			var textRange = file.createTextRange(start, end);
-			
 			file.moveCaretToIndex(end, file.caret);
-			
-			if(!file.caret.eol) {
-				textRange.pop();
-			}
 			
 			file.moveCaretToIndex(start, file.caret);
 			
@@ -755,7 +749,7 @@ regexOptionLabel.insertBefore(regexOption, regexOptionLabel.firstChild);
 			
 			lastSearchStrLength = searchStrLenght;
 			
-			file.select(textRange);
+			if(end > start) file.select(start, end-1);
 			
 			EDITOR.renderNeeded();
 			

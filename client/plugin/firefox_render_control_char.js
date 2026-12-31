@@ -25,11 +25,11 @@
 	function FFencren(buffer) {
 		for (var row=0; row<buffer.length; row++) {
 			for(var col=0, char; col < buffer[row].length; col++) {
-				char = buffer[row][col].char;
+				char = buffer[row].text.charAt(col);
 				// note: char 9 is a tab! char 32 is a space
 				if(   char.match(/[\x01-\x08]/)   ||   
 				char.match(/[\x0a-\x1f]/)   ) {
-					buffer[row][col].char = " ";
+					buffer[row].text = buffer[row].text.substring(0, col) + " " + buffer[row].text.substring(col+1);
 				}
 			}
 		}

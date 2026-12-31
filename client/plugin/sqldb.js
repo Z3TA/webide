@@ -1231,8 +1231,7 @@ option.setAttribute("selected", "selected");
 				file.writeLineBreak();
 				file.writeLineBreak();
 				
-				var selectRange = file.createTextRange(selStart, selEnd);
-				file.select(selectRange);
+				file.select(selStart, selEnd);
 				
 				selectMysqlDb.value = dbName;
 				changeDb();

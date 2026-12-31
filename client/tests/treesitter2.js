@@ -12,13 +12,13 @@ EDITOR.addTest(function autoIndentation(callback) {
 
 		//console.log(file.text);
 
-		if(file.grid[0].indentation != 0) throw new Error("Expected indentation on line 1 should be 0, not " + file.grid[1].indentation);
-		if(file.grid[1].indentation != 1) throw new Error("Expected indentation on line 2 should be 1, not " + file.grid[1].indentation);
-		if(file.grid[2].indentation != 2) throw new Error("Expected indentation on line 3 should be 2, not " + file.grid[1].indentation);
-		if(file.grid[3].indentation != 3) throw new Error("Expected indentation on line 4 should be 3, not " + file.grid[1].indentation);
-		if(file.grid[4].indentation != 2) throw new Error("Expected indentation on line 5 should be 2, not " + file.grid[1].indentation);
-		if(file.grid[5].indentation != 1) throw new Error("Expected indentation on line 6 should be 1, not " + file.grid[1].indentation);
-		if(file.grid[6].indentation != 0) throw new Error("Expected indentation on line 6 should be 0, not " + file.grid[1].indentation);
+		if(file.rows[0].indentation != 0) throw new Error("Expected indentation on line 1 should be 0, not " + file.rows[1].indentation);
+		if(file.rows[1].indentation != 1) throw new Error("Expected indentation on line 2 should be 1, not " + file.rows[1].indentation);
+		if(file.rows[2].indentation != 2) throw new Error("Expected indentation on line 3 should be 2, not " + file.rows[1].indentation);
+		if(file.rows[3].indentation != 3) throw new Error("Expected indentation on line 4 should be 3, not " + file.rows[1].indentation);
+		if(file.rows[4].indentation != 2) throw new Error("Expected indentation on line 5 should be 2, not " + file.rows[1].indentation);
+		if(file.rows[5].indentation != 1) throw new Error("Expected indentation on line 6 should be 1, not " + file.rows[1].indentation);
+		if(file.rows[6].indentation != 0) throw new Error("Expected indentation on line 6 should be 0, not " + file.rows[1].indentation);
 
 		EDITOR.closeFile(file.path);
 		callback(true);
@@ -173,9 +173,9 @@ EDITOR.addTest(function functionDetailsAfterEdit(callback) {
 EDITOR.addTest(function htmlDivIndentation(callback) {
 	EDITOR.openFile("htmlDivIndentation.htm", '<div>\n\n</div>\n', function(err, file) {
 
-		if(file.grid[0].indentation != 0) throw new Error("Expected line 1 (<div>) indentation=0, got " + file.grid[0].indentation);
-		if(file.grid[1].indentation != 1) throw new Error("Expected line 2 (empty) indentation=1, got " + file.grid[1].indentation);
-		if(file.grid[2].indentation != 0) throw new Error("Expected line 3 (</div>) indentation=0, got " + file.grid[2].indentation);
+		if(file.rows[0].indentation != 0) throw new Error("Expected line 1 (<div>) indentation=0, got " + file.rows[0].indentation);
+		if(file.rows[1].indentation != 1) throw new Error("Expected line 2 (empty) indentation=1, got " + file.rows[1].indentation);
+		if(file.rows[2].indentation != 0) throw new Error("Expected line 3 (</div>) indentation=0, got " + file.rows[2].indentation);
 
 		EDITOR.closeFile(file.path);
 		callback(true);

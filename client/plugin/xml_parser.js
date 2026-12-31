@@ -338,7 +338,7 @@
 				if(lastRowAngelBracketDepth > angelBracketDepth) thisRowIndentation--;
 				
 				//console.log("--- new line=" + (row+2) + " thisRowIndentation=" + thisRowIndentation + " ---");
-				file.grid[row].indentation = Math.max(0, thisRowIndentation);
+				file.rows[row].indentation = Math.max(0, thisRowIndentation);
 				
 				row++;
 				
@@ -422,7 +422,7 @@
 	EDITOR.addTest(function test_xml_CDATA(callback) {
 		EDITOR.openFile("cdata.svg", '<svg>\n<defs>\n<style type="text/css"><![CDATA[\ntext {\nfont-size: 12px;\n}\n</style>\n</defs>\n</svg>\n', function(err, file) {
 		
-			if(file.grid[4].indentation != 4) throw new Error("Expected line five's indentation to be 4 levels, not " + file.grid[4].indentation);
+			if(file.rows[4].indentation != 4) throw new Error("Expected line five's indentation to be 4 levels, not " + file.rows[4].indentation);
 			
 				EDITOR.closeFile(file.path);
 				callback(true);

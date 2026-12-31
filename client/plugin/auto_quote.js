@@ -33,12 +33,12 @@
 		var row = file.caret.row;
 		var col = file.caret.col;
 		
-		if(!file.caret.eol && reQuote.test(file.grid[row][col].char)) {
+		if(!file.caret.eol && reQuote.test(file.charAt(row, col))) {
 			file.moveCaretRight();
 			EDITOR.renderNeeded();
 			didPressTab = true;
 		}
-		else if(didPressTab && col > 0 && reQuote.test(file.grid[row][col-1].char)) {
+		else if(didPressTab && col > 0 && reQuote.test(file.charAt(row, col-1))) {
 			// It's very likely that we want an comma and space, like in "", 
 			file.putCharacter(",");
 			file.putCharacter(" ");
@@ -226,19 +226,7 @@
 	
 	function getRowText(file, row) {
 		// Returns the text on the row
-		var gridRow = file.grid[row],
-			lastCol = gridRow.length-1,
-			start = gridRow.startIndex;
-		
-		if(lastCol < 0) return "";
-		
-		var end = gridRow[lastCol].index+1;
-
-		//substr: second argument: Length
-		//substring: second argument: Index
-		
-		return file.text.substring(start, end);
-
+		return file.rowText(row, false);
 	}
 	
 	function isInside(text, index, str1, str2) {

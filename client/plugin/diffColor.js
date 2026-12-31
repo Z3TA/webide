@@ -28,7 +28,7 @@
 		var parsedLine;
 		var removedRows = 0;
 		for (var row=caret.row-1, rowStart=0; row>0; row--) {
-			rowStart = file.grid[row].startIndex;
+			rowStart = file.rows[row].startIndex;
 
 			//console.log("diff: row=" + row + " firstChar=" + file.text.slice(rowStart, rowStart+1) );
 
@@ -46,7 +46,7 @@
 
 		// Find the file path on the line starting with +++ b
 		var reFilePath = /\+\+\+ b([^\t]+)/;
-		for (var row=0, match; row<file.grid.length; row++) {
+		for (var row=0, match; row<file.rows.length; row++) {
 			match = file.rowText(row).match(reFilePath);
 			if(match) break;
 		}
@@ -124,10 +124,10 @@
 
 		for(var row = 0; row<buffer.length; row++) {
 
-		if(buffer[row][0] && buffer[row][0].char == "-" && !(buffer[row].length > 2 && buffer[row][buffer[row].length-1].char == "-")) {
+		if(buffer[row].text.charAt(0) == "-" && !(buffer[row].length > 2 && buffer[row].text.charAt(buffer[row].length-1) == "-")) {
 		colorRow(row, colorOld);
 		}
-		else if(buffer[row][0] && buffer[row][0].char == "+") {
+		else if(buffer[row].text.charAt(0) == "+") {
 		colorRow(row, colorNew);
 		}
 		}
@@ -136,7 +136,7 @@
 
 		function colorRow(row, color) {
 		for(var col=0; col<buffer[row].length; col++) {
-		buffer[row][col].color = color;
+		buffer[row].color[col] = color;
 		}
 		}
 		}

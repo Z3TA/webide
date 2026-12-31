@@ -319,8 +319,8 @@
 		if(file == undefined) file = EDITOR.currentFile;
 		if(file == undefined) return null;
 		if(caret == undefined) caret = file.caret;
-		//console.log("caret.row=" + caret.row + " file.grid[" + caret.row + "].length=" +file.grid[caret.row].length + " caret.eol=" + caret.eol);
-		if(file.grid[caret.row].length > 0 && caret.eol) {
+		//console.log("caret.row=" + caret.row + " file.rowLength(" + caret.row + ")=" +file.rowLength(caret.row) + " caret.eol=" + caret.eol);
+		if(file.rowLength(caret.row) > 0 && caret.eol) {
 file.moveCaretLeft();
 			EDITOR.renderNeeded();
 			return true;
@@ -1102,7 +1102,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 	
 	function vimWhereAmI(file) {
 		var line = file.caret.row+1;
-		var totalLines = file.grid.length;
+		var totalLines = file.rows.length;
 		var percentage = Math.ceil( (line-1) / (totalLines-1) * 100 - 1 );
 		var column = file.caret.col + 1;
 		showMessage("Line " + line + " of " + totalLines + " --" + percentage + "%-- column " + column);
@@ -1565,7 +1565,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 			
 			if(replace) {
 				//console.log("Replace " + repeat * operatorRepeat + " character(s) under the cursor with char=" + char);
-				var charsToReplace = Math.min(repeat * operatorRepeat, file.grid[file.caret.row].length - file.caret.col);
+				var charsToReplace = Math.min(repeat * operatorRepeat, file.rowLength(file.caret.row) - file.caret.col);
 				var removedText = file.text.slice(file.caret.index, file.caret.index + charsToReplace);
 				var insertedText = "";
 				for (var j=0; j<charsToReplace; j++) {
@@ -1583,7 +1583,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 			}
 			else if((char == "0" && !nr)) {
 				// moves to the very first character of the line
-				var index = file.grid[file.caret.row].startIndex;
+				var index = file.rows[file.caret.row].startIndex;
 				
 				return cursorMovement(function zeroMoveTo() {
 					file.moveCaretToIndex(index);
@@ -1711,7 +1711,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 			*/
 			else if(char == "d" && lastChar == "d") {
 				//console.log("Delete " + repeat * operatorRepeat + " whole line(s)");
-				var rowsToBeDeleted = Math.min(repeat * operatorRepeat, file.grid.length - file.caret.row);
+				var rowsToBeDeleted = Math.min(repeat * operatorRepeat, file.rows.length - file.caret.row);
 				var removedRows = [];
 				for (var i=0; i<rowsToBeDeleted; i++) {
 					removedRows.push(file.rowText(file.caret.row + i));
@@ -1742,7 +1742,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 				}, function deleteLineRedo() {
 					file.moveCaretToIndex(caretIndex);
 					for (var i=0; i<rowsToBeDeleted; i++) {
-						if(file.grid.length > 1) file.removeRow(file.caret.row);
+						if(file.rows.length > 1) file.removeRow(file.caret.row);
 						else file.removeAllTextOnRow(0);
 					}
 					file.moveCaretToStartOfLine();
@@ -1754,7 +1754,7 @@ repeatCommand = {undo: command.undo, redo: command.redo};
 				}
 			else if(char == "J") {
 				//console.log("Delete " + (repeat-1) + " line breaks to join " + (repeat) + " rows");
-				var lineBreaksToBeRemoved = Math.min(repeat > 1 ? repeat-1: 1, file.grid.length - file.caret.row);
+				var lineBreaksToBeRemoved = Math.min(repeat > 1 ? repeat-1: 1, file.rows.length - file.caret.row);
 				
 				var lb = [];
 				var caret = file.createCaret(file.caret.index, file.caret.col, file.caret.row);
@@ -1799,7 +1799,7 @@ file.putCharacter(" "); // Insert white space between the merged lines
 			}
 			else if( char == "x" || (char == "l" && lastChar == "d") ) {
 				//console.log("Delete " + repeat + " character(s) under the cursor");
-				var charsToDelete = Math.min(repeat, file.grid[file.caret.row].length - file.caret.col);
+				var charsToDelete = Math.min(repeat, file.rowLength(file.caret.row) - file.caret.col);
 				var removedText = file.text.slice(file.caret.index, file.caret.index + charsToDelete);
 				return cmd(function deleteCharacterUndo() {
 					file.moveCaretToIndex(caretIndex);
@@ -2156,9 +2156,8 @@ file.putCharacter(" "); // Insert white space between the merged lines
 				var caret = file.createCaret(file.caret.index, file.caret.col, file.caret.row);
 				while(--toRepeat) file.moveCaretDown(caret);
 				
-				var gridRow = file.grid[caret.row]
-				if(gridRow.length == 0) var lastCharIndex = caretIndex;
-				else var lastCharIndex = gridRow[gridRow.length-1].index;
+				if(file.rowLength(caret.row) == 0) var lastCharIndex = caretIndex;
+				else var lastCharIndex = file.rowEnd(caret.row) - 1;
 				
 				return cursorMovement(function endOfWordForward() {
 					file.moveCaretToIndex(lastCharIndex);
@@ -2167,14 +2166,13 @@ file.putCharacter(" "); // Insert white space between the merged lines
 			}
 			else if(char == "^") {
 				// moves to the first non-blank character of the line
-				var gridRow = file.grid[file.caret.row]
-				if(gridRow.length == 0) {
-var lastCharIndex = caretIndex;
+				if(file.rowLength(file.caret.row) == 0) {
+					var lastCharIndex = caretIndex;
 					var index = file.caret.index;
 				}
 				else {
-var lastCharIndex = gridRow[gridRow.length-1].index;
-					var index = gridRow.startIndex;
+					var lastCharIndex = file.rowEnd(file.caret.row) - 1;
+					var index = file.rowStart(file.caret.row);
 				}
 				
 				while(index < lastCharIndex) {
@@ -2200,10 +2198,10 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			else if(char == "%" && nr) {
 				// Goto percentage of file
 				var percentage = parseInt(nr) / 100;
-				var row = Math.floor(percentage * file.grid.length);
-				if(row > file.grid.length-1) row = file.grid.length-1;
+				var row = Math.floor(percentage * file.rows.length);
+				if(row > file.rows.length-1) row = file.rows.length-1;
 				if(row < 0) row = 0;
-				var index = file.grid[row].startIndex;
+				var index = file.rows[row].startIndex;
 				
 				return cursorMovement(function gotoPercentage() {
 					file.moveCaretToIndex(index);
@@ -2304,8 +2302,8 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			else if(char == "G" && nr) {
 				// Goto line n
 				var line = parseInt(nr);
-				if(line > file.grid.length-1) line = file.grid.length-1;
-				var index = file.grid[line-1].startIndex;
+				if(line > file.rows.length-1) line = file.rows.length-1;
+				var index = file.rows[line-1].startIndex;
 				
 				return cursorMovement(function gotoLine() {
 					file.moveCaretToIndex(index);
@@ -2313,10 +2311,9 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			}
 			else if(char == "G") {
 				// Goto last line
-				if(file.grid.length <= 1) return nil();
+				if(file.rows.length <= 1) return nil();
 				
-				var lastRow = file.grid[file.grid.length-1];
-				var index = lastRow.startIndex;
+				var index = file.rowStart(file.rows.length-1);
 				
 				return cursorMovement(function gotoLastLine() {
 					file.moveCaretToIndex(index);
@@ -2333,7 +2330,7 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			else if(char == "H") {
 				// Moves to (home) top of screen
 				var firstRow = file.startRow;
-				var index = file.grid[firstRow].startIndex;
+				var index = file.rows[firstRow].startIndex;
 				
 				return cursorMovement(function gotoHome() {
 					file.moveCaretToIndex(index);
@@ -2342,9 +2339,9 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			else if(char == "M") {
 				// Moves to middle of screen
 				var firstRow = file.startRow;
-				var lastRow = Math.min(file.startRow + EDITOR.view.visibleRows - 1, file.grid.length-1);
+				var lastRow = Math.min(file.startRow + EDITOR.view.visibleRows - 1, file.rows.length-1);
 				var middleRow = Math.round(firstRow + (lastRow - firstRow) / 2); // Vim: Line H25, M38, L50
-				var index = file.grid[middleRow].startIndex;
+				var index = file.rows[middleRow].startIndex;
 				
 				return cursorMovement(function gotoMiddle() {
 					file.moveCaretToIndex(index);
@@ -2352,9 +2349,9 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 			}
 			else if(char == "L") {
 				// Moves to last line of screen
-				var lastRow = Math.min(file.startRow + EDITOR.view.visibleRows - 1, file.grid.length-1);
-				//console.log("lastRow=" + lastRow + " file.grid.length=" + file.grid.length + " file.startRow=" + file.startRow + " EDITOR.view.visibleRows=" + EDITOR.view.visibleRows);
-				var index = file.grid[lastRow].startIndex;
+				var lastRow = Math.min(file.startRow + EDITOR.view.visibleRows - 1, file.rows.length-1);
+				//console.log("lastRow=" + lastRow + " file.rows.length=" + file.rows.length + " file.startRow=" + file.startRow + " EDITOR.view.visibleRows=" + EDITOR.view.visibleRows);
+				var index = file.rows[lastRow].startIndex;
 				
 				return cursorMovement(function gotoLast() {
 					file.moveCaretToIndex(index);
@@ -2371,7 +2368,7 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 					for (var i=0; i<repeat; i++) {
 						file.moveCaretDown();
 					}
-					var rowLength = file.grid[file.caret.row].length;
+					var rowLength = file.rowLength(file.caret.row);
 					noEol(file);
 					
 					if(file.caret.col < lastCol && rowLength > file.caret.col) {
@@ -2391,7 +2388,7 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 					for (var i=0; i<repeat; i++) {
 						file.moveCaretUp();
 					}
-					var rowLength = file.grid[file.caret.row].length;
+					var rowLength = file.rowLength(file.caret.row);
 					noEol(file);
 					
 					if(file.caret.col < lastCol && rowLength > file.caret.col) {
@@ -2432,10 +2429,10 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 				}
 			}
 			else if(char == "l") {
-				//console.log("Move cursor right " + repeat + " steps: file.grid[file.caret.row].length=" + file.grid[file.caret.row].length + " file.caret.col=" + file.caret.col);
-				if(file.caret.col < file.grid[file.caret.row].length) {
+				//console.log("Move cursor right " + repeat + " steps: file.rowLength(file.caret.row)=" + file.rowLength(file.caret.row) + " file.caret.col=" + file.caret.col);
+				if(file.caret.col < file.rowLength(file.caret.row)) {
 					return cursorMovement(function moveCursorRight() {
-						file.moveCaretRight(file.caret, Math.min(file.grid[file.caret.row].length - file.caret.col - 1, repeat));
+						file.moveCaretRight(file.caret, Math.min(file.rowLength(file.caret.row) - file.caret.col - 1, repeat));
 						if(file.caret.eol) throw new Error("We should not move the caret to end-of-line! file.caret=" + JSON.stringify(file.caret));
 					});
 				}
@@ -2537,8 +2534,8 @@ var lastCharIndex = gridRow[gridRow.length-1].index;
 				*/
 				var startIndex = file.text.lastIndexOf(char, file.caret.index);
 				var EndIndex = file.text.indexOf(char, file.caret.index);
-				var lineStart = file.grid[file.caret.row].startIndex;
-				var lineEnd = lineStart + file.grid[file.caret.row].length;
+				var lineStart = file.rows[file.caret.row].startIndex;
+				var lineEnd = lineStart + file.rowLength(file.caret.row);
 				var caretIndex = file.caret.index;
 				if(startIndex < lineStart) return nil();
 				else if(EndIndex > lineEnd) return nil();
@@ -2794,7 +2791,7 @@ firstTimeVim = false;
 		if(option.ruler) {
 			// Show actual position line,column
 			var row = file.caret.row+1;
-			var col = file.caret.col + file.grid[row].indentationCharacters.length + 1;
+			var col = file.caret.col + file.rows[row].indentationLength + 1;
 			var str = row + "," + col;
 		}
 		else {

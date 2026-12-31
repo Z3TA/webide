@@ -54,7 +54,7 @@ unload: function unloadBiggerText() {
 			EDITOR.settings.style.fontSize = EDITOR.settings.style.fontSize * 2;
 			EDITOR.settings.gridHeight = EDITOR.settings.gridHeight * 2;
 			EDITOR.settings.gridWidth = EDITOR.settings.gridWidth * 2;
-			EDITOR.settings.leftMargin = Math.floor( (EDITOR.currentFile ? Math.log(EDITOR.currentFile.grid.length) * Math.LOG10E : 3) * EDITOR.settings.gridWidth + EDITOR.settings.gridWidth / 2);
+			EDITOR.settings.leftMargin = Math.floor( (EDITOR.currentFile ? Math.log(EDITOR.currentFile.rows.length) * Math.LOG10E : 3) * EDITOR.settings.gridWidth + EDITOR.settings.gridWidth / 2);
 			EDITOR.settings.tabSpace = EDITOR.settings.tabSpace / 2;
 			
 			if(matchHighlightFontSize) {

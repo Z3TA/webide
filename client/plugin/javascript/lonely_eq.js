@@ -50,9 +50,9 @@
 				llChar = lastChar;
 				lastChar = char;
 				
-				char = buffer[row][col].char;
+				char = buffer[row].text.charAt(col);
 				
-				if(!buffer[row][col].comment && !buffer[row][col].quote && !(file.caret.row == row)) {
+				if(!buffer[row].comment[col] && !buffer[row].quote[col] && !(file.caret.row == row)) {
 					
 					//console.log("char=" + char);
 					
@@ -115,7 +115,7 @@
 		}
 		
 		for (var i=0; i<lonely.length; i++) {
-			buffer[ lonely[i][0] ][ lonely[i][1] ].circle = true;
+			buffer[ lonely[i][0] ].circle[ lonely[i][1] ] = true;
 		}
 		
 		//console.timeEnd("lonelyeq");

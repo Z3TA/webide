@@ -95,8 +95,8 @@ return keyboard_arrows_moveRight(file, combo);
 			var selectedText = file.getSelectedText();
 			var insideQuote = caretInsideQuote(file, file.caret);
 			var currentlyAt = file.text.charAt(file.caret.index);
-			var firstSelectedChar = file.selected.length == 0 ? "" : file.selected[0].char;
-			var lastSelectedChar = file.selected.length == 0 ? "" : file.selected[file.selected.length-1].char;
+			var firstSelectedChar = file.text.charAt(file.selectionStart());
+			var lastSelectedChar = file.text.charAt(file.selectionEnd());
 			var rowText = file.rowText(file.caret.row, !file.parsed).slice(0, file.caret.col);
 
 			//console.log("keyboard_arrows_moveRight: step to next word... selectedText=" + selectedText + " insideQuote=" + insideQuote + " currentlyAt=" + currentlyAt + " firstSelectedChar=" + firstSelectedChar);
@@ -149,19 +149,11 @@ return keyboard_arrows_moveRight(file, combo);
 		for(var i=stepStart; i<=stepStop; i++) {
 			if(combo.shift) {
 				if(!caret.eol) {
-					file.select(file.grid[caret.row][caret.col], "right");
-					// Also select surrogate pairs
-					if(  UTIL.isSurrogateStart( file.grid[caret.row][caret.col].char)  ) {
-						//console.log("keyboard_arrows_moveRight: Selecting surrogate pair");
-						file.select(file.grid[caret.row][caret.col+1], "right");
-						// Also select surrogate modifier
-						if( file.grid[caret.row][caret.col+2] && UTIL.isSurrogateModifierStart(file.grid[caret.row][caret.col+2].char) ) {
-							//console.log("keyboard_arrows_moveRight: Selecting surrogate modifier (pair)");
-							file.select(file.grid[caret.row][caret.col+2], "right");
-							file.select(file.grid[caret.row][caret.col+3], "right");
-						}
+					var length = 1;
+					if( UTIL.isSurrogateStart(file.charAt(caret.row, caret.col)) ) {
+						length = UTIL.isSurrogateModifierStart(file.charAt(caret.row, caret.col+2)) ? 4 : 2;
 					}
-					
+					file.toggleSelection(caret.index, caret.index + length - 1);
 				}
 			}
 			
@@ -209,7 +201,7 @@ return keyboard_arrows_moveRight(file, combo);
 			var selectedText = file.getSelectedText();
 			var insideQuote = caretInsideQuote(file, file.caret);
 			var currentlyAt = file.text.charAt(file.caret.index-1);
-			var firstSelectedChar = file.selected.length == 0 ? "" : file.selected[file.selected.length-1].char;
+			var firstSelectedChar = file.text.charAt(file.selectionEnd());
 			var rowText = file.rowText(file.caret.row, !file.parsed).slice(file.caret.col);
 
 			for(var i=stepStop-1; i>-1; i--) {
@@ -287,27 +279,13 @@ return keyboard_arrows_moveRight(file, combo);
 		for(var i=stepStart; i<=stepStop; i++) {
 			if(combo.shift) {
 				if(caret.col > 0) {
-					file.select(file.grid[caret.row][caret.col-1], "left");
-					// Also select surrogate pairs
-					if(  UTIL.isSurrogateEnd( file.grid[caret.row][caret.col-1].char)  ) {
-						//console.log("keyboard_arrows_moveLeft: Selected a surrogate end!");
-						
-						if( UTIL.isSurrogateModifierEnd(file.grid[caret.row][caret.col-1].char) && file.grid[caret.row][caret.col-2] ) {
-							//console.log("keyboard_arrows_moveLeft: Selecting surrogate modifier");
-							file.select(file.grid[caret.row][caret.col-2], "left");
-							
-							if( file.grid[caret.row][caret.col-3] && UTIL.isSurrogateEnd(file.grid[caret.row][caret.col-3].char) && file.grid[caret.row][caret.col-4] ) {
-								//console.log("keyboard_arrows_moveLeft: Selecting surrogate (pair) after selecting modifier");
-								file.select(file.grid[caret.row][caret.col-3], "left");
-								file.select(file.grid[caret.row][caret.col-4], "left");
-							}
-						}
-						else if( UTIL.isSurrogateEnd(file.grid[caret.row][caret.col-1].char) && file.grid[caret.row][caret.col-2] ) {
-							//console.log("keyboard_arrows_moveLeft: Selecting surrogate");
-							file.select(file.grid[caret.row][caret.col-2], "left");
-						}
-						
+					var length = 1;
+					var charLeft = file.charAt(caret.row, caret.col-1);
+					if( UTIL.isSurrogateEnd(charLeft) && caret.col > 1 ) {
+						length = 2;
+						if( UTIL.isSurrogateModifierEnd(charLeft) && UTIL.isSurrogateEnd(file.charAt(caret.row, caret.col-3) || " ") && caret.col > 3 ) length = 4;
 					}
+					file.toggleSelection(caret.index - length, caret.index - 1);
 				}
 			}
 			
@@ -354,26 +332,15 @@ return keyboard_arrows_moveRight(file, combo);
 			// End the selection with the character left of the caret
 			
 			if(caret.col > 0) {
-				selectEnd = file.grid[caret.row][caret.col-1].index; // character to the left
+				selectEnd = caret.index - 1; // character to the left
 			}
-			else if(caret.col == 0) {// Caret is on the first character of the row
-				// The left character is at the end of the row above
-				if(caret.row > 0) {
-					var rowAbove = file.grid[caret.row-1];
-					
-					if(rowAbove.length > 0) {
-						selectEnd = rowAbove[rowAbove.length-1].index;
-					}
-					else {
-						selectEnd = rowAbove.startIndex;
-					}
-
-				}
-				else {
-					// The caret is on the first character on the first row
-					// Moving up will do nothing!
-					selectEnd = undefined;
-				}
+			else if(caret.row > 0) {
+				// The left character is at the end of the row above (or the start of the row if it's empty)
+				selectEnd = Math.max(file.rowStart(caret.row-1), file.rowEnd(caret.row-1) - 1);
+			}
+			else {
+				// The caret is on the first character on the first row. Moving up will do nothing!
+				selectEnd = undefined;
 			}
 		}
 		else {
@@ -389,12 +356,7 @@ return keyboard_arrows_moveRight(file, combo);
 		}
 		
 		if(selectStart !== undefined && selectEnd !== undefined) {
-			var textRange = file.createTextRange(selectStart, selectEnd);
-			
-			//textRange.pop(); // Do not select the last character
-			
-			file.select(textRange, "left");
-				
+			file.toggleSelection(selectStart, selectEnd);
 		}
 		
 		file.scrollToCaret(caret);
@@ -414,10 +376,10 @@ return keyboard_arrows_moveRight(file, combo);
 		var startRow = file.caret.row;
 		var startLevel = file.rowIndentationLevel(startRow);
 		var stepping = false;
-		for(var row=startRow; row<file.grid.length; row++) {
-			if( file.grid[row].length == 0 ) continue;
+		for(var row=startRow; row<file.rows.length; row++) {
+			if( file.rowLength(row) == 0 ) continue;
 			
-			file.select(file.grid[row]);
+			file.toggleSelection(file.rowStart(row), file.rowEnd(row));
 
 			if( stepping && file.rowIndentationLevel(row) == startLevel) break;
 
@@ -438,9 +400,9 @@ return keyboard_arrows_moveRight(file, combo);
 		var startLevel = file.rowIndentationLevel(startRow);
 		var stepping = false;
 		for(var row=startRow; row>0; row--) {
-			if( file.grid[row].length == 0 ) continue;
+			if( file.rowLength(row) == 0 ) continue;
 
-			file.select(file.grid[row], "left");
+			file.toggleSelection(file.rowStart(row), file.rowEnd(row));
 
 			if( stepping && file.rowIndentationLevel(row) == startLevel) break;
 
@@ -482,16 +444,16 @@ return keyboard_arrows_moveRight(file, combo);
 			selectStart = caret.index;
 
 			// Also select the last row if we are at it
-			if(caret.row >= file.grid.length-1) {
+			if(caret.row >= file.rows.length-1) {
 				//console.log("on last row");
 				
 				// Move caret to eof
 				caret.eof = true;
 				caret.eol = true;
-				caret.col = file.grid[caret.row].length;
+				caret.col = file.rowLength(caret.row);
 				caret.index = file.text.length;
 			}
-			//else {console.log("on row=" + caret.row + " file.grid.length=" + file.grid.length);}
+			//else {console.log("on row=" + caret.row + " file.rows.length=" + file.rows.length);}
 		}
 		else {
 			selectStart = undefined;
@@ -511,13 +473,11 @@ return keyboard_arrows_moveRight(file, combo);
 		//console.log("selectStart=" + selectStart + ", selectEnd=" + selectEnd + "");
 		
 		if(selectStart != undefined && selectEnd != undefined) {
-			var textRange = file.createTextRange(selectStart, selectEnd);
+			var from = Math.min(selectStart, selectEnd);
+			var to = Math.max(selectStart, selectEnd);
+			if(!caret.eol) to--; // Do not select the last character
 			
-			if(!caret.eol) textRange.pop(); // Do not select the last character
-			
-			//console.log("Selecting: " + JSON.stringify(textRange, null, 2));
-			
-			file.select(textRange, "right");
+			if(to >= from) file.toggleSelection(from, to);
 				
 		}
 		

@@ -71,8 +71,8 @@
 		if(file.indentationCharacters.indexOf(" ") == 0) spaces = file.indentationCharacters.length;
 		
 		var indentationMissmatchRow = -1;
-		for(var row = 0; row<file.grid.length; row++) {
-			if(file.grid[row].indentation != file.grid[row].indentationCharacters.length / spaces) {
+		for(var row = 0; row<file.rows.length; row++) {
+			if(file.rows[row].indentation != file.rows[row].indentationLength / spaces) {
 				indentationMissmatchRow = row;
 				break;
 	}
@@ -83,8 +83,8 @@
 			var no = "Leave it as is";
 			
 			confirmBox("Fix indentation in " + file.path + " ?\nLine " + (indentationMissmatchRow+1) + 
-			" has " + file.grid[row].indentation + " levels of indentation while the source file has " + 
-			UTIL.lbChars(file.grid[row].indentationCharacters), [yes, no], function (answer) {
+			" has " + file.rows[row].indentation + " levels of indentation while the source file has " + 
+			UTIL.lbChars(file.indentationCharactersOnRow(row)), [yes, no], function (answer) {
 				if(answer == yes) {
 					file.fixIndentation();
 				}
@@ -101,12 +101,12 @@
 
 		//console.time("Check indentation after fix on file update");
 		
-		for(var row = 0; row<file.grid.length; row++) {
-			if(file.grid[row].indentation != file.grid[row].indentationCharacters.length) {
-				//console.warn("row=" + row + " indentation=" + file.grid[row].indentation + " indentationCharacters=" + UTIL.lbChars(file.grid[row].indentationCharacters) + " owned=" + file.grid[row].owned);
+		for(var row = 0; row<file.rows.length; row++) {
+			if(file.rows[row].indentation != file.rows[row].indentationLength) {
+				//console.warn("row=" + row + " indentation=" + file.rows[row].indentation + " indentationCharacters=" + UTIL.lbChars(file.indentationCharactersOnRow(row)) + " owned=" + file.rows[row].owned);
 				
-				//if(showAlert) alertBox("Inconsistent indentation on line " + (row+1) + ". Expected " + file.grid[row].indentation + 
-					//" characters but there are " + file.grid[row].indentationCharacters.length + " (" + UTIL.lbChars(file.grid[row].indentationCharacters) + ")");
+				//if(showAlert) alertBox("Inconsistent indentation on line " + (row+1) + ". Expected " + file.rows[row].indentation + 
+					//" characters but there are " + file.rows[row].indentationLength + " (" + UTIL.lbChars(file.indentationCharactersOnRow(row)) + ")");
 				}
 		}
 		
@@ -130,26 +130,26 @@
 		
 		var above = -1;
 		var below = -1;
-		var current = file.grid[row].indentation;
+		var current = file.rows[row].indentation;
 		
-		if(file.grid.length == 0) {
+		if(file.rows.length == 0) {
 			throw new Error("The grid length can not be zero!");
 		}
-		else if(file.grid.length == 1) {
+		else if(file.rows.length == 1) {
 			above = current;
 			below = current;
 		}
 		else if(row == 0) {
 			above = current;
-			below = file.grid[row+1].indentation;
+			below = file.rows[row+1].indentation;
 		}
-		else if(row == (file.grid.length-1)) {
-			above = file.grid[row-1].indentation;
+		else if(row == (file.rows.length-1)) {
+			above = file.rows[row-1].indentation;
 			below = current;
 		}
 		else {
-			 above = file.grid[row-1].indentation;
-			 below = file.grid[row+1].indentation
+			 above = file.rows[row-1].indentation;
+			 below = file.rows[row+1].indentation
 		}
 		
 		if(above == -1) throw new Error("Failed to get indentation of row above (" + (row-1) + ")");
@@ -168,22 +168,22 @@
 		if(type=="linebreak") {
 			// We now "own" this new line.
 			var newRowNr = row+1;
-			file.grid[newRowNr].owned = true;
-			if(file.grid.length <= 2 && newRowNr > 0) {
-				file.grid[row].owned = true; // Also take ownership of the start row
+			file.rows[newRowNr].owned = true;
+			if(file.rows.length <= 2 && newRowNr > 0) {
+				file.rows[row].owned = true; // Also take ownership of the start row
 				}
 			return true;
 		}
 		else if(type=="text") {
 			// A bunch of text was inserted. We own this text !
 			for(var i = row; i<=file.caret.row; i++) {
-				file.grid[i].owned = true; // Take ownership because a bunch of text was inserted.
+				file.rows[i].owned = true; // Take ownership because a bunch of text was inserted.
 				}
 			return true;
 		}
 		else if(type=="insert") {
 			// A character was inserted.
-			if(file.grid[row].length == 1) file.grid[row].owned = true; // We put the first char on this line, so we now own it
+			if(file.rowLength(row) == 1) file.rows[row].owned = true; // We put the first char on this line, so we now own it
 			}
 		
 		if(!indentationBefore) return true; // For exampe when reloading from disk without changing the file
@@ -197,26 +197,26 @@
 		if(insideParsedObject(file.caret.index, file.parsed.quotes) || insideParsedObject(file.caret.index, file.parsed.comments)) return true;
 		
 		var rowIndentation = 0;
-		if(indentation.below != indentationBefore.below && file.grid.length > (row+1)) {
+		if(indentation.below != indentationBefore.below && file.rows.length > (row+1)) {
 			// Take ownership until the code block below ends
-			var currentIndentation = file.grid[row].indentation;
+			var currentIndentation = file.rows[row].indentation;
 			
-			for (var i=row+1; i<file.grid.length; i++) {
-				rowIndentation = file.grid[i].indentation;
+			for (var i=row+1; i<file.rows.length; i++) {
+				rowIndentation = file.rows[i].indentation;
 				
 				//console.log("currentIndentation=" + currentIndentation + " rowIndentation=" + rowIndentation);
 				
-				file.grid[i].owned = true;
+				file.rows[i].owned = true;
 				
 				if(rowIndentation == currentIndentation) break;
 				}
 		}
 		else if(indentation.above != indentationBefore.above && row > 0) {
-			var currentIndentation = file.grid[row].indentation;
+			var currentIndentation = file.rows[row].indentation;
 			for (var i=row-1; i>-1; i--) {
-				rowIndentation = file.grid[i].indentation;
+				rowIndentation = file.rows[i].indentation;
 				
-				file.grid[i].owned = true;
+				file.rows[i].owned = true;
 				
 				if(rowIndentation == currentIndentation) break;
 			}
@@ -227,8 +227,8 @@
 		
 		if(file.text == undefined) return true;
 		
-		for (var row=0; row<file.grid.length; row++) {
-			if(file.grid[row].owned) fixIndentation(file, row);
+		for (var row=0; row<file.rows.length; row++) {
+			if(file.rows[row].owned) fixIndentation(file, row);
 		}
 		return true; // We must return true XOR call the callback!
 	}
@@ -249,9 +249,9 @@
 		if(type=="linebreak") {
 			// We now "own" this new line. And nobody will complain if we fix indentation ...
 			var newRowNr = row+1; 
-			file.grid[newRowNr].owned = true;
-			if(file.grid.length <= 2 && newRowNr > 0) {
-				file.grid[row].owned = true; // Also take ownership of the start row
+			file.rows[newRowNr].owned = true;
+			if(file.rows.length <= 2 && newRowNr > 0) {
+				file.rows[row].owned = true; // Also take ownership of the start row
 				fixIndentation(file, row); // The line the user was on when pressing Enter
 			}
 			fixIndentation(file, newRowNr); // The new line just inserted 
@@ -261,15 +261,15 @@
 		else if(type=="text") {
 			// A bunch of text was inserted. We own this text so it's safe to fix indentation ...
 			for(var i = row; i<=file.caret.row; i++) {
-				file.grid[i].owned = true; // Take ownership because a bunch of text was inserted.
+				file.rows[i].owned = true; // Take ownership because a bunch of text was inserted.
 				fixIndentation(file, i);
 			}
 			return done();
 		}
 		else if(type=="insert") {
 			// A character was inserted.
-			if(file.grid[row].length == 1) file.grid[row].owned = true; // We put the first char on this line, so we now own it
-			if(file.grid[row].owned) fixIndentation(file, row); // Fix indentation on the row if we own it
+			if(file.rowLength(row) == 1) file.rows[row].owned = true; // We put the first char on this line, so we now own it
+			if(file.rows[row].owned) fixIndentation(file, row); // Fix indentation on the row if we own it
 		}
 
 		if(!file.parsed.blockMatch) return done();
@@ -289,16 +289,16 @@
 		if(insideParsedObject(file.caret.index, file.parsed.quotes) || insideParsedObject(file.caret.index, file.parsed.comments)) return done();
 		
 		var rowIndentation = 0;
-		if(indentation.below != indentationBefore.below && file.grid.length > (row+1)) {
+		if(indentation.below != indentationBefore.below && file.rows.length > (row+1)) {
 			// Take ownership and fix indentation until the code block below ends
-			var currentIndentation = file.grid[row].indentation;
+			var currentIndentation = file.rows[row].indentation;
 			
-			for (var i=row+1; i<file.grid.length; i++) {
-				rowIndentation = file.grid[i].indentation;
+			for (var i=row+1; i<file.rows.length; i++) {
+				rowIndentation = file.rows[i].indentation;
 				
 				//console.log("currentIndentation=" + currentIndentation + " rowIndentation=" + rowIndentation);
 				
-				file.grid[i].owned = true;
+				file.rows[i].owned = true;
 				fixIndentation(file, i);
 				
 				if(rowIndentation == currentIndentation) break;
@@ -307,11 +307,11 @@
 		}
 		else if(indentation.above != indentationBefore.above && row > 0) {
 			// Fix indentation until the code block above ends
-			var currentIndentation = file.grid[row].indentation;
+			var currentIndentation = file.rows[row].indentation;
 			for (var i=row-1; i>-1; i--) {
-				rowIndentation = file.grid[i].indentation;
+				rowIndentation = file.rows[i].indentation;
 				
-				file.grid[i].owned = true;
+				file.rows[i].owned = true;
 				fixIndentation(file, i);
 				
 				if(rowIndentation == currentIndentation) break;
@@ -333,16 +333,12 @@
 		
 		//console.log("Fixing indentation on row=" + row);
 		
-		var grid = file.grid,
-		gridRow = grid[row],
-		currentIndentationCharacters = gridRow.indentationCharacters,
+		var currentIndentationCharacters = file.indentationCharactersOnRow(row),
 		defaultIndentationCharacters = file.indentation,
 		shouldHaveIndentationCharacters = "",
-		indentation = gridRow.indentation,
-		charactersToRemove = 0,
-		charactersToAdd = 0,
+		indentation = file.rows[row].indentation,
 		totalCharactersAdded = 0,
-		index = gridRow.startIndex;
+		index = file.rows[row].startIndex;
 		
 		var rowText = file.rowText(row).trim();
 		if(rowText == "") return; // Don't touch lines that only has white space!
@@ -359,42 +355,10 @@
 			//console.log("fixIndentation: Same characters!");
 			return; // Do nothing 
 		}
-		else if(currentIndentationCharacters.length == shouldHaveIndentationCharacters.length) {
-			//console.log("fixIndentation: Same character length! replacing.");
-			// We only have to replace them!
-			gridRow.indentationCharacters = shouldHaveIndentationCharacters;
-		}
 		else {
-			//console.log("fixIndentation: Updating characters...");
+			totalCharactersAdded = shouldHaveIndentationCharacters.length - currentIndentationCharacters.length;
 			
-			// We'll remove the current characters and add the new ones
-			charactersToRemove = currentIndentationCharacters.length;
-			charactersToAdd = shouldHaveIndentationCharacters.length;
-			totalCharactersAdded = charactersToAdd - charactersToRemove;
-			
-			gridRow.indentationCharacters = shouldHaveIndentationCharacters;
-			
-			// Remove
-			//file.text = file.text.substr(0, index-charactersToRemove) + file.text.substring(index, file.text.length);
-			
-			// Remove and add
-			file.text = file.text.substr(0, index-charactersToRemove) + gridRow.indentationCharacters + file.text.substring(index, file.text.length);
-			
-			
-			// Update indexes
-			for(var i=row; i<grid.length; i++) {
-				grid[i].startIndex += totalCharactersAdded;
-				
-				for(var j=0; j<grid[i].length; j++) {
-					
-					//console.log("grid[" + i + "][" + j + "]=" + grid[i][j]);
-					
-					grid[i][j].index += totalCharactersAdded;
-				}
-			}
-			
-			// Update caret index
-			if(file.caret.row >= row) file.caret.index += totalCharactersAdded;
+			file.setIndentationCharacters(row, shouldHaveIndentationCharacters);
 			
 			// Update index's for parsed data
 			var parsed = file.parsed;
@@ -502,7 +466,7 @@
 			// Note: Only rows that we own will be indentatated
 			EDITOR.mock("keydown", {charCode: 46}); // Press delete
 			EDITOR.mock("typing", '{'); // Re-enter the angel bracket, this should take ownership of the whole block
-			UTIL.assert(file.grid[2].owned, true);
+			UTIL.assert(file.rows[2].owned, true);
 			
 			file.moveCaretDown();
 			file.moveCaretDown();
@@ -511,11 +475,11 @@
 			
 			// Note: The indentation characters are not inserted until the file is saved!
 			
-			UTIL.assert(file.grid[0].indentation, 0);
-			UTIL.assert(file.grid[1].indentation, 1);
-			UTIL.assert(file.grid[2].indentation, 2); // Empty line
-			UTIL.assert(file.grid[3].indentation, 2);
-			UTIL.assert(file.grid[4].indentation, 2); // Empty line
+			UTIL.assert(file.rows[0].indentation, 0);
+			UTIL.assert(file.rows[1].indentation, 1);
+			UTIL.assert(file.rows[2].indentation, 2); // Empty line
+			UTIL.assert(file.rows[3].indentation, 2);
+			UTIL.assert(file.rows[4].indentation, 2); // Empty line
 			
 			EDITOR.deleteFile(file.path, function() {
 				EDITOR.saveFile(file, file.path, function(err, path) {
@@ -524,11 +488,11 @@
 					// The indentation characters have now been inserted
 					// Make sure no empty lines have been modified!
 					
-					UTIL.assert(file.grid[0].indentationCharacters.length, 0);
-					UTIL.assert(file.grid[1].indentationCharacters.length, file.indentation.length*1);
-					UTIL.assert(file.grid[2].indentationCharacters.length, 1); // Empty line, but there was a tab in the source!
-					UTIL.assert(file.grid[3].indentationCharacters.length, file.indentation.length*2);
-					UTIL.assert(file.grid[4].indentationCharacters.length, 0); // Empty line
+					UTIL.assert(file.rows[0].indentationLength, 0);
+					UTIL.assert(file.rows[1].indentationLength, file.indentation.length*1);
+					UTIL.assert(file.rows[2].indentationLength, 1); // Empty line, but there was a tab in the source!
+					UTIL.assert(file.rows[3].indentationLength, file.indentation.length*2);
+					UTIL.assert(file.rows[4].indentationLength, 0); // Empty line
 					
 					EDITOR.closeFile(path);
 					
@@ -537,11 +501,11 @@
 					setTimeout(function() {
 						EDITOR.openFile(path, function(err, file) {
 							
-							UTIL.assert(file.grid[0].indentationCharacters.length, 0);
-							UTIL.assert(file.grid[1].indentationCharacters.length, file.indentation.length*1);
-							UTIL.assert(file.grid[2].indentationCharacters.length, 1); // Empty line, but there was a tab in the source!
-							UTIL.assert(file.grid[3].indentationCharacters.length, file.indentation.length*2);
-							UTIL.assert(file.grid[4].indentationCharacters.length, 0); // Empty line
+							UTIL.assert(file.rows[0].indentationLength, 0);
+							UTIL.assert(file.rows[1].indentationLength, file.indentation.length*1);
+							UTIL.assert(file.rows[2].indentationLength, 1); // Empty line, but there was a tab in the source!
+							UTIL.assert(file.rows[3].indentationLength, file.indentation.length*2);
+							UTIL.assert(file.rows[4].indentationLength, 0); // Empty line
 							
 							EDITOR.closeFile(file);
 							
@@ -601,7 +565,7 @@
 				EDITOR.saveFile(file, file.path, function(err, path) {
 					if(err) throw err;
 					
-					UTIL.assert(file.grid[3].indentationCharacters.length, 2);
+					UTIL.assert(file.rows[3].indentationLength, 2);
 					
 					EDITOR.closeFile(path);
 					
@@ -609,7 +573,7 @@
 					setTimeout(function() {
 						EDITOR.openFile(path, function(err, file) {
 							
-							UTIL.assert(file.grid[3].indentationCharacters.length, 2);
+							UTIL.assert(file.rows[3].indentationLength, 2);
 							
 							EDITOR.closeFile(file);
 							

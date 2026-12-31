@@ -347,9 +347,9 @@ function parseFile(file, options) {
 }
 
 function updateGridIndentation(file, indents) {
-	if(!file.grid) return;
+	if(!file.rows) return;
 	for(var ri = 0; ri < indents.length; ri++) {
-		if(file.grid[ri]) file.grid[ri].indentation = indents[ri];
+		if(file.rows[ri]) file.rows[ri].indentation = indents[ri];
 	}
 }
 

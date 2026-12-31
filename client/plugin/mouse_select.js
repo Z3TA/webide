@@ -90,7 +90,7 @@ if(!EDITOR.currentFile || !caret) {
 			
 			file.removeHighlights();
 
-		//console.log("mouseSelect: direction=" + direction + " lastDirection=" + lastDirection + " keyboardCombo.sum=" + keyboardCombo.sum + " oldCaretEol=" + oldCaretEol + " caret=" + JSON.stringify(caret) + " file.selected.length=" + file.selected.length);
+		//console.log("mouseSelect: direction=" + direction + " lastDirection=" + lastDirection + " keyboardCombo.sum=" + keyboardCombo.sum + " oldCaretEol=" + oldCaretEol + " caret=" + JSON.stringify(caret) + " selectedCharacters=" + selectedCharacters(file));
 			
 			if(direction == "down") {
 			startSelecting(file, caret);
@@ -208,7 +208,7 @@ if(!EDITOR.currentFile || !caret) {
 				//console.log("mouseSelect: It's a double click!");
 					
 					// When you double click in the margin, the whole line should be selected
-					if(caret.col==0 && file.grid[caret.row].length > 0 && mouseX < EDITOR.settings.leftMargin * 0.85) {
+					if(caret.col==0 && file.rowLength(caret.row) > 0 && mouseX < EDITOR.settings.leftMargin * 0.85) {
 						selectWholeLine();
 					//console.log("calling makeSelection");
 						makeSelection(file, caret, false);
@@ -261,12 +261,12 @@ if(!EDITOR.currentFile || !caret) {
 			
 		
 		function selectWholeLine() {
-			startIndex = file.grid[caret.row].startIndex;
+			startIndex = file.rows[caret.row].startIndex;
 			if(caret.eol) {
 				endIndex = startIndex;
 			}
 			else {
-				endIndex = file.grid[caret.row][  file.grid[caret.row].length-1  ].index + 1;
+				endIndex = file.rowEnd(caret.row);
 			}
 		}
 		
@@ -392,18 +392,12 @@ if(!EDITOR.currentFile || !caret) {
 			//console.log("mouseSelect: makeSelection: Making selection from " + start + " to " + end + "")
 			
 			// Select the text
-			var textRange = file.createTextRange(start, end);
-			
 			if(!rightCaretEol && pop) {
 				// Do not select the last character (the caret is on)
-				
-				//console.warn("mouseSelect: makeSelection: POPPING! rightCaretEol=" + rightCaretEol + " pop=" + pop);
-				
-				textRange.pop();
+				end--;
 			}
-			//else console.log("mouseSelect: makeSelection: not popping because rightCaretEol=" + rightCaretEol + " and pop=" + pop);
-
-			file.select(textRange);
+			
+			if(end >= start) file.select(start, end);
 			
 			//file.caret = caret;
 			
@@ -416,7 +410,7 @@ if(!EDITOR.currentFile || !caret) {
 		}
 		else if(Math.sqrt(  Math.pow(mouseX-oldMouseX, 2)  +  Math.pow(mouseY-oldMouseY, 2)  ) > distSelfSelect) {
 			// Select the current caret
-			file.select(file.grid[caret.row][caret.col]);
+			file.select(caret.index);
 			//console.log("mouseSelect: makeSelection: Select the current caret=" + file.getSelectedText() );
 			EDITOR.renderNeeded();
 		}
@@ -431,9 +425,9 @@ if(!EDITOR.currentFile || !caret) {
 		/*
 		EDITOR.addRender(select_render);
 		
-		console.log("indentation=" + file.grid[caret.row].indentation);
+		console.log("indentation=" + file.rows[caret.row].indentation);
 		
-		mouseStartX = (caret.col - file.startColumn + file.grid[caret.row].indentation * EDITOR.settings.tabSpace ) * EDITOR.settings.gridWidth + EDITOR.settings.leftMargin;
+		mouseStartX = (caret.col - file.startColumn + file.rows[caret.row].indentation * EDITOR.settings.tabSpace ) * EDITOR.settings.gridWidth + EDITOR.settings.leftMargin;
 		mouseStartY = (caret.row - file.startRow + 1) * EDITOR.settings.gridHeight + EDITOR.settings.topMargin;
 		
 
@@ -640,6 +634,12 @@ if(!EDITOR.currentFile || !caret) {
 	
 	
 	// TEST-CODE-START
+
+	function selectedCharacters(file) {
+		// Not counting line breaks
+		return file.getSelectedText().replace(/\r|\n/g, "").length;
+	}
+
 	
 	EDITOR.addTest(false, function popWhenShiftSelectingRight(callback) {
 		EDITOR.openFile("popWhenShiftSelectingRight.txt", 'abcdef\n', function(err, file) {
@@ -660,7 +660,7 @@ if(!EDITOR.currentFile || !caret) {
 			mouseSelect(mouseX, mouseY, caret, "down", button, target, keyboardCombo, {type: "mousedown"});
 			mouseSelect(mouseX, mouseY, caret, "up", button, target, keyboardCombo, {type: "mouseup"});
 			
-			if(file.selected.length != 2) throw new Error('Expected "bc" to be selected! file.selected.length=' + file.selected.length + " ");
+			if(selectedCharacters(file) != 2) throw new Error('Expected "bc" to be selected! file.selected.length=' + file.selected.length + " ");
 			
 			// Also select "de"
 			file.moveCaret(1);
@@ -670,7 +670,7 @@ if(!EDITOR.currentFile || !caret) {
 			
 			// Bug: "f" gets added to the selection
 			
-			if(file.selected.length != 4) throw new Error('Expected "bcde" to be selected! file.selected.length=' + file.selected.length);
+			if(selectedCharacters(file) != 4) throw new Error('Expected "bcde" to be selected! file.selected.length=' + file.selected.length);
 			
 			EDITOR.closeFile(file.path);
 			callback(true);
@@ -700,7 +700,7 @@ if(!EDITOR.currentFile || !caret) {
 			mouseSelect(100, 110, caret, "down", button, target, keyboardCombo, {type: "mousedown"});
 			mouseSelect(100, 110, caret, "up", button, target, keyboardCombo, {type: "mouseup"});
 			
-			if(file.selected.length != 3) throw new Error('Expected "def" to be selected! file.selected.length=' + file.selected.length);
+			if(selectedCharacters(file) != 3) throw new Error('Expected "def" to be selected! file.selected.length=' + file.selected.length);
 			
 			
 			var caret = file.createCaret(0);
@@ -710,7 +710,7 @@ if(!EDITOR.currentFile || !caret) {
 			
 			// Bug: The last character f is dropped
 			
-			if(file.selected.length != 6) throw new Error("Expected all characters to be selected! file.selected.length=" + file.selected.length);
+			if(selectedCharacters(file) != 6) throw new Error("Expected all characters to be selected! file.selected.length=" + file.selected.length);
 			
 			EDITOR.closeFile(file.path);
 			callback(true);
@@ -747,7 +747,7 @@ if(!EDITOR.currentFile || !caret) {
 			mouseSelectMouseMove(x2, y2, target);
 			mouseSelect(x2, y2, caret2, "up"  , button, target, {sum: 0}, {type: "mouseup"});
 
-			if(file.selected.length != 15) throw new Error('Expected everything to be selected! file.selected.length=' + file.selected.length);
+			if(selectedCharacters(file) != 15) throw new Error('Expected everything to be selected! file.selected.length=' + file.selected.length);
 
 			var selectedText = file.getSelectedText();
 

@@ -71,7 +71,7 @@
 		if(character != "m") return true;
 		if(file.caret.col == 0) return true;
 
-		var leftChar = file.grid[file.caret.row][file.caret.col-1].char;
+		var leftChar = file.charAt(file.caret.row, file.caret.col-1);
 		if(leftChar == "p") var goback = 2;
 		else if(leftChar == "x") var goback = 3;
 		else return true;
@@ -79,7 +79,7 @@
 		var nrStr = "";
 		var reNr = /\d|\.|\,/;
 		for(var i=file.caret.col-goback, char=""; i>0; i--) {
-			char = file.grid[file.caret.row][i].char;
+			char = file.charAt(file.caret.row, i);
 			if(char.match(reNr)) {
 				nrStr = char + nrStr;
 			}
@@ -152,7 +152,7 @@
 
 			for(var col=0; col<buffer[row].length; col++) {
 				lastChar = char;
-				char = buffer[row][col].char;
+				char = buffer[row].text.charAt(col);
 
 				// Ignore comments
 				if( inComment && char == "/" && lastChar == "*" ) {
@@ -197,11 +197,11 @@
 						// Missing semicolon !?
 						for(var r=row-1; r>0; r--) {
 							if(buffer[r].length > 0) {
-								if( buffer[r][ buffer[r].length-1 ].char == "}" || buffer[r][ buffer[r].length-1 ].char == "{" ) continue;
+								if( buffer[r].text.charAt(buffer[r].length-1) == "}" || buffer[r].text.charAt(buffer[r].length-1) == "{" ) continue;
 
 								if( r== file.caret.row ) break; // Don't show the red circle if the caret is on the line
 
-								buffer[r][ buffer[r].length-1 ].circle = true;
+								buffer[r].circle[ buffer[r].length-1 ] = true;
 								break;
 							}
 						}
@@ -211,7 +211,7 @@
 
 					if(cssRule.indexOf( word.trim() ) == -1) {
 						for(var i=0; i<word.length && i < buffer[row].length; i++) {
-							buffer[row][i].wave = true;
+							buffer[row].wave[i] = true;
 						}
 					}
 					word = "";
@@ -533,17 +533,23 @@
 
 	// TEST-CODE-START
 
+	function renderRows(file, maxColumns) {
+		var buffer = [];
+		for(var row=0; row<file.rows.length; row++) buffer.push(file.renderRow(row, maxColumns));
+		return buffer;
+	}
+
 	EDITOR.addTest(false, function testCssParser(callback) {
 		EDITOR.openFile("testCssRuleWithComment.css", 'body {\n/* comment */\nborder: 1px solid red;\nlatcholajban: 3rem;\nbackground-image: url("data:image/svg+xml;base64,...");\n}\n', function (err, file) {
 			if(err) throw err;
 
 			var maxColumns = 100;
 			var startRow = 0;
-			var buffer = checkCssRules(file.grid, file, startRow, maxColumns);
+			var buffer = checkCssRules(renderRows(file, maxColumns), file, startRow, maxColumns);
 
-			if(buffer[2][0].wave === true) throw new Error("Expected line 3 to be valid CSS!\n" + JSON.stringify(buffer, null, 2));
-			if(buffer[3][0].wave !== true) throw new Error("Expected line 4 to NOT be valid CSS!\n" + JSON.stringify(buffer, null, 2));
-			if(buffer[4][0].wave === true) throw new Error("Expected line 5 to be valid CSS!\n" + JSON.stringify(buffer, null, 2));
+			if(buffer[2].wave[0] === true) throw new Error("Expected line 3 to be valid CSS!\n" + JSON.stringify(buffer, null, 2));
+			if(buffer[3].wave[0] !== true) throw new Error("Expected line 4 to NOT be valid CSS!\n" + JSON.stringify(buffer, null, 2));
+			if(buffer[4].wave[0] === true) throw new Error("Expected line 5 to be valid CSS!\n" + JSON.stringify(buffer, null, 2));
 
 			EDITOR.closeFile(file);
 			callback(true);
@@ -557,9 +563,9 @@
 
 			var maxColumns = 100;
 			var startRow = 0;
-			var buffer = checkCssRules(file.grid, file, startRow, maxColumns);
+			var buffer = checkCssRules(renderRows(file, maxColumns), file, startRow, maxColumns);
 
-			if(buffer[2][0].wave !== true) throw new Error("Expected line 3 to have invalid CSS!\n" + JSON.stringify(buffer, null, 2));
+			if(buffer[2].wave[0] !== true) throw new Error("Expected line 3 to have invalid CSS!\n" + JSON.stringify(buffer, null, 2));
 
 			EDITOR.closeFile(file);
 			callback(true);

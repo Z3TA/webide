@@ -55,7 +55,7 @@
 		
 		//console.log("Starting animation on row=" + row + " col=" + col);
 		
-		var indentation = file.grid[row].indentation;
+		var indentation = file.rows[row].indentation;
 		var indentationWidth = indentation * EDITOR.settings.tabSpace;
 		
 		var startRow = file.startRow;

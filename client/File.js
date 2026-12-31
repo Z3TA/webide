@@ -118,8 +118,8 @@ var File; // File object is global
 		}
 		// TEST-CODE-END
 
-		file.selected = []; // Selected text boxes
-		file.highlighted = []; // Highlighted text boxes
+		file.selected = []; // Selected ranges {start, end}
+		file.highlighted = []; // Highlighted ranges {start, end}
 		
 		
 		
@@ -131,44 +131,28 @@ var File; // File object is global
 			while(file.text.charAt(file.text.length-1) == "\t") file.text = file.text.slice(0, file.text.length-1);
 		}
 		
-		//console.log("Gonna create the grid for file.path=" + file.path);	
-		file.grid = file.createGrid();
-		
-		var checkGridError = null;
+		file.styles = {};
+		file.createRows();
+
+		var checkRowsError = null;
 		try {
-			file.checkGrid(); // Sanity check
+			file.checkRows(); // Sanity check
 		}
 		catch(err) {
-			checkGridError = err;
+			checkRowsError = err;
 		}
-		
-		// A splitted emty string will always become one item in an array. So if the file is empty: file.grid.length will be 1
-		file.totalRows = file.grid.length-1; // Only big files use this!
+
+		file.totalRows = file.rows.length-1; // Only big files use this!
 		if(file.isBig) file.totalRows = -1; // Leaving it to loadFilePart() to find totalRows
-		
-		var checkCaretError = null;
-		try {
-			file.caret = file.createCaret(0,0,0); // Create the caret, even if it's a stream
-		}
-		catch(err) {
-			checkCaretError = err;
-			// We failed to create the caret, so create a caret manually
-			if(checkGridError) {
-				//console.warn("Problem creating grid and placing caret in file.path=" + path);
-				file.text = file.text.trim();
-				if(file.text.length == 0) file.caret = {index: 0, row: 0, col: 0, eol: true, eof: true};
-				else file.caret = {index: 0, row: 0, col: 0, eol: false, eof: false};
-			}
-			else file.caret = {index: 0, row: 0, col: 0, eol: (file.grid[0].length > 0 ? false : true), eof: (file.grid.length > 0 ? false : true)};
-		}
-		
-		
+
+		file.caret = file.createCaret(0,0,0); // Create the caret, even if it's a stream
+
 		if(file.isBig) {
 			file.disableParsing = true; // Do not parse big files
 			file.fullAutoIndentation = false; // Again, don't try to parse it
 			file.loadFilePart(file.partStartRow, function filePartLoaded() {
 				
-				if(callback) callback(checkGridError || checkCaretError);
+				if(callback) callback(checkRowsError);
 				
 			});
 			
@@ -179,7 +163,7 @@ var File; // File object is global
 			// A: Callback needs to be called *after* new File constructor has returned!
 			// (otherwise the variable that new File will be assigned to will still be undefined when the callback functions runs) 
 			if(callback) setTimeout(function newFileConstructorFinished() {
-				callback(checkGridError || checkCaretError);
+				callback(checkRowsError);
 			}, 0);
 			
 		}
@@ -210,61 +194,96 @@ var File; // File object is global
 		return fullAutoIndentation;
 	}
 
+
+	File.prototype.createRows = function() {
+		/*
+			file.text is the only copy of the file content. file.rows is an index of the lines:
+			startIndex: index of the first visible character on the row (after the hidden indentation)
+			indentationLength: number of white space characters hidden before startIndex (only with fullAutoIndentation)
+			indentation: indentation level, set by parsers
+			owned: whether the indentation on the row can be changed automatically
+		*/
+		var file = this;
+		var text = file.text;
+		var lbChar = file.lineBreak.charAt(file.lineBreak.length-1);
+		var rows = [];
+		var lineStart = 0;
+
+		while(true) {
+			var hidden = countIndentation(file, text, lineStart);
+			rows.push({startIndex: lineStart + hidden, indentationLength: hidden, indentation: 0, owned: false});
+			var lb = text.indexOf(lbChar, lineStart);
+			if(lb == -1) break;
+			lineStart = lb + 1;
+		}
+
+		file.rows = rows;
+		file.parsed = null; // Reset the parsed data to force another parse
+	}
+
+	File.prototype.rowStart = function(row) {
+		// Index of the first visible character on the row
+		return this.rows[row].startIndex;
+	}
+
+	File.prototype.rowEnd = function(row) {
+		// Index of the line break after the row (or text.length on the last row)
+		var file = this;
+		var next = file.rows[row+1];
+		return next ? next.startIndex - next.indentationLength - file.lineBreak.length : file.text.length;
+	}
+
+	File.prototype.rowLength = function(row) {
+		// Number of visible characters on the row (not including the hidden indentation)
+		return this.rowEnd(row) - this.rows[row].startIndex;
+	}
+
+	File.prototype.charAt = function(row, col) {
+		// Returns "" if there is no character on row,col
+		var file = this;
+		if(col < 0 || col >= file.rowLength(row)) return "";
+		return file.text.charAt(file.rows[row].startIndex + col);
+	}
+
+	File.prototype.indentationCharactersOnRow = function(row) {
+		var file = this;
+		var r = file.rows[row];
+		return file.text.substring(r.startIndex - r.indentationLength, r.startIndex);
+	}
+
 	File.prototype.whiteSpaceOnRow = function(row) {
 		var file = this;
 
 		if(row == undefined) row = file.caret.row;
+		assertRow(file, row);
 
-		if(row < 0) throw new Error("row=" + row + " less then zero");
-		if(row >= file.grid.length) throw new Error("File.rowText: row=" + row + " can not be more or equal to file.grid.length=" + file.grid.length);
+		var r = file.rows[row];
+		var end = file.rowEnd(row);
+		var i = r.startIndex;
+		while(i < end && (file.text.charAt(i) == " " || file.text.charAt(i) == "\t")) i++;
 
-		var whiteSpace = file.grid[row].indentationCharacters;
-
-		if(whiteSpace) return whiteSpace;
-
-		var start = file.grid[row].startIndex;
-		var end = start + file.grid[row].length;
-		var reSpace = /\s/;
-		for(var i=start; i<end ; i++) {
-
-			//console.log( "whiteSpaceOnRow: i=" + i + " text=" + UTIL.lbChars(file.text[i]) + " match?" + (!!file.text[i].match(reSpace)) );
-
-			if(file.text[i].match(reSpace)) whiteSpace += file.text[i];
-			else break;
-		}
-
-		return whiteSpace;
+		return file.text.substring(r.startIndex - r.indentationLength, i);
 	}
 
 	File.prototype.rowText = function(row, includeIndentationCharacters) {
-		var file = this;
-		
 		// Returns the characters on that row
-		
+		var file = this;
+
 		if(row == undefined) row = file.caret.row;
-		//if(row == undefined) throw new Error("First argument row=" + row + " in File.rowText() need to be specified!");
-		
-		if(includeIndentationCharacters == undefined) includeIndentationCharacters = true; // Including indentation characters!
-		
-		// No need to check row because it will throw an error anyway if it's "wrong". But this gives friendlier error:
-		if(row < 0) throw new Error("row=" + row + " less then zero");
-		if(row >= file.grid.length) throw new Error("File.rowText: row=" + row + " can not be more or equal to file.grid.length=" + file.grid.length);
-		
-		var txt = "";
-		
-		if(includeIndentationCharacters) txt = txt + file.grid[row].indentationCharacters;
-		
-		for(var col=0; col<file.grid[row].length; col++) {
-			txt = txt + file.grid[row][col].char;
-		}
-		return txt;
+		if(includeIndentationCharacters == undefined) includeIndentationCharacters = true;
+		assertRow(file, row);
+
+		var r = file.rows[row];
+		var start = includeIndentationCharacters ? r.startIndex - r.indentationLength : r.startIndex;
+
+		return file.text.substring(start, file.rowEnd(row));
 	}
 
 	/*
 		File.rowLength = function rowLength(row) {
 		var file = this;
 		if(row == undefined) row = file.caret.row;
-		return file.grid[row].length;
+		return file.rowLength(row);
 		}
 	*/
 	
@@ -345,425 +364,111 @@ var File; // File object is global
 	}
 	
 	
+
 	File.prototype.createCaret = function(index, row, col) {
 		var file = this;
-		
-		/*
-			Returns a valid caret position
-			
-			16259=102| 16260=117| 16261=110| 16262=99| 16263=116| 16264=105| 16265=111| 16266=110| 16267=76| 16268=105| 16269=115| 16270=116| 16271=87| 16272=114| 16273=97| 16274=112| 16275=46| 16276=115|
-			
-			Creating caret at index=16265 row=675 col=0
-			grid[675].length=0
-			grid[675].startIndex=16329
-			
-			Character "o" (111) at the caret.index=16265, should be either a Line Feed (10) or Carriage return (13) when caret.eol = true and not caret.eof=true
-			File size=36411 rows=1464
-			
-		*/
-		
+
+		// Returns a valid caret position
+
 		if(row != undefined) row = parseInt(row);
 		if(col != undefined) col = parseInt(col);
-		
-		var grid = file.grid;
+
+		var rows = file.rows;
 		var caret = {index: index, row: row, col: col, eol: false, eof: false};
-		
-		//console.log("File:createCaret index=" + index + " row=" + row + " col=" + col + " grid.length=" + grid.length);
 
 		if(index != undefined) {
-			if(index > 0) file.checkGrid(); // Check the grid for errors
-		}
-		
-		if(grid.length == 0) {
-			//console.log("File:createCaret: The file has no rows! grid.length=" + grid.length);
-			// The file has no rows! But it can still have text, like white space
-			// Caret can only be at index=file.text.length, row=0, col=0
-			
-			// Make sure I know what I'm doing ...
-			if(index != undefined) {
-				// Index must be file.text.length
-				if(index != file.text.length) throw new Error("Index needs to be text.length=" + file.text.length + " when grid.length=" + grid.length);
-			}
-			
-			if(row != undefined) {
-				if(row !== 0) throw new Error("row=" + row + " must be 0 when grid.length=" + grid.length);
-			}
-			
-			if(col != undefined) {
-				if(col !== 0) throw new Error("col=" + col + " must be 0 when grid.length=" + grid.length);
-			}
-			
-			caret.index = file.text.length;
-			caret.row = 0;
-			caret.col = 0;
-			caret.eol = true;
-			caret.eof = true;
-			
-			//return caret;
-		}
-		else if(index == undefined && row == undefined && col == undefined) {
-			//console.log("File:createCaret: We got nothing: index=" + index + " row=" + row + " col=" + col + " ");
-			placeCaretAtFirstRowWithTextOrEof();
-		}
-		else if(index == undefined && row != undefined && col != undefined) {
-			//console.log("File:createCaret: We have row=" + row + " and col=" + col + ", but not index=" + index);
-			if(isNaN(row)) {
-				throw new Error("row=" + row + " is not a number!");
-			}
-			else if(row < 0) {
-				throw new Error("row=" + row + " < 0");
-			}
-			else if(row >= grid.length) {
-				throw new Error("row=" + row + " >= grid.length=" + grid.length);
-			}
-			else if(isNaN(col)) {
-				throw new Error("col=" + col + " is not a number!");
-			}
-			else if(col < 0) {
-				throw new Error("col=" + col + " < 0");
-			}
-			else if(col > grid[row].length) {
-				throw new Error("col=" + col + " > grid[" + row + "].length=" + grid[row].length);
-			}
-			else {
-				caret.index = file.getIndexFromRowCol(row, col);
-				caret.row = row;
-				caret.col = col;
-				
-				if(col == grid[row].length) {
-					caret.eol = true;
-					
-					if(row == (grid.length-1)) caret.eof = true;
-				}
-				// Default caret.eol and caret.eof is false!
-			}
-		}
-		else if(index == undefined && row != undefined) {
-			//console.log("File:createCaret: We have only the row=" + row + " ! index=" + index + " col=" + col);
-			if(isNaN(row)) {
-				throw new Error("row=" + row + " is not a number!");
-			}
-			else if(row < 0) {
-				throw new Error("row=" + row + " < 0");
-			}
-			else if(row >= grid.length) {
-				throw new Error("File:createCaret: row=" + row + " >= grid.length=" + grid.length + " file.isBig=" + file.isBig);
-			}
-			else {
-				// Place the caret on that row
-				caret.index = grid[row].startIndex;
-				caret.row = row;
-				caret.col = 0;
-				
-				if(grid[row].length == 0) caret.eol = true;
-				
-				if(grid[row].length == 0 && row == (grid.length-1)) caret.eof = true;
-				
-			}
-		}
-		else if(index == undefined && col != undefined) {
-			//console.log("File:createCaret: We have only the col=" + col + " ! index=" + index + " row=" + row);
-			if(isNaN(col)) {
-				throw new Error("col=" + col + " is not a number!");
-			}
-			else if(col < 0) {
-				throw new Error("col=" + col + " < 0");
-			}
-			else {
-				if(col == 0) {
-					placeCaretAtFirstRowWithTextOrEof();
-				}
-				else {
-					// Find a row with at least col characters
-					var r = 0;
-					while(r < grid.length) {
-						if(grid[r].length >= col) break;
-						r++;
-					}
-					if(r == grid.length) {
-						// Place caret at EOF
-						r--;
-						caret.index = file.text.length;
-						caret.row = r;
-						caret.col = grid[r].length;
-						caret.eol = true;
-						caret.eof = true;
-					}
-					else {
-						caret.index = file.getIndexFromRowCol(r, col);
-						caret.row = r;
-						caret.col = col;
-						
-						if(col == grid[r].length) caret.eol = true;
-						
-					}
-					
-				}
-			}
-			
-		}
-		else {
-			//console.log("File:createCaret: We have only index=" + index + " ! row=" + row + " col=" + col + "");
-			if(isNaN(index)) {
-				throw new Error("Index is not a number!");
-			}
-			else {
-				//console.log("Placing new caret at index=" + index + " (character=" + file.text.charAt(index) + " charCode=" + file.text.charCodeAt(index) + ")");
-				
-				caret = file.moveCaretToIndex(index, caret);
-			}
-		}
-		
-		//console.log("Creating caret at index=" + caret.index + " row=" + caret.row + " col=" + caret.col + " eol=" + caret.eol + " eof=" + caret.eof + " grid.length=" + grid.length);
-		//console.log(UTIL.getStack("creating caret"));
-		
-		// Sanity check if we got it right
-		if(caret.index == undefined) {
-			throw new Error("caret.index=" + caret.index + " is undefined!");
-		}
-		
-		if(caret.row == undefined) {
-			throw new Error("caret.row=" + caret.row + " is undefined!");
-		}
-		
-		if(caret.col == undefined) {
-			throw new Error("caret.col=" + caret.col + " is undefined!");
-		}
-		
-		if(grid.length < caret.row) {
-			throw new Error("Row " + caret.row + " is higher then last row=" + grid.length + "");
-		}
-		
-		if(grid[caret.row].length < caret.col) {
-			throw new Error("Caret col=" + caret.col + " is higher then available columns on row " + caret.row + ", witch is " + grid[row].length + "");
+			if(isNaN(index)) throw new Error("Index is not a number!");
+			return file.moveCaretToIndex(index, caret);
 		}
 
-		if(caret.row < 0) {
-			throw new Error("Caret row=" + caret.row + " must be higher then zero!");
-		}
-		
-		if(caret.col < 0) {
-			throw new Error("Caret col=" + caret.col + " must be higher then zero!");
-		}
-		
-		//console.log("grid[" + caret.row + "].length=" + grid[caret.row].length);
-		//console.log("grid[" + caret.row + "].startIndex=" + grid[caret.row].startIndex);
-		
-		// Check if we got eol & eof right ...
-		if(caret.col == grid[caret.row].length) {
-			if(caret.eol != true) throw new Error("caret.eol=" + caret.eol + " should be true when caret.col=" + caret.col + " == grid[" + caret.row + "].length=" + grid[caret.row].length);
-			//caret.eol = true;
-			
-			if(caret.index == file.text.length) {
-				if(caret.eof != true) throw new Error("caret.eof=" + caret.eof + " should be true when caret.col=" + caret.col + " == grid[" + caret.row + "].length=" + grid[caret.row].length + ", grid.length=" + grid.length + " and caret.index=" + caret.index + " == file.text.length=" + file.text.length);
-				//caret.eof = true;
-			}
-			else {
-				if(caret.eof != false) {
-					//file.debugGrid();
-					throw new Error("caret.eof=" + caret.eof + " should be false when caret.col=" + caret.col + " == grid[" + caret.row + "].length=" + grid[caret.row].length + ", grid.length=" + grid.length + " and NOT caret.index=" + caret.index + " == file.text.length=" + file.text.length + " (index=" + index + " row=" + row + " col=" + col + ") ");
-				}
-				//caret.eof = false;
-			}
-		}
-		else {
-			if(caret.eol != false || caret.eof != false) throw new Error("Both caret.eol=" + caret.eol + " and  caret.eof=" + caret.eof + " should be false when NOT caret.col=" + caret.col + " == grid[" + caret.row + "].length=" + grid[caret.row].length);
-			//caret.eol = false;
-			//caret.eof = false;
-		}
-		
-		if(!caret.eol) {
-			if(grid[caret.row][caret.col].index != caret.index) {
-				throw new Error("Caret index=" + caret.index + " is not the same as the index on row=" + caret.row + " and col=" + caret.col + ", and it should be index=" + grid[caret.row][caret.col].index + "");
-				caret.index = grid[caret.row][caret.col].index;
-			}
-		}
-		
-		file.checkCaret(caret); // Another sanity check (we have already checked once, but it doesn't hurt to check twice)
-		
-		return caret;
-		
-		function placeCaretAtFirstRowWithTextOrEof() {
-			var row = 0;
-			while(row < grid.length) {
-				if(grid[row].length > 0) break;
-				row++;
-			}
-			if(row == file.grid.length) {
-				// Didn't find any line with text. Place caret at EOF
+		if(row != undefined && isNaN(row)) throw new Error("row=" + row + " is not a number!");
+		if(col != undefined && isNaN(col)) throw new Error("col=" + col + " is not a number!");
+		if(row < 0 || row >= rows.length) throw new Error("File:createCaret: row=" + row + " outside file.rows.length=" + rows.length + " file.isBig=" + file.isBig);
+		if(col < 0) throw new Error("col=" + col + " < 0");
+
+		if(row == undefined) {
+			// First row with at least col characters (at least one character)
+			var wanted = col || 1;
+			row = 0;
+			while(row < rows.length && file.rowLength(row) < wanted) row++;
+
+			if(row == rows.length) {
+				// Didn't find any such row. Place caret at EOF
+				row = rows.length-1;
+				col = file.rowLength(row);
 				caret.index = file.text.length;
-				caret.row = grid.length-1;
-				caret.col = 0;
+				caret.row = row;
+				caret.col = col;
 				caret.eol = true;
 				caret.eof = true;
-			}
-			else {
-				// We found some text
-				var firstCol = grid[row][0];
-				caret.index = firstCol.index;
-				caret.row = row;
-				caret.col = 0;
-				caret.eol = false;
-				caret.eof = false;
+				return caret;
 			}
 		}
-		}
-	
-	
-	File.prototype.checkGrid = function() {
-		/* 
-			Sanity check for the grid to detect possible bugs
-			
-			Having the file representated in both a text string and grid array 
-			and then cross checking them for errors does find a lot of bugs!
-			
-		*/
-		
-		if(EDITOR.settings.devMode == false) {
-			return;
-		}
-		
+		if(col == undefined) col = 0;
+
+		var length = file.rowLength(row);
+		if(col > length) throw new Error("col=" + col + " > length=" + length + " of row=" + row);
+
+		caret.row = row;
+		caret.col = col;
+		caret.index = rows[row].startIndex + col;
+		caret.eol = (col == length);
+		caret.eof = (caret.eol && row == rows.length-1);
+
+		file.checkCaret(caret);
+
+		return caret;
+	}
+
+
+	File.prototype.checkRows = function() {
+		// Sanity check: file.rows must be an accurate index of file.text
+
+		if(EDITOR.settings.devMode == false) return;
+
 		// TEST-CODE-START
 
 		var file = this;
-		var row = 0;
-		var col = 0;
-		var grid = file.grid;
-		var lastRow;
-		var expect;
-		var box;
-		var lineBreakCharacters;
-		var index = 0;
-		
+		var rows = file.rows;
+		var text = file.text;
+		var lbChar = file.lineBreak.charAt(file.lineBreak.length-1);
+
 		if(file.fullAutoIndentation) {
 			// Files ending up with a tab at the start or end is so common that we can't throw an error.
-			// It is for example used in some tests
-			// We do however want to figure out all the reasons why the file ends up with a tab at the end! (and fix them)
-		if(file.text.charAt(0) == "\t") {
-				//throw new Error("File grid sanity check error: File starts with a tab: " + file.path);
-				console.warn("File grid sanity check error: File starts with a tab: " + file.path);
-				if(EDITOR.settings.devMode && !EDITOR.runningTests) alertBox("File starts with a tab: " + file.path);
+			if(text.charAt(0) == "\t") {
+				console.warn("File sanity check error: File starts with a tab: " + file.path);
+				if(!EDITOR.runningTests) alertBox("File starts with a tab: " + file.path);
 			}
-			if(file.text.charAt(file.text.length-1) == "\t") {
-				//throw new Error("File grid sanity check error: File ends with a tab: " + file.path);
-				console.warn("File grid sanity check error: File ends with a tab: " + file.path);
-				if(EDITOR.settings.devMode && !EDITOR.runningTests) alertBox("File now ends with a tab: " + file.path);
+			if(text.charAt(text.length-1) == "\t") {
+				console.warn("File sanity check error: File ends with a tab: " + file.path);
+				if(!EDITOR.runningTests) alertBox("File now ends with a tab: " + file.path);
 			}
 		}
-		
-		if(file.startRow % 1 > 0) throw new Error("File grid sanity check error: file.startRow=" + file.startRow + " Needs to be an integer!");
-		
-		if(file.startRow < 0) throw new Error("File grid sanity check error: file.startRow=" + file.startRow + " EDITOR.view.visibleRows=" + EDITOR.view.visibleRows + "");
-		
-		if(file.partStartRow > 0) {
-			if(file.startRow >= (grid.length + file.partStartRow)) throw new Error("File grid sanity check error: file.startRow=" + file.startRow + " grid.length=" + grid.length + " file.partStartRow=" + file.partStartRow);
+
+		if(file.startRow % 1 > 0) throw new Error("File sanity check error: file.startRow=" + file.startRow + " Needs to be an integer!");
+		if(file.startRow < 0) throw new Error("File sanity check error: file.startRow=" + file.startRow);
+		if(file.partStartRow > 0 && file.startRow >= (rows.length + file.partStartRow)) throw new Error("File sanity check error: file.startRow=" + file.startRow + " rows.length=" + rows.length + " file.partStartRow=" + file.partStartRow);
+
+		var lineStart = 0;
+		for(var row=0; row<rows.length; row++) {
+			var r = rows[row];
+			var lb = text.indexOf(lbChar, lineStart);
+			if((lb == -1) != (row == rows.length-1)) throw new Error("File sanity check error: rows.length=" + rows.length + " does not match the line breaks in file.path=" + file.path);
+			if(r.startIndex - r.indentationLength != lineStart) throw new Error("File sanity check error: Row " + row + " starts at " + (r.startIndex - r.indentationLength) + " but expected " + lineStart + " file.path=" + file.path + " text=" + UTIL.lbChars(text));
+			if(r.indentationLength < 0 || r.startIndex > file.rowEnd(row)) throw new Error("File sanity check error: Bad indentationLength=" + r.indentationLength + " on row=" + row);
+			if(!/^[ \t]*$/.test(file.indentationCharactersOnRow(row))) throw new Error("File sanity check error: Hidden characters on row=" + row + " are not white space: " + UTIL.lbChars(file.indentationCharactersOnRow(row)));
+			if(typeof r.indentation != "number" || r.indentation < 0) throw new Error("File sanity check error: Indentation is " + r.indentation + " on row " + row + "!");
+			lineStart = lb + 1;
 		}
-		
-		for(var row=0; row<grid.length; row++) {
-			
-			// Make sure the properties exist
-			if(typeof grid[row].startIndex !== "number") throw new Error("File grid sanity check error: startIndex of grid row=" + row + " is " + grid[row].startIndex + " (not a number)");
-			if(typeof grid[row].lineNumber !== "number") throw new Error("File grid sanity check error: lineNumber of grid row=" + row + " is " + grid[row].lineNumber + " (not a number)");
-			if(typeof grid[row].indentation !== "number") throw new Error("File grid sanity check error: indentation of grid row=" + row + " is " + grid[row].indentation + " (not a number)");
-			if(typeof grid[row].indentationCharacters !== "string") throw new Error("File grid sanity check error: indentationCharacters of grid row=" + row + " is " + grid[row].indentationCharacters + " (not a string)");
-			
-			
-			// Check Startindex
-			
-			index += grid[row].indentationCharacters.length;
-			
-			if(grid[row].startIndex != index) {
-				file.debugGrid();
-				throw new Error("File grid sanity check error: grid[" + row + "].startIndex=" + grid[row].startIndex + " Expected startIndex=index=" + index + " grid[" + row + "].indentationCharacters=" + UTIL.lbChars(grid[row].indentationCharacters) + " (" + grid[row].indentationCharacters.length + " characters)");
-			}
-			index += grid[row].length + file.lineBreak.length;
-			
-			
-			if(grid[row].length > 0) {
-				// Startindex should be the same as the index of the first letter box
-				if(grid[row].startIndex != grid[row][0].index) {
-					file.debugGrid();
-					throw new Error("File grid sanity check error: startIndex (" + grid[row].startIndex + ") on row " + row + " doesn't match index (" + grid[row][0].index + ") of first box=" + JSON.stringify(grid[row][0]));
-				}
-			}
-			else if(row>0){
-				lastRow = grid[row-1];
-				// Startindex should be: lastrow.startIndex + lastRow.length + lineBreak.length + currentRow.indentationCharacters.length
-				expect = lastRow.startIndex + lastRow.length + file.lineBreak.length + grid[row].indentationCharacters.length;
-				if(grid[row].startIndex != expect) {
-					file.debugGrid();
-					throw new Error("File grid sanity check error: Row " + row + " has startIndex=" + grid[row].startIndex + " but it was expected to be " + expect + ".\nlastRow.startIndex=" + lastRow.startIndex + " lastRow.indentationCharacters.length=" + lastRow.indentationCharacters.length + " lastRow.length=" + (lastRow.length) + " file.lineBreak.length=" + file.lineBreak.length + " currentRow.indentationCharacters.length=" + grid[row].indentationCharacters.length + " path=" + file.path);
-				}
-			}
-			
-			// Check Line number
-			if(row>0){
-				lastRow = grid[row-1];
-				if((grid[row].lineNumber-1) != lastRow.lineNumber) {
-					throw new Error("File grid sanity check error: Line number of row " + row + " is " + grid[row].lineNumber + " but was expected to be " + (lastRow.lineNumber+1) + ". Row " + (row-1) + " lineNumber = " + lastRow.lineNumber + "");
-				}
-			}
-			
-			
-			// Check line breaks from the row above
-			if(row>0){
-				lineBreakCharacters = "";
-				for(var lbCharNr=file.lineBreak.length; lbCharNr>0; lbCharNr--) {
-					lineBreakCharacters += file.text.charAt(grid[row].startIndex - grid[row].indentationCharacters.length - lbCharNr);
-				}
-				
-				if(lineBreakCharacters != file.lineBreak) {
-					expect = "";
-					for(var lbCharNr=0; lbCharNr<file.lineBreak.length; lbCharNr++) {
-						expect += lineBreakCharacters.charCodeAt(lbCharNr) + "==" + file.lineBreak.charCodeAt(lbCharNr) + " "
-					}
-					file.debugGrid();
-					throw new Error("File grid sanity check error: Expected the last " + file.lineBreak.length + " characters(s) (" + UTIL.lbChars(lineBreakCharacters) + ") on Line " + (row) + " to be a line-break: (" + expect + ") file.lineBreak=" + UTIL.lbChars(file.lineBreak) + " grid[" + row + "].startIndex=" +  grid[row].startIndex + " in file=" + file.path + " file.text=" + UTIL.lbChars(file.text));
-				}
-			}
-			
-			// Check indentation
-			if(grid[row].indentation < 0) {
-				throw new Error("File grid sanity check error: Indentation is " + grid[row].indentation + " or row " + row + "!");
-			}
-			
-			
-			for(var col=0; col<grid[row].length; col++) {
-				// Check if character on the grid and on file.text is the same
-				if(grid[row][col].char != file.text.charAt(grid[row][col].index)) {
-					file.debugGrid();
-					throw new Error("File grid sanity check error: grid[" + row + "][" + col + "].char=" + UTIL.lbChars(grid[row][col].char) + " is not the same as file.text.charAt(" + grid[row][col].index + ")=" + UTIL.lbChars(file.text.charAt(grid[row][col].index)));
-				}
-				// Make sure there is no line break character in the middle of the text
-				else if(file.text.charCodeAt(grid[row][col].index) == 10 || file.text.charCodeAt(grid[row][col].index) == 13) {
-				throw new Error("File grid sanity check error: Line break in the middle of the row:\n grid[" + row + "].length=" + grid[row].length + " grid[" + row + "][" + col + "].char=" + grid[row][col].char + " (" + file.text.charCodeAt(grid[row][col].index) + ") is a line break character! file.lineBreak=" + UTIL.lbChars(file.lineBreak) + " file.path=" + file.path);
-			}
-				
-				// Make sure the box has these properties:
-				box = grid[row][col];
-				if(box.char === undefined) throw new Error("File grid sanity check error: grid[" + row + "][" + col + "] doesn't have a char value!");
-				if(box.index === undefined) throw new Error("File grid sanity check error: grid[" + row + "][" + col + "] doesn't have a index value!");
-				if(box.color === undefined) throw new Error("File grid sanity check error: grid[" + row + "][" + col + "] doesn't have a color value!");
-				if(box.selected === undefined) throw new Error("File grid sanity check error: grid[" + row + "][" + col + "] doesn't have a selected value!");
-				if(box.highlighted === undefined) throw new Error("File grid sanity check error: grid[" + row + "][" + col + "] doesn't have a highlighted value!");
-				
-				if(box.char === "") throw new Error("File grid sanity check error: grid[" + row + "][" + col + "].char is nothing!"); 
-			}
-			
+
+		if(EDITOR.currentFile == file && EDITOR.view.endingColumn != file.startColumn + EDITOR.view.visibleColumns) {
+			throw new Error("File sanity check error: Scrolling bug:" +
+			" EDITOR.view.endingColumn=" + EDITOR.view.endingColumn +
+			" file.startColumn=" + file.startColumn +
+			" EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns +
+			" file.path=" + file.path);
 		}
-		
-		if(EDITOR.currentFile == file) {
-		// Check if the scrolling is OK
-		if(EDITOR.view.endingColumn != file.startColumn + EDITOR.view.visibleColumns) {
-				throw new Error("File grid sanity check error: Scrolling bug:" +  
-				" EDITOR.view.endingColumn=" + EDITOR.view.endingColumn + 
-				" file.startColumn=" + file.startColumn + 
-				" EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns + 
-				" EDITOR.currentFile.path=" + EDITOR.currentFile.path + 
-				" file.path=" + file.path);
-			}
-		}
-		
+
 		// TEST-CODE-END
 
 	}
@@ -821,64 +526,36 @@ var File; // File object is global
 		}
 		
 		
-		if(file.grid.length == 0) {
-			console.warn("The grid is zero");
-			
-			if(caret.row !== 0) throw new Error("wow must be 0 when there's no grid");
-			if(caret.col !== 0) throw new Error("col must be 0 when there's no grid");
-			if(caret.eof !== true) throw new Error("eof must be true when there's no grid");
-			if(caret.eol !== true) throw new Error("eol must be true when there's no grid");
-			if(caret.index !== 0) throw new Error("index must be 0 when there's no grid");
-			return; // No more checking is needed if theres no grid
-		}
-		
-		if(caret.row >= file.grid.length) throw new Error("caret.row=" + caret.row + " >= file.grid.length=" + file.grid.length);
-		
+		if(caret.row >= file.rows.length) throw new Error("caret.row=" + caret.row + " >= file.rows.length=" + file.rows.length);
+
 		if(caret.eof) {
-			if(caret.row != (file.grid.length-1)) {
-				throw new Error("Caret on row " + caret.row + " (caret=" + JSON.stringify(caret) + "). Expected it to be on row " + (file.grid.length-1) + " because caret.eof = true in file.path=" + file.path);
+			if(caret.row != (file.rows.length-1)) {
+				throw new Error("Caret on row " + caret.row + " (caret=" + JSON.stringify(caret) + "). Expected it to be on row " + (file.rows.length-1) + " because caret.eof = true in file.path=" + file.path);
 			}
 			else if(caret.eol != true) {
 				throw new Error("Caret should be on EOL when caret.eof = true\ncaret=" + JSON.stringify(caret) + "\n" + "file.text.length=" + file.text.length + " file.path=" + file.path);
 			}
 		}
 		if(caret.eol) {
-			if(caret.col != file.grid[caret.row].length) {
-				throw new Error("Caret on column " + caret.col + ". Expected it to be on column file.grid[" + caret.row + "].length=" + file.grid[caret.row].length + " because caret.eol=" + caret.eol + " (true) ");
+			if(caret.col != file.rowLength(caret.row)) {
+				throw new Error("Caret on column " + caret.col + ". Expected it to be on column " + file.rowLength(caret.row) + " on row=" + caret.row + " because caret.eol=true");
 			}
 			if(!caret.eof) {
 				char = file.text.charAt(caret.index);
 				if(char != "\r" && char != "\n") {
-					file.debugGrid();
-					throw new Error("Character \"" + char + "\" (" + char.charCodeAt(0) + ") at the caret.index=" + caret.index + 
-					", should be either a Line Feed (10) or Carriage return (13) when caret.eol = " + caret.eol + 
-					"(true) and not caret.eof=true(" + caret.eof + ")\nFile size=" + file.text.length + " rows=" + (file.grid.length+1) + 
-					" caret.row=" + caret.row + " caret.col=" + caret.col + " file.grid[" + caret.row + "].length=" + file.grid[caret.row].length + 
-					"file.path=" + file.path + " file.text=" + UTIL.lbChars(file.text));
+					throw new Error("Character \"" + char + "\" at the caret.index=" + caret.index + " should be a line break when caret.eol=true and caret.eof=false. caret.row=" + caret.row + " caret.col=" + caret.col + " file.path=" + file.path + " file.text=" + UTIL.lbChars(file.text));
 				}
 			}
 		}
 		else if(caret.eof == false) {
-			
-			if(caret.eol == false) {
-				
-				if(!file.grid[caret.row][caret.col]) {
-					throw new Error("file.grid[" + caret.row + "][" + caret.col + "]=" + file.grid[caret.row][caret.col] + " when caret.eol=" + caret.eol + " file.grid[" + caret.row + "].length=" + file.grid[caret.row].length + " grid.length=" + file.grid.length + " in file.path=" + file.path + " row: " + UTIL.lbChars(file.rowText(caret.row, false)) );
-				}
-				else if(file.grid[caret.row][caret.col].char != file.text.charAt(caret.index)) {
-					file.debugGrid();
-					throw new Error("Character \"" + file.grid[caret.row][caret.col].char + "\" on file.grid[" + caret.row + "][" + caret.col + "] is not the same as character \"" + file.text.charAt(caret.index) + "\" in file.text on caret.index=" + caret.index + "");
-				}
-			}
-			
-			if(caret.index==file.text.length) {
-				throw new Error("Caret should be on EOF! caret.index=" + caret.index + " file.text.length=" + file.text.length + "");
-			}
+			if(caret.col >= file.rowLength(caret.row)) throw new Error("caret.col=" + caret.col + " when caret.eol=false on row=" + caret.row + " with length=" + file.rowLength(caret.row) + " in file.path=" + file.path);
+			if(caret.index != file.rows[caret.row].startIndex + caret.col) throw new Error("caret.index=" + caret.index + " does not match caret.row=" + caret.row + " caret.col=" + caret.col);
+			if(caret.index==file.text.length) throw new Error("Caret should be on EOF! caret.index=" + caret.index);
 		}
-		
+
 		// TEST-CODE-END
 	}
-	
+
 	File.prototype.sanityCheck = function() {
 		var file = this;
 		
@@ -887,218 +564,85 @@ var File; // File object is global
 		}
 		
 		// TEST-CODE-START
-		file.checkGrid();
+		file.checkRows();
 		file.checkCaret();
-		
-		//file.debugGrid();
 		
 		// TEST-CODE-END
 
 	}
 	
+
 	File.prototype.write = function(text, addLineBreak) {
-		// Writes text at EOF (faster then insertText)
-		
+		// Writes text at EOF (faster then insertText). Does not call change event listeners!
+
 		// Note: Try to avoid console.log in this function in order to prevent recursion with debug_console.js plugin
 
 		if(FILE_WRITE_RECURSION !== 0) throw new Error("File.write recursion! file.path=" + file.path + " text=" + text);
 
+		if(typeof text != "string") text = UTIL.toString(text);
+
+		if(!UTIL.isString(text)) throw new Error("text is not a string! text=" + text);
+
+		if(text.length == 0) return;
+
 		FILE_WRITE_RECURSION++;
 
-		//console.log("File.write: text=" + text);
-
-		if(typeof text != "string") text = UTIL.toString(text);
-		
-		if(!UTIL.isString(text)) throw new Error("text is not a string! text=" + text);
-		
-		if(text.length == 0) {
-			//console.warn("No text in write argument!");
-			FILE_WRITE_RECURSION--;
-			return;
-		}
-		
 		var file = this;
-		var textIndex = file.text.length;
 
-		if(text.indexOf(file.lineBreak) != -1) {
-			var rows = text.split(file.lineBreak);
-			text = rows.shift();
-		}
-		else {
-			var rows = [];
-		}
-		
-		text = text.replace(/\n|\r/g, ""); // Remove all CR and LF
+		appendText(file, sanitizeRows(file, text));
 
-		var grid = file.grid;
-		
-		var gridRow = grid[grid.length-1]; // Last row
-		
-		var char = "";
-		for(var i=0; i<text.length; i++) {
-			char = text.charAt(i);
-			
-			gridRow.push(new Box(char, textIndex));
-			
-			textIndex++;
-		}
-		
-		file.text += text;
-		
-		for(var i=0; i<rows.length; i++) {
-			rows[i].replace(/\n|\r/g, ""); // Remove all CR and LF
+		file.checkRows();
 
-			file.text += file.lineBreak;
-			textIndex += file.lineBreak.length;
-
-			insertGridRow(file, textIndex, rows[i]);
-			
-			file.text += rows[i];
-			textIndex += rows[i].length;
+		if(addLineBreak) {
+			var caret = file.createCaret(file.text.length);
+			file.insertLineBreak(caret);
 		}
 
-
-		file.checkGrid();
-
-		if(file.caret.eof) {
-			// Move the caret (only have to do that if it's EOF)
-			file.caret.index = file.text.length;
-			file.caret.row = grid.length - 1;
-			file.caret.col = grid[grid.length-1].length;
-			
-			file.checkCaret();
-			
-			file.scrollToCaret();
-		}
-		
-		addLineBreakMaybe();
-		
 		FILE_WRITE_RECURSION--;
-
-		function addLineBreakMaybe() {
-
-			if(file.text.length == 0) throw new Error("added text=" + text + " but file.text.length=" + file.text.length + " file.text=" + file.text);
-
-			if(addLineBreak) {
-				
-				file.debugGrid();
-
-				var caret = file.createCaret(file.text.length);
-				file.insertLineBreak(caret);
-
-			}
-		}
 	}
-	
+
 	File.prototype.writeLine = function(text) {
 		/*
 			Insert a new line at EOF
-			
+
 			Always add another row because it's more simple, sligly faster and less bug prone.
 			If you want to add text to the first row, open the file using that text.
 			Use File.insertTextRow() to insert a row before EOF.
 
-
 			Note: Try to avoid console.log in this function in order to prevent recursion with debug_console.js plugin
 		*/
-		
-		
-		
-		text = text + ''; // Convert to string if it's not already a string
-		
-		if(text.length == 0) {
-			//console.warn("No text in writeLine argument!");
-			return;
-		}
-		
 		var file = this;
-		var grid = file.grid;
-		var textIndex = file.text.length + file.lineBreak.length;
-		
-file.sanityCheck();
 
-		if(text.indexOf(file.lineBreak) != -1) {
-			var rows = text.split(file.lineBreak);
-			// Add the lines one by one
-			for(var i=0; i<rows.length; i++) {
-				rows[i].replace(/\n|\r/g, ""); // Remove all CR and LF
-				
-				insertGridRow(file, textIndex, rows[i]);
-				file.text += file.lineBreak;
-				file.text += rows[i];
-				textIndex += rows[i].length 
-				textIndex += file.lineBreak.length;
-			}
+		text = text + ''; // Convert to string if it's not already a string
 
-			file.checkGrid();
-			fixCaretIfNeeded();
-			file.sanityCheck();
-			return;
-		}
-		
-		if(text.indexOf("\n") != -1) throw new Error("File.writeLine: Text contains a line break: " + UTIL.lbChars(text));
-		
-		insertGridRow(file, textIndex, text);
-		file.text += file.lineBreak
-		file.text += text;
-		
-		file.checkGrid();
-		
-		fixCaretIfNeeded();
+		if(text.length == 0) return;
 
 		file.sanityCheck();
-		
-		function fixCaretIfNeeded() {
-			if(file.caret.eof) {
-				// Move the caret (only have to do that if it's EOF)
-				file.caret.index = file.text.length;
-				file.caret.row = grid.length - 1;
-				file.caret.col = grid[grid.length-1].length;
 
-				file.checkCaret();
+		appendText(file, file.lineBreak + sanitizeRows(file, text));
 
-				file.scrollToCaret();
-			}
-		}
+		file.sanityCheck();
 	}
-	
+
 	File.prototype.writeLineBreak = function() {
 		// Inserts a line break at EOF
 		var file = this;
-		
+
 		if(!file.lineBreak) throw new Error("File has no line break! file.lineBreak=" + file.lineBreak);
-		
+
 		file.sanityCheck();
-		
-		var textIndex = file.text.length + file.lineBreak.length;
-		
-		insertGridRow(file, textIndex, "");
-		
-		file.text += file.lineBreak;
-		
-		var grid = file.grid;
-		if(file.caret.eof) {
-			// Move the caret (only have to do that if it's EOF)
-			file.caret.index = file.text.length;
-			file.caret.row = grid.length - 1;
-			file.caret.col = grid[grid.length-1].length;
-			
-			file.checkCaret();
-			
-			file.scrollToCaret();
-		}
-		
+
+		appendText(file, file.lineBreak);
+
 		file.sanityCheck();
-		
+
 		// Should I call file.change !?!?!?
-		
 	}
 	
 	File.prototype.insertTextOnRow = function(text, row) {
 		// Inserts text at the first column at row
 		
 		var file = this;
-		var grid = file.grid;
 		
 		if(text == undefined) throw new Error("File.insertTextOnRow: First parameter text is undefined!");
 		if(text.length == 0) {
@@ -1107,12 +651,11 @@ file.sanityCheck();
 			return;
 		}
 		if(row == undefined) throw new Error("File.insertTextOnRow: Second parameter row is undefined!");
-		if(row >= grid.length) throw new Error("row=" + row + " is above grid.length=" + grid.length);
+		if(row >= file.rows.length) throw new Error("row=" + row + " is above file.rows.length=" + file.rows.length);
 		if(row < 0) throw new Error("row=" + row + " is below zero!");
 		
 		//console.log("insertTextOnRow row=" + row);
 				
-		//var startIndex = grid[row].startIndex;
 		//file.moveCaretToIndex(startIndex);
 		
 		file.moveCaret(undefined, row, 0);
@@ -1125,13 +668,12 @@ file.sanityCheck();
 		//console.log("Insert a new row of text=" + text + " at row=" + row);
 		
 		var file = this;
-		var grid = file.grid;
 
 		if(text == undefined) throw new Error("Argument text is undefined!");
 		if(row == undefined) throw new Error("Argument row is undefined!");
 
-		if(row >= grid.length) {
-			//console.warn("row=" + row + " is above grid.length=" + grid.length + " text will be inserted at EOL");
+		if(row >= file.rows.length) {
+			//console.warn("row=" + row + " is above file.rows.length=" + file.rows.length + " text will be inserted at EOL");
 			file.writeLine(text);
 			return true;
 		}
@@ -1168,97 +710,51 @@ file.sanityCheck();
 		
 	}
 	
+
 	File.prototype.removeRow = function(row) {
 		// Removes all text on that row, plus the line break
-		
+
 		var file = this;
-		
-		//console.log("++++++++++ removeRow row=" + row + " ++++++++++");
-		
+
 		file.sanityCheck();
-		
-		var grid = file.grid;
-		
+
 		if(row == undefined) throw new Error("removeRow: Argument row is undefined!");
-		if(row >= grid.length) throw new Error("removeRow: row=" + row + " is above grid.length=" + grid.length);
-		if(row < 0) throw new Error("removeRow: row=" + row + " is below zero!");
-		
-		
-		var firstIndex = grid[row].startIndex - grid[row].indentationCharacters.length;
-		
-		//console.log("firstIndex=" + firstIndex + " grid[" + row + "].startIndex=" + grid[row].startIndex + " grid[" + row + "].indentationCharacters.length=" + grid[row].indentationCharacters.length)
-		
-		var lastIndex;
-				
-		if(row < (grid.length-1)) {
-			lastIndex = grid[row+1].startIndex - grid[row+1].indentationCharacters.length - 1;
-		}
-		else {
-			lastIndex = file.text.length-1; // Index of last character in the file
-		}
-		
-		var removedText = file.text.substring(firstIndex, lastIndex+1); // Second argument in String.substring is "up to, but not including"
-		
-		var endCol = grid[row].length-1 + grid[row].indentationCharacters.length;
-		
-		file.text = deletePart(file.text, firstIndex, lastIndex);
-		
-		file.grid.splice(row, 1); // Remove the row
-		
-		var deletionLength = removedText.length;
-		var lineNumberDecrementor = 1;
-		
-		fixIndexOnRemainingRows(grid, row, deletionLength, lineNumberDecrementor);
-		
+		assertRow(file, row);
+
+		var rows = file.rows;
+		var firstIndex = rows[row].startIndex - rows[row].indentationLength;
+		var end = row < rows.length-1 ? rows[row+1].startIndex - rows[row+1].indentationLength : file.text.length;
+		// The last row has no line break after it, so remove the one before it
+		if(row == rows.length-1 && row > 0) firstIndex -= file.lineBreak.length;
+		var endCol = file.rowEnd(row) - firstIndex - 1;
+
+		var removedText = file.text.substring(firstIndex, end);
+
+		spliceText(file, firstIndex, end - firstIndex, "");
+
 		file.fixCaret();
-		
+
 		file.sanityCheck();
-		
+
 		EDITOR.renderNeeded();
-		
-		var col = 0;
-		file.change("removeRow", removedText, firstIndex, row, col, row, endCol);
-		
-		
+
+		file.change("removeRow", removedText, firstIndex, row, 0, row, endCol);
+
 		return removedText;
-		
 	}
-	
+
 	File.prototype.removeAllTextOnRow = function(row) {
 		// Removes all text on that row, but keep the line-break
 		var file = this;
-		var grid = file.grid;
-		
+
 		if(row == undefined) throw new Error("Argument row is undefined!");
-		if(row >= grid.length) throw new Error("row=" + row + " is above grid.length=" + grid.length);
-		if(row < 0) throw new Error("row=" + row + " is below zero!");
-		
-		if(file.grid[row].length === 0) {
-			//console.warn("The row=" + row + " do not contain any text!");
-			return "";
-		}
-		
-		var firstIndex = grid[row].startIndex - grid[row].indentationCharacters.length;
-		var lastIndex = -1;
-		
-		if(grid[row].length > 0) {
-			lastIndex= grid[row][grid[row].length-1].index;
-		}
-		else {
-			lastIndex = firstIndex + grid[row].indentationCharacters.length - (grid[row].indentationCharacters.length > 0 ? 1 : 0);
-		}
-		
-		// Sanity check:
-		var textToBeRemoved = file.text.substring(firstIndex, lastIndex+1);
-		if(textToBeRemoved.match(/\n|\r\n/)) {
-			file.debugGrid();
-			throw new Error("Insane: The range contains a line break! textToBeRemoved=" + UTIL.lbChars(textToBeRemoved) + " RAW: ***" + textToBeRemoved + "*** firstIndex=" + firstIndex + " lastIndex=" + lastIndex + " grid[" + row + "].indentationCharacters.length=" + grid[row].indentationCharacters.length + " file.path=" + file.path);
-		}
-		
-		file.sanityCheck();
-		
-		return file.deleteTextRange(firstIndex, lastIndex);
-		
+		assertRow(file, row);
+
+		if(file.rowLength(row) === 0) return "";
+
+		var firstIndex = file.rows[row].startIndex - file.rows[row].indentationLength;
+
+		return file.deleteTextRange(firstIndex, file.rowEnd(row)-1);
 	}
 	
 	File.prototype.rowColFromMouse = function(mouseX, mouseY) {
@@ -1266,8 +762,8 @@ file.sanityCheck();
 		
 		var mouseRow = Math.floor((mouseY - EDITOR.settings.topMargin) / EDITOR.settings.gridHeight) + file.startRow;
 		var clickFeel = EDITOR.settings.gridWidth / 2;
-		var gridRow = file.grid[mouseRow] || {indentation: 0};
-		var mouseCol = Math.floor((mouseX - EDITOR.settings.leftMargin - (gridRow.indentation * EDITOR.settings.tabSpace - file.startColumn) * EDITOR.settings.gridWidth + clickFeel) / EDITOR.settings.gridWidth);
+		var indentation = file.rows[mouseRow] ? file.rows[mouseRow].indentation : 0;
+		var mouseCol = Math.floor((mouseX - EDITOR.settings.leftMargin - (indentation * EDITOR.settings.tabSpace - file.startColumn) * EDITOR.settings.gridWidth + clickFeel) / EDITOR.settings.gridWidth);
 		
 		return {row: mouseRow, col: mouseCol};
 	}
@@ -1324,75 +820,12 @@ file.sanityCheck();
 		//text = text.replace(/\r/g, "");
 		//if(file.lineBreak.length > 1) text = text.replace(/\n/g, file.lineBreak);
 		
-		file.text = file.text.substr(0, index) + text + file.text.substring(index, file.text.length); // Insert the text
-		
-		var textRows = text.split(file.lineBreak);
-		
-		// Insert the first row on the same row as the caret
-		var gridRow = file.grid[caret.row];
-		
-		// Take the remaining and save in temp array
-		var remain = gridRow.splice(caret.col, gridRow.length-caret.col);
-		
-		//console.log("insertText: remain=" + JSON.stringify(remain, null, 2));
-		
-		var textIndex = index;
-		//console.log("insertText: 1. textIndex=" + textIndex);
-		
-		// Add the first text row
-		for (var i=0; i<textRows[0].length; i++) {
-			gridRow.push(new Box(textRows[0].charAt(i), textIndex));
-			//console.log("insertText: Adding Box charAt=" + textRows[0].charAt(i) + " !!" + (!!textRows[0].charAt(i)) + " type=" + (typeof textRows[0].charAt(i)) + " length=" + (textRows[0].charAt(i).length) + " charCode=" + textRows[0].charCodeAt(i) + " codePointAt=" + textRows[0].codePointAt(i));
-			textIndex++;
-		}
-		//console.log("insertText: 2. textIndex=" + textIndex);
-		
-		
-		var gridRowIndex = caret.row;
-		
-		// Insert the rest of the rows into the grid
-		for (var i=1; i<textRows.length; i++) {
-			gridRowIndex++;
-			textIndex += file.lineBreak.length;
-			insertGridRow(file, textIndex, textRows[i], gridRowIndex);
-			textIndex += textRows[i].length;
-		}
-		//console.log("insertText: 3. textIndex=" + textIndex);
-		
-		// Update box index of the remaining
-		for (var i=0; i<remain.length; i++) {
-			remain[i].index = textIndex;
-			textIndex++;
-		}
-		
-		//console.log("insertText: 4. textIndex=" + textIndex);
-		
-		// Insert the remaining at the last inserted row
-		
-		gridRow = file.grid[gridRowIndex];
-		
-		//console.log("insertText: caret.row=" + caret.row + " textRows.length=" + textRows.length + " file.grid.length=" + file.grid.length);
-		
-		//console.log("insertText: gridRow=" + JSON.stringify(gridRow));
-		for(var i=0; i<remain.length; i++) {
-			gridRow.push(remain[i]);
-		}
-		
-		
-		// Update the box index and row startIndex of the rest of the grid
-		var incIndex = text.length;
-		var incLines = textRows.length-1; 
-		
-		for(var i=gridRowIndex+1; i<file.grid.length; i++) {
-			file.grid[i].startIndex += incIndex;
-			file.grid[i].lineNumber += incLines;
-			// ... and all columns
-			for(var j=0; j<file.grid[i].length; j++) {
-				file.grid[i][j].index += incIndex;
-			}
-		}
-		
-		//file.debugGrid();
+
+		spliceText(file, index, 0, text);
+
+		// Save row and col
+		var row = caret.row,
+		col = caret.col;
 		
 		// Save row and col
 		var row = caret.row,
@@ -1433,7 +866,7 @@ file.sanityCheck();
 			perf: Make box into a plain object ?
 			Slighly higher spikes in Chrome, no difference in Opera Mobile.
 			
-			perf: gridRow variable in nested for loop ?
+			perf: row variable in nested for loop ?
 			Higher spikes in Chrome, no differeence in Opera Mobile
 			
 			
@@ -1461,12 +894,12 @@ file.sanityCheck();
 			caret = file.caret;
 		}
 		
-		var grid = file.grid;
+
 		var row = caret.row;
 		var col = caret.col;
 		var index = caret.index;
-		
-		
+
+
 		if(character == undefined) {
 			throw new Error("character is undefined!");
 		}
@@ -1485,71 +918,30 @@ file.sanityCheck();
 		else if(EDITOR.mode == "default" && character.charCodeAt(0) < 32) {
 			throw new Error("Tried to insert a control character (" + character + " = " + character.charCodeAt(0) + ") EDITOR.lastKeyDown=" + EDITOR.lastKeyDown);
 		}
-		
+
 		EDITOR.lastTimeCharacterInserted = new Date();
-		
+
 		// Sanity check in case someting is wrong
 		file.sanityCheck();
-		
-		//console.log("Inserting character: " + character);
-		
-		//console.time("putCharacter");
-		//console.time("putCharacterCore");
-		// Insert the character in the text string
-		file.text = file.text.substr(0, index) + character + file.text.substring(index+EDITOR.settings.insert, file.text.length);
-		
-		// Update the grid
-		if(EDITOR.settings.insert && !caret.eof && !caret.eol) {
-			// Overwrite current character
-			grid[row][col].char = character;
-		}
-		else {
-			// Add a column on the row
-			
-			if(caret.eol) {
-				grid[row].push(new Box(character, caret.index));
-			}
-			else {
-				grid[row].splice(col, 0, new Box(character, caret.index));
-			}
-			
-			
-			//console.log("Added " + character + " at index=" + index + " row=" + row + " col=" + col + "");
-			
+
+		var overwrite = EDITOR.settings.insert && !caret.eof && !caret.eol;
+
+		spliceText(file, index, overwrite ? 1 : 0, character);
+
+		if(!overwrite) {
 			// Update the caret
 			caret.col++;
 			caret.index++;
-			
-			
-			// Increment index of the rest of the columns on this row
-			for(var j=col+1; j<grid[row].length; j++) {
-				grid[row][j].index++;
-			}
-			
-			// Increment startIndex of all rows below this one
-			for(var i=row+1; i<grid.length; i++) {
-				grid[i].startIndex++
-				// ... and all columns
-				for(var j=0; j<grid[i].length; j++) {
-					grid[i][j].index++;
-				}
-			}
-			
-			
-			//console.log("Done fixing grid indexes");
-			
+
 			if(caret == file.caret) file.scrollToCaret(caret);
-			
 		}
-		
-		//console.timeEnd("putCharacterCore");
-		
+
 		// The other caret's might now be off
-		if(caret != file.caret) {
+		if(caret != file.caret && !overwrite) {
 			if(file.caret.index >= index) file.caret.index++
 			if(file.caret.row == row && file.caret.col >= col) file.caret.col++;
 		}
-		
+
 		// Call file edit listeners
 		file.change("insert", character, index, row, col) // change, text, index, row, col
 		
@@ -1559,158 +951,89 @@ file.sanityCheck();
 		
 	}
 	
-	File.prototype.checkSelection = function(selection) {
-		/* 
-			Sanity check selection
-			
-			Each box in file.selected is a reference to a box in the grid. 
-			
-		*/
-		
+
+	File.prototype.checkSelection = function() {
+		// Sanity check: file.selected is a sorted list of {start, end} ranges (end is inclusive)
+
 		if(EDITOR.settings.devMode == false) return; // Do not check in production
-		
+
 		// TEST-CODE-START
 
 		var file = this;
-		
-		if(selection == undefined) selection = file.selected;
-		
-		var box = selection;
-		
-		for(var i=0; i<box.length; i++) {
-			// Each box must have an index!
-			if(isNaN(box[i].index)) throw new Error("Selected box i=" + i + " has no index! box[" + i + "].index=" + box[i].index + " box[" + i + "]=" + JSON.stringify(box[i]));
-			
-			// Each selected box must also have the selected boolen set to true
-			if(!box[i].selected) throw new Error("Selected box i=" + i + " is not selected! box[" + i + "]=" + JSON.stringify(box[i]));
+		var selected = file.selected;
+
+		for(var i=0; i<selected.length; i++) {
+			if(!(selected[i].start >= 0 && selected[i].end >= selected[i].start && selected[i].end < file.text.length)) throw new Error("Bad selection range: " + JSON.stringify(selected[i]) + " file.text.length=" + file.text.length);
+			if(i > 0 && selected[i].start <= selected[i-1].end) throw new Error("Selection ranges are not sorted: " + JSON.stringify(selected));
 		}
-		
-		// All grid boxes that are selected must be in file.selected Array
-		var grid = file.grid;
-		for(var row=0; row<grid.length; row++) {
-			for (var col=0; col<grid[row].length; col++) {
-				if(grid[row][col].selected) {
-					if(box.indexOf(grid[row][col]) == -1) throw new Error("grid[" + row + "][" + col + "] is selected but not in file.selected!");
-				}
-			}
-		}
-		
-		//console.log("checkSelection passed!");
 
 		// TEST-CODE-END
+	}
 
-	}
-	
-	File.prototype.select = function(box, direction) {
+	File.prototype.select = function(start, end) {
+		// Adds the characters from start to end (inclusive) to the selection
 		var file = this;
-		var selection = file.selected;
-		var start = 0;
-		
-		if(box == undefined) {
-			//console.warn("Nothing to select!");
-			return;
-		}
-		
-		//console.log("Selecting ...");
-		
-		//console.log(typeof box);
-		
-		// Turn the box to an array of boxes, if it's not already an array
-		if(!Array.isArray(box)) {
-			box = [box];
-		}
-		
-		// mark boxes as selected ...
-		// boxes already selected will be deselected
-		var deselect = [];
-		for(var i=0; i<box.length; i++) {
-			if(box[i].selected) {
-				box[i].selected = false;
-				//console.log("DESEL " + JSON.stringify(box[i]));
-				deselect.push(box[i]);
-			}
-			else {
-				box[i].selected = true;
-				//console.log("SEL " + JSON.stringify(box[i]));
-			}
-		}
-		
-		//if(deselect.length > 0) EDITOR.fireEvent("deselect", deselect);
-		
-		// Remove all deselected boxes
-		//console.log("deselect.length=" + deselect.length + " box.length=" + box.length + " selection.length=" + selection.length);
-		var remove;
-		while(deselect.length > 0) {
-			remove = deselect.pop();
-			box.splice(box.indexOf(remove), 1);
-			selection.splice(selection.indexOf(remove), 1);
-		}
-		//console.log("deselect.length=" + deselect.length + " box.length=" + box.length + " selection.length=" + selection.length);
-		
-		if(box.length > 0) {
-			// Insert the new boxes on the left or right side
-			if(direction == "left") {
-				//selection = box.concat(selection);
-				for(var i=box.length-1; i>=0; i--) {
-					selection.unshift(box[i]);
-				}
-			}
-			else {
-				//selection = selection.concat(box);
-				for(var i=0; i<box.length; i++) {
-					selection.push(box[i]);
-				}
-			}
-		}
-		
-		// Sort selection by index !?
-		
-		file.checkSelection();
-		
-		if(EDITOR.eventListeners.select.length > 0) EDITOR.fireEvent("select", [ file, selection.map(function(box) {return {index: box.index} }) ]);
-		
-		
-		EDITOR.renderNeeded();
-		
+
+		var range = selectableRange(file, start, end);
+		if(!range) return;
+
+		addRange(file.selected, range.start, range.end, undefined, true);
+
+		selectionChanged(file);
 	}
-	
-	File.prototype.deselect = function(box) {
+
+	File.prototype.toggleSelection = function(start, end) {
+		// Selected characters between start and end (inclusive) gets deselected, the others get selected
+		var file = this;
+
+		var range = selectableRange(file, start, end);
+		if(!range) return;
+
+		var overlapping = cutRange(file.selected, range.start, range.end);
+		var from = range.start;
+		for(var i=0; i<=overlapping.length; i++) {
+			var to = i < overlapping.length ? overlapping[i].start-1 : range.end;
+			var gap = to >= from && selectableRange(file, from, to);
+			if(gap) addRange(file.selected, gap.start, gap.end, undefined, true);
+			if(i < overlapping.length) from = overlapping[i].end+1;
+		}
+
+		selectionChanged(file);
+	}
+
+	File.prototype.deselect = function(start, end) {
+		// Without arguments: Deselects everything
 		var file = this;
 		var selected = file.selected;
-		var selectedLength = selected.length;
-		
-		//console.warn("File.deselect! selectedLength=" + selectedLength);
 
-		if(selectedLength == 0) return; // Early return optimization
-		
-		if(box) {
-			
-			if(EDITOR.eventListeners.deselect.length > 0) {
-				EDITOR.fireEvent("deselect", [ file, [{index: box.index}] ]);
-			}
-			
-			box.selected = false;
-			selected.splice(selected.indexOf(box), 1);
-		}
-		else {
-			// Deselect all
-			
-			//EDITOR.fireEvent("deselectAll", [ file ]);
-			
-			//if(EDITOR.eventListeners.deselect.length > 0) EDITOR.fireEvent("deselect", [ file, selected.map(function(box) {return {index: box.index} }) ]);
-			
-			
-			for(var i=0; i<selectedLength; i++) {
-				selected[i].selected = false;
-			}
-			
+		if(selected.length == 0) return; // Early return optimization
+
+		if(start == undefined) {
 			selected.length = 0;
 		}
-		
+		else {
+			if(end == undefined) end = start;
+			if(EDITOR.eventListeners.deselect.length > 0) EDITOR.fireEvent("deselect", [ file, [{start: start, end: end}] ]);
+			cutRange(selected, start, end);
+		}
+
 		file.checkSelection();
-		
+
 		EDITOR.renderNeeded();
-		
+	}
+
+	File.prototype.isSelected = function(index) {
+		return findRange(this.selected, index) != null;
+	}
+
+	File.prototype.selectionStart = function() {
+		// Index of the first selected character, or -1 if nothing is selected
+		return this.selected.length > 0 ? this.selected[0].start : -1;
+	}
+
+	File.prototype.selectionEnd = function() {
+		// Index of the last selected character, or -1 if nothing is selected
+		return this.selected.length > 0 ? this.selected[this.selected.length-1].end : -1;
 	}
 	
 	File.prototype.deleteTextRange = function(firstIndex, lastIndex) {
@@ -1719,7 +1042,6 @@ file.sanityCheck();
 		//console.log("deleteTextRange: firstIndex=" + firstIndex + " lastIndex=" + lastIndex + " " + JSON.stringify(file.rowFromIndex(firstIndex)));
 		
 		file.sanityCheck();
-		//file.debugGrid();
 		
 		if(firstIndex > lastIndex) throw new Error("deleteTextRange: firstIndex=" + firstIndex + " can not be larger then lastIndex=" + lastIndex + " file.path=" + file.path);
 		if(lastIndex >= file.text.length) throw new Error("deleteTextRange: lastIndex=" + lastIndex + " can not be equal or larger then file.text.length=" + file.text.length  + " file.path=" + file.path);
@@ -1732,7 +1054,7 @@ file.sanityCheck();
 		
 		/*
 			This function need to be able to reverse File.inserText()!
-			The challange is updating the grid, and gridRow.indentationCharacters
+			The challange is updating file.rows and the hidden indentation
 		*/
 		
 		//console.log("++++++++ deleteTextRange ++++++++");
@@ -1741,143 +1063,32 @@ file.sanityCheck();
 		
 		var removedText = file.text.substring(firstIndex, lastIndex+1); // Second argument in String.substring is "up to, but not including"
 		
-		var grid = file.grid;
-		
+
 		var startCaret = file.createCaret(firstIndex);
 		// note: firstIndex can be inside indentation characters!
 		// note: iff firstIndex is on a linebreak, the caret will have col=[end col] and eol=true
 		if(startCaret.index > firstIndex) { // firstIndex is inside indentation characters!
 			var startColIndentationCharCount = firstIndex-startCaret.index;
 		}
-		else var startColIndentationCharCount = grid[startCaret.row].indentationCharacters.length;
-		
+		else var startColIndentationCharCount = file.rows[startCaret.row].indentationLength;
+
 		var endCaret = file.createCaret(lastIndex);
 		var endRow = endCaret.row;
 		if(endCaret.eol) endRow++;
-		
-		var endColBeforeChange = endCaret.col;
-		// note: lastIndex can also be inside indentation characters!
-		if(endCaret.index > lastIndex) { // lastIndex is inside indentation characters!
-			var endColIndentCharCount = lastIndex - endCaret.index ;
-		}
-		var endColIndentCharCount = grid[endCaret.row].indentationCharacters.length;
-		
-		var deletionLength = lastIndex - firstIndex;
-		deletionLength++; // same index is still one char
-		
-		
-		// Now when we got the values for the file.change, we can start changing the file state/content
-		
-		//console.log("deleteTextRange: firstIndex=" + firstIndex + " lastIndex=" + lastIndex + " startCaret=" + JSON.stringify(startCaret) + " endCaret=" + JSON.stringify(endCaret));
-		//console.log("deleteTextRange: startColIndentationCharCount=" + startColIndentationCharCount + " endColIndentCharCount=" + endColIndentCharCount + " deletionLength=" + deletionLength); 
-		
-		file.text = deletePart(file.text, firstIndex, lastIndex); // Delete the text
-		
-		
-		if(startColIndentationCharCount < 0) {
-			//console.log("deleteTextRange: Delete " + Math.abs(startColIndentationCharCount) + " indentation characters from row=" + startCaret.row);
-			grid[startCaret.row].indentationCharacters = grid[startCaret.row].indentationCharacters.slice(0, startColIndentationCharCount);
-			grid[startCaret.row].startIndex += startColIndentationCharCount;
-		}
-		
-		if(endColIndentCharCount < 0) {
-			//console.log("deleteTextRange: Delete " + Math.abs(endColIndentCharCount) + " indentation characters from row=" + endCaret.row);
-			grid[endCaret.row].indentationCharacters = grid[endCaret.row].indentationCharacters.slice(0, endColIndentCharCount);
-			grid[endCaret.row].startIndex += endColIndentCharCount;
-		}
-		
-		if(startCaret.row == endRow) {
-			// Text was deleted from one row only
-			
-			// Update index of remaining columns on the row
-			
-			for(var col=endCaret.col; col < grid[endCaret.row].length; col++) {
-				//console.log("deleteTextRange: Updating index on row=" + endCaret.row + " col=" + col + " to " + (grid[endCaret.row][col].index - deletionLength));
-				grid[endCaret.row][col].index -= deletionLength;
-			}
-			// Delete columns to be deleted from first row
-			for(var col=startCaret.col; col<=endCaret.col; col++) {
-				//console.log("deleteTextRange: Deleting col=" + col + " from row=" + startCaret.row);
-				grid[startCaret.row].splice(startCaret.col, 1); // Remove same index
-			}
-			
-		}
-		else if(endRow > startCaret.row) {
-			// Merge the first row with the end row
-			
-			// Remove the deleted columns from the first row
-			var columsToRemove = grid[startCaret.row].length - startCaret.col;
-			var col = startCaret.col;
-			//console.log("deleteTextRange: columsToRemove=" + columsToRemove + " from row=" + startCaret.row + " grid[" + startCaret.row + "].length=" + grid[startCaret.row].length);
-			while(columsToRemove > 0) {
-				//console.log("deleteTextRange: Removing col char=" + grid[startCaret.row][col].char);
-				grid[startCaret.row].splice(col, 1);
-				columsToRemove--;
-			}
-			//console.log("deleteTextRange: grid[" + startCaret.row + "].length=" + grid[startCaret.row].length);
-			
-			if(endCaret.index > lastIndex || endCaret.eol) {
-				// lastIndex is within the indentation characters
-				// or lastIndex is on a line break!
-				// The deleted indentation characters has already been removed.
-				// Add the remaining indentation characters from the last row
-				var indentationCharactersToAdd = grid[endCaret.row].indentationCharacters.length;
-				for(var i=0; i<grid[endCaret.row].indentationCharacters.length; i++) {
-					//console.log("deleteTextRange: Adding indentation character=" + UTIL.lbChars(grid[endCaret.row].indentationCharacters.charAt(i)) + " from row=" + endCaret.row + " with index=" + (firstIndex+i));
-					grid[startCaret.row].push( new Box(grid[endCaret.row].indentationCharacters.charAt(i), firstIndex+i) );
-				}
-			}
-			else {
-				var indentationCharactersToAdd = 0;
-			}
-			
-			// Add the remaining columns on the last row
-			if(endCaret.eol) var col = 0; // endCaret.eol means lastIndex is on a line break character
-			else var col = endCaret.col+1
-			
-			for(var index=firstIndex+indentationCharactersToAdd; col<grid[endRow].length; col++, index++) {
-				
-				//console.log("deleteTextRange: Adding column=" + col + " from row=" + endRow + " to row=" + startCaret.row + " and giving it index=" + index);
-				
-				if(grid[endRow][col] == undefined) throw new Error("col=" + col + " does not exist! grid[" + endCaret.row + "].length=" + grid[endCaret.row].length);
-				
-				grid[endRow][col].index = index; // Update index of the column
-				grid[startCaret.row].push( grid[endRow][col] ); // Add the column
-				
-			}
-			
-			// Remove deleted rows
-			var rowsToRemove = endRow - startCaret.row;
-			
-			var row = startCaret.row+1;
-			//console.log("deleteTextRange: rowsToRemove=" + rowsToRemove + " grid.length=" + grid.length + " row=" + row + " endCaret.eol=" + endCaret.eol);
-			
-			while(rowsToRemove > 0) {
-				//console.log("deleteTextRange: Removing row!");
-				file.grid.splice(row, 1);
-				rowsToRemove--;
-			}
-			//console.log("deleteTextRange: grid.length=" + grid.length + "");
-			
-		}
-		else throw new Error("endRow=" + endRow + " startCaret.row=" + startCaret.row);
-		
-		
-		// Update indexes on all rows below
-		var lineNumberDecrementor = endRow - startCaret.row;
-		fixIndexOnRemainingRows(grid, startCaret.row+1, deletionLength, lineNumberDecrementor);
-		
-		grid[startCaret.row].owned = true;
-		
-		
-		if(grid.length == 0) throw new Error("Grid length should never be zero!");
+
+		var endColIndentCharCount = file.rows[endCaret.row].indentationLength;
+
+		spliceText(file, firstIndex, lastIndex - firstIndex + 1, "");
+
+		file.rows[startCaret.row].owned = true;
 		
 		if(file.caret.index >= firstIndex) {
 			file.fixCaret(file.caret);
 		}
 		
 		// Update the view if it's below
-		if(  file.startRow >= (file.grid.length - EDITOR.view.visibleRows / 2)  ) file.scrollToCaret();
+
+		if(  file.startRow >= (file.rows.length - EDITOR.view.visibleRows / 2)  ) file.scrollToCaret();
 		
 		
 		//console.timeEnd("deleteTextRange");
@@ -1891,195 +1102,83 @@ file.sanityCheck();
 		return removedText;
 	}
 	
-	File.prototype.deleteSelection = function(selection) {
-		/*
-			Deletes the selected text ...
-			
-		*/
-		
-		//console.time("deleteSelection");
-		
+
+	File.prototype.deleteSelection = function() {
+		// Deletes the selected text
 		var file = this;
-		var box;
-		
-		if(selection == undefined) {
-			selection = file.selected;
-		}
-		
+
 		file.checkSelection(); // Sanity check
-		
-		if(selection.length == 0) {
-			//console.warn("Nothing is selected!");
-			return;
+
+		var selection = file.selected.slice();
+
+		if(selection.length == 0) return;
+
+		var firstIndex = selection[0].start;
+
+		var rowsBefore = file.rows.length;
+
+		file.selected.length = 0;
+
+		// Merge ranges that only have white space between them
+		var ranges = [{start: firstIndex, end: selection[0].end}];
+		for(var i=1; i<selection.length; i++) {
+			var last = ranges[ranges.length-1];
+			if(/^[ \t\r\n]*$/.test(file.text.substring(last.end+1, selection[i].start))) last.end = selection[i].end;
+			else ranges.push({start: selection[i].start, end: selection[i].end});
 		}
-		
-		// selection is an array of Box's
-		
-		//console.log("Removing selection:\n" + JSON.stringify(selection));
-		
-		var firstBox = selection[0];
-		var firstIndex = firstBox.index;
-		var optimized = false;
-		var rowsBefore = file.grid.length;
-		
-		if(isContinuous(selection)) {
-			var lastIndex = selection[selection.length-1].index;
-			
-			// The text might have been selected right to left
-			if(lastIndex < firstIndex) {
-				var tmpIndex = firstIndex;
-				firstIndex = lastIndex;
-				lastIndex = tmpIndex;
-			}
-			
-			file.deleteTextRange(firstIndex, lastIndex);
-			
-			//console.log("after selection removed, text.length=" + text.length);
-			
-			optimized = true;
-		}
-		
-		if(!optimized) {
-			
-			//console.warn("There are multiple selections"); 
-			// Although not possible atm but probably will in the future
-			
-			// We'll have to delete the characters one by one ...
-			// Witch will be very slow because file.deleteCharacter calls file.change witch updates stuff (like parsing the file)
-			// We can optimze by having isContinuous return an index, call file.deleteTextRange, then repeat for every continous string
-			
-			var caret = file.createCaret(firstBox.index);
-			
-			for(var i=0; i<selection.length; i++) {
-				
-				box = selection[i];
-				
-				if(box.index == undefined) throw new Error("Index is undefined. Stuff will go wrong! box=" + JSON.stringify(box));
-				
-				//console.log("Deselecting box:\n" + JSON.stringify(box));
-				
-				// Move caret to the box
-				caret = file.moveCaretToIndex(box.index, caret);
-				
-				// Deselect the box
-				box.selected = false;
-				
-				// Delete character
-				file.deleteCharacter(caret);
-				
-			}
-			
-			file.sanityCheck();
-			
-		}
-		
-		// Deselect all 
-		selection.length = 0;
-		
-		var rowsAfter = file.grid.length;
-		
-		//console.log("file.caret.index=" + file.caret.index + " firstIndex=" + firstIndex + " rowsBefore=" + rowsBefore + " rowsAfter=" + rowsAfter);
-		
-		if(rowsBefore > rowsAfter) {
-			// Rows where deleted
-			if(file.caret.index > firstIndex) {
-				file.caret.row -= (rowsBefore-rowsAfter);
-			}
-		}
-		
-		// Note: file.caret.row might be above file.grid.length!
-		if(file.grid[file.caret.row] && file.grid[file.caret.row].length > 0) {
+
+		// Delete from the bottom so that the indexes of the other ranges stay the same
+		for(var i=ranges.length-1; i>=0; i--) file.deleteTextRange(ranges[i].start, ranges[i].end);
+
+		var rowsDeleted = rowsBefore - file.rows.length;
+		if(rowsDeleted > 0 && file.caret.index > firstIndex) file.caret.row = Math.max(0, file.caret.row - rowsDeleted);
+
+		if(file.rows[file.caret.row] && file.rowLength(file.caret.row) > 0) {
 			// Place the caret where the selection started
-			file.moveCaretToIndex(firstIndex);
+			file.moveCaretToIndex(Math.min(firstIndex, file.text.length));
 		}
 		else file.fixCaret(file.caret);
-		
-		//console.timeEnd("deleteSelection");
-		
+
 		EDITOR.renderNeeded();
-		
-		// file.change is called either by file.deleteTextRange or file.deleteCharacter
-		
-		
-		
-		function isContinuous(selection) {
-			var index = 0;
-			var lastIndex = selection[0].index;
-			var char = "";
-			for(var i=0; i<selection.length; i++) {
-				index = selection[i].index;
-				if( (index - lastIndex) > 1) {
-					// Check if it's white-space or not
-					for(var j=lastIndex+1; j<index; j++) {
-						char = file.text.charAt(j);
-						//console.log("char=" + char);
-						if(!(char == " " || char == "\t" || char == "\n" || char == "\r" )) {
-							// It has a non-whitespace character inbetween selections.
-							// So the selection is not continuous.
-							//console.log("Char: '" + char + "' is not a white-space character!");
-							return false; 
-						}
-					}
-				}
-				lastIndex = index;
-			}
-			
-			return true;
-		}
+
+		// file.change is called by file.deleteTextRange
 	}
-	
+
 	File.prototype.getSelectedText = function() {
+		// The hidden indentation is not included in the selected text
 		var file = this,
 		text = "",
-		selected = file.selected,
-		index = -1,
-		box,
-		missed = "";
-		
-		//console.log("SEL:" + JSON.stringify(selected, null, 2));
-		
-		// Selected text always goes from left to right!
-		
-		var missedNewLine = 0;
-		var missedSpace = 0;
+		selected = file.selected;
 
 		for(var i=0; i<selected.length; i++) {
-			
-			box = selected[i];
-			
-			if(index > -1 && (box.index-index) > 1) {
-				// See what we missed
-				// update: When making column select I updated this from selecting everything between, to skip all text between
-				// update: When selecting many text rows we want to keep the line breaks!
-				missedNewLine = 0;
-				missedSpace = 0;
-				whileloop: while(index < (box.index-1)) {
-					index++;
-					missed = file.text.charAt(index);
-					//console.log("missed=" + missed + " (" + missed.charCodeAt(0) + ")");
-
-					if(missed == "\n") {missedNewLine++;};
-					if(missed == " ") {missedSpace++; break whileloop};
-
-					//text += missed;
+			if(i > 0) {
+				// See what we skipped. Keep the line breaks. Separate columns with a comma
+				var gap = file.text.substring(selected[i-1].end+1, selected[i].start);
+				var space = gap.indexOf(" ");
+				var lineBreaks = (space == -1 ? gap : gap.substring(0, space)).split("\n").length - 1;
+				if(lineBreaks > 0) {
+					for (var j=0; j<lineBreaks; j++) text += file.lineBreak;
 				}
-				//console.log("missedNewLine=" + missedNewLine + " missedSpace=" + missedSpace);
-				if(missedNewLine != 0) {
-					for (var j=0; j<missedNewLine; j++) {
-						text += file.lineBreak;
-					}
-				}
-				else if(missedSpace != 0) {
-					text = text.trim() + ", ";
-				}
+				else if(space != -1) text = text.trim() + ", ";
 			}
 
-			text += selected[i].char;
-			index = box.index;
+			var index = selected[i].start;
+			var row = lineRowFromIndex(file, index);
+			while(index <= selected[i].end) {
+				var next = file.rows[row+1];
+				if(next && next.startIndex <= selected[i].end) {
+					text += file.text.substring(index, next.startIndex - next.indentationLength);
+					index = next.startIndex;
+					row++;
+				}
+				else {
+					text += file.text.substring(index, selected[i].end+1);
+					break;
+				}
+			}
 		}
-		
+
 		return text;
-		
 	}
 	
 	File.prototype.getFileSize = function size(humanReadable) {
@@ -2101,121 +1200,27 @@ file.sanityCheck();
 		}
 		
 		
-		//console.warn("Inserting line break at caret=" + JSON.stringify(caret) + " grid.length=" + file.grid.length);
+		//console.warn("Inserting line break at caret=" + JSON.stringify(caret) + " grid.length=" + file.rows.length);
 		
 		//if(caret != file.caret) console.warn("caret=" + JSON.stringify(caret) + " is not file.caret=" + JSON.stringify(file.caret) + "");
 
 		file.sanityCheck(); // Sanity check in case someting is wrong
 		
 		
+
 		var row = caret.row;
 		var col = caret.col;
-		var totalCharactersAdded = file.lineBreak.length;
-		var grid = file.grid;
 		var index = caret.index;
-		var currentRow = grid[row];
-		var box;
-		var tabCharacters = "";
-		var newRow;
-		var movedCharacters = 0;
-		
-		//console.log("Inserting line break at index=" + index);
-		
-		
-		// Insert a new row
-		grid.splice(row+1, 0, []);
-		
-		// Give properties to the new row
-		newRow = grid[row+1];
-		
-		newRow.startIndex = caret.index;
-		newRow.lineNumber = currentRow.lineNumber; // It will be incremented later when all other rows are incremented // currentRow.lineNumber + 1;
-		newRow.indentationCharacters = "";
-		newRow.indentation = 0;
-		newRow.owned = true;
-		
-		
-		/* 
-			How much indentation?
-			Let the code intelligence handle the indentation!
-			
-			newRow.indentation = currentRow.indentation;
-			
-			
-			for(var i=0; i<newRow.indentation; i++) {
-			tabCharacters += "\t";
-			}
-			totalCharactersAdded += newRow.indentation;
-		*/
-		
-		// Insert the line-break character(s) and indentation (tab characters) to the text string
-		file.text = file.text.substr(0, index) + file.lineBreak + tabCharacters + file.text.substring(index, file.text.length);
-		
-		
+		var movedCharacters = file.rowLength(row) - col;
+
+		spliceText(file, index, 0, file.lineBreak);
+
 		// Move caret to the new row
 		caret.row++;
 		caret.col = 0;
-		
-		// Set caret.index to the text position of the first non-whitespace character (column)
-		caret.index += totalCharactersAdded;
-		
-		
-		
-		//console.log("totalCharactersAdded=" + totalCharactersAdded);
-		
-		//file.debugGrid();
-		
-		//console.log("currentRow.length=" + currentRow.length);
-		//console.log("newRow.length=" + newRow.length);
-		
-		//console.log("currentRow=" + JSON.stringify(currentRow));
-		//console.log("newRow=" + JSON.stringify(newRow));
-		
-		
-		// Move all characters right of col to the new line
-		for(var i=col; i<currentRow.length; i++) {
-			//console.log(i);
-			movedCharacters++;
-			newRow.push(currentRow[i]);
-		}
-		
-		//file.debugGrid();
-		
-		// Remove the columns right of col
-		currentRow.length = col;
-		
-		
-		//console.log("movedCharacters=" + movedCharacters);
-		if(movedCharacters===0) {
-			// Caret should be on eol if no characters where moved
-			caret.eol = true;
-			
-			if(caret.index == file.text.length) {
-				caret.eof = true;
-			}
-			else caret.eof = false;
-		}
-		else {
-			caret.eol = false;
-			caret.eof = false;
-		}
-		
-		
-		
-		// Increment line-number and index of all rows below
-		for(var i=row+1; i<grid.length; i++) {
-			grid[i].lineNumber++;
-			grid[i].startIndex += totalCharactersAdded;
-			
-			for(var j=0; j<grid[i].length; j++) {
-				
-				//console.log("grid[" + i + "][" + j + "]=" + grid[i][j]);
-				
-				grid[i][j].index += totalCharactersAdded;
-			}
-		}
-		
-		
+		caret.index += file.lineBreak.length;
+		caret.eol = (movedCharacters === 0); // Caret should be on eol if no characters where moved
+		caret.eof = caret.eol && caret.index == file.text.length;
 		//console.log("row=" + row + " " + file.startRow + " + " + EDITOR.view.visibleRows + " = " + (file.startRow + EDITOR.view.visibleRows) + "");
 		
 		// Scroll down if we ended up under visible space
@@ -2259,41 +1264,29 @@ file.sanityCheck();
 		
 		if(caret.index < file.text.length) {
 			
+
 			if(caret.eol) {
 				// Move to next line
 				caret.row++;
 				caret.col = 0;
-				caret.index += file.lineBreak.length;
-				//console.log("moveCaretRight: Moved caret.index " + file.lineBreak.length + " steps to the right doe to linebreak");
-				
-				caret.index += file.grid[caret.row].indentationCharacters.length;
-				//console.log("moveCaretRight: Moved caret.index " + file.grid[caret.row].indentationCharacters.length + " steps to the right due to indentation");
-				
-				if(file.grid[caret.row].length == 0) {
-					caret.eol = true;
-				}
-				else {
-					caret.eol = false;
-				}
+				caret.index = file.rows[caret.row].startIndex;
+				caret.eol = (file.rowLength(caret.row) == 0);
 			}
-			else if(caret.col == file.grid[caret.row].length - 1) {
+			else if(caret.col == file.rowLength(caret.row) - 1) {
 				// Move to EOL
 				caret.col++;
 				caret.eol = true;
 				caret.index++;
 			}
 			else {
-				
+
 				// Step over the surrogates etc.
-				var walker = EDITOR.gridWalker(file.grid[caret.row], caret.col);
+				var walker = EDITOR.textWalker(file.rowText(caret.row, false), caret.col);
 				while(!walker.done) walker.next();
 				caret.col += walker.charCodePoints;
 				caret.index += walker.charCodePoints;
-				//console.log("moveCaretRight: walker=" + JSON.stringify(walker));
-				
-				
-				if( file.grid[caret.row].length==caret.col ) caret.eol = true;
-				else caret.eol = false;
+
+				caret.eol = (file.rowLength(caret.row) == caret.col);
 			}
 			
 			if(caret.index == file.text.length) {
@@ -2346,7 +1339,7 @@ file.sanityCheck();
 		file.checkCaret(caret);
 		
 		
-		var grid = file.grid;
+
 		var row = caret.row;
 		
 		//console.log("moveCaretLeft: Moving caret left from " + JSON.stringify(caret) + "...");
@@ -2362,12 +1355,11 @@ file.sanityCheck();
 				// Move one row up
 				//console.log("moveCaretLeft: Moving one row up");
 				caret.row--;
-				caret.col = grid[caret.row].length;
+
+				caret.col = file.rowLength(caret.row);
 				caret.eol = true;
 				caret.index -= file.lineBreak.length;
-				caret.index -= grid[row].indentationCharacters.length;
-				
-				//console.log("moveCaretLeft: caret.index=" + caret.index + " grid[" + row + "].indentationCharacters.length=" + grid[row].indentationCharacters.length);
+				caret.index -= file.rows[row].indentationLength;
 				
 			}
 			else {
@@ -2395,233 +1387,108 @@ file.sanityCheck();
 		
 		return caret;
 		
+
 		function unicodeSkip() {
-			// We can't use gridWalker when moving left.
+			// We can't use textWalker when moving left.
 			// We have to walk backwards.
-			// When modifying this we also have to modify EDITOR.gridWalker and vice versa
-			
-			
-			if( file.grid[caret.row][caret.col] && UTIL.isVariationSelector(file.grid[caret.row][caret.col].char) ) {
-				//console.log( "moveCaretLeft:unicodeSkip: Skipping variation selector:" + file.grid[caret.row][caret.col].char.codePointAt(0).toString(16) );
+			// When modifying this we also have to modify EDITOR.textWalker and vice versa
+
+			var text = file.rowText(caret.row, false);
+
+			if( text.charAt(caret.col) && UTIL.isVariationSelector(text.charAt(caret.col)) ) {
 				caret.col--;
 				caret.index--;
 			}
-			
+
 			if(caret.col == 0) return;
-			
+
 			skipSurrogates(caret.col);
-			
+
 			if(caret.col == 0) return;
-			
+
 			checkZeroWidthJoiner();
-			
+
 			function checkZeroWidthJoiner() {
-				//console.log("moveCaretLeft:unicodeSkip:checkZeroWidthJoiner: caret.col=" + caret.col);
-				if( file.grid[caret.row][caret.col-1] && file.grid[caret.row][caret.col-1].char=="\u200D" ) {
-					//console.log("moveCaretLeft:unicodeSkip:checkZeroWidthJoiner: Skipping zero width joiner");
+				if( text.charAt(caret.col-1) == "\u200D" ) {
 					caret.col--;
 					caret.index--;
-					
+
 					if(caret.col == 0) return; // Might be a ZWJ without anything before it due to corrution (deleted chars)
-					
+
 					caret.col--;
 					caret.index--;
-					if(!skipSurrogates(caret.col)) {
-						//console.log("moveCaretLeft:unicodeSkip:checkZeroWidthJoiner: Skipped non surrogate char=" + (file.grid[caret.row][caret.col] && file.grid[caret.row][caret.col].char));
-					}
-					
+					skipSurrogates(caret.col);
+
 					checkZeroWidthJoiner();
 				}
 			}
-			
+
 			function skipSurrogates(col) {
-				if( file.grid[caret.row][col] && UTIL.isSurrogateModifierEnd(file.grid[caret.row][col].char) && file.grid[caret.row][col-1] && UTIL.isSurrogateModifierStart(file.grid[caret.row][col-1].char) ) {
-					//console.log("moveCaretLeft:unicodeSkip:skipSurrogates: Skip surrogate modifier " + (file.grid[caret.row][col-1].char + file.grid[caret.row][col].char));
+				if( text.charAt(col) && UTIL.isSurrogateModifierEnd(text.charAt(col)) && text.charAt(col-1) && UTIL.isSurrogateModifierStart(text.charAt(col-1)) ) {
 					caret.col--
 					caret.index--;
 					col--;
 					// We might be between a surrogate and modifier
-					if( col > 1 && UTIL.isSurrogateEnd( file.grid[caret.row][col-1].char) && UTIL.isSurrogateStart( file.grid[caret.row][col-2].char) ) {
-						//console.log("moveCaretLeft:unicodeSkip:skipSurrogates: Skip surrogate after skipping modifier " + (file.grid[caret.row][col-2].char + file.grid[caret.row][col-1].char));
+					if( col > 1 && UTIL.isSurrogateEnd( text.charAt(col-1)) && UTIL.isSurrogateStart( text.charAt(col-2)) ) {
 						caret.col-=2;
 						caret.index-=2;
-						col--;
-						return true;
 					}
 				}
-				else if(   file.grid[caret.row][col] && UTIL.isSurrogateEnd(file.grid[caret.row][col].char) && file.grid[caret.row][col-1] && UTIL.isSurrogateStart( file.grid[caret.row][col-1].char) ) {
-					//console.log("moveCaretLeft:unicodeSkip:skipSurrogates: Skip surrogate " + (file.grid[caret.row][col-1].char + file.grid[caret.row][col].char));
+				else if( text.charAt(col) && UTIL.isSurrogateEnd(text.charAt(col)) && text.charAt(col-1) && UTIL.isSurrogateStart( text.charAt(col-1)) ) {
 					caret.col--;
 					caret.index--;
-					col--;
-					return true;
 				}
-				//else {console.log("moveCaretLeft:unicodeSkip:skipSurrogates: Not a surrogate start nor end: col=" + col + " file.grid.length=" + file.grid.length + " char=" + (file.grid[caret.row][col] && file.grid[caret.row][col].char) + " (" + (file.grid[caret.row][col] && file.grid[caret.row][col].char).codePointAt(0).toString(16) + ")");}
-				
-				return false;
 			}
 		}
 		
 	}
 	
 	
+
 	File.prototype.moveCaretUp = function(caret) {
 		var file = this;
-		
+
 		if(caret == undefined) caret = file.caret;
 		file.checkCaret(caret);
-		
+
 		file.sanityCheck();
-		
+
 		if(caret.row > 0) {
-			
-			var rowBefore = file.grid[caret.row];
-			var walker = EDITOR.gridWalker(rowBefore, caret.col);
-			while( !walker.done) walker.next();
-			var widthCurrentLine = walker.totalWidth;
-			if(!caret.eol) widthCurrentLine -= walker.charWidth;
-			
-			caret.row--;
-			var gridRow = file.grid[caret.row];
-			
-			var originalCol = caret.col;
-			
-			var indentationDiff = (rowBefore.indentation - gridRow.indentation) * EDITOR.settings.tabSpace;
-			//console.log("moveCaretUp: indentationDiff=" + indentationDiff);
-			
-			var walker = EDITOR.gridWalker(gridRow);
-			while(!walker.done && (walker.totalWidth) <= (widthCurrentLine+indentationDiff)) walker.next();
-			
-			caret.col = walker.col;
-			
-			//console.log("moveCaretUp: widthCurrentLine=" + widthCurrentLine + " walker.totalWidth=" + walker.totalWidth + " indentationDiff=" + indentationDiff + "  caret.col=" + caret.col + " walker=" + JSON.stringify(walker) + " ");
-			
-			if(walker.totalWidth <= (widthCurrentLine+indentationDiff) && walker.done) {
-				// We are on the last column. Step to EOL
-				caret.col += walker.charCodePoints;
-			}
-			
-			if(caret.col < 0) caret.col = 0;
-			
-			var gridRowLength = gridRow.length;
-			if(caret.col >= gridRowLength) {
-				caret.col = gridRowLength;
-				caret.eol = true;
-				if(gridRowLength == 0) { // No characters on the row
-					caret.index = gridRow.startIndex;
-				}
-				else {
-					caret.index = gridRow[gridRowLength - 1].index + 1;
-				}
-				
-			}
-			else {
-				caret.eol = false;
-				caret.index = gridRow[caret.col].index;
-			}
-			
+			moveCaretVertically(file, caret, caret.row-1);
 			caret.eof = false;
-			
 		}
 		else {
 			// Move the the start of the file
 			file.moveCaretToIndex(0, caret);
-			
-			//console.log("Moved to start of file: " + JSON.stringify(caret));
 		}
-		
+
 		file.sanityCheck();
-		
+
 		EDITOR.fireEvent("moveCaret", [file, caret]);
-		
-		//if(caret == file.caret) EDITOR.renderNeeded();
-		
+
 		return caret;
 	}
-	
+
 	File.prototype.moveCaretDown = function(caret) {
 		var file = this;
-		
-		//console.log("File:moveCaretDown");
-		
+
 		if(caret == undefined) caret = file.caret;
 		file.checkCaret(caret);
-		
+
 		file.sanityCheck();
-		
-		if(caret.row < (file.grid.length-1)) {
-			
-			var rowBefore = file.grid[caret.row];
-			var walker = EDITOR.gridWalker(rowBefore, caret.col);
-			while( !walker.done) walker.next();
-			var widthCurrentLine = walker.totalWidth;
-			if(!caret.eol) widthCurrentLine -= walker.charWidth;
-			
-			caret.row++;
-			
-			if(caret.row >= file.startRow + EDITOR.view.visibleRows) {
-				file.startRow++;
-			}
-			
-			var gridRow = file.grid[caret.row];
-			
-			var indentationDiff = (rowBefore.indentation - gridRow.indentation) * EDITOR.settings.tabSpace;
-			//console.log("moveCaretDown: indentationDiff=" + indentationDiff);
-			
-			
-			var walker = EDITOR.gridWalker(gridRow);
-			while( !walker.done && (walker.totalWidth) <= (widthCurrentLine+indentationDiff) ) walker.next();
-			
-			caret.col = walker.col;
-			
-			//console.log("moveCaretDown: widthCurrentLine=" + widthCurrentLine + " indentationDiff=" + indentationDiff + " caret.col=" + caret.col + " walker=" + JSON.stringify(walker) + " ");
-			
-			if(walker.totalWidth <= (widthCurrentLine+indentationDiff) && walker.done) {
-				// We are on the last column. Step to EOL
-				//console.log("moveCaretDown: Stepping right!");
-				caret.col += walker.charCodePoints;
-			}
-			
-			if(caret.col < 0) {
-				caret.col = 0;
-			}
-			
-			var gridRowLength = gridRow.length;
-			if(caret.col >= gridRowLength) {
-				caret.col = gridRowLength;
-				caret.eol = true;
-				
-				if(caret.row == (file.grid.length -1)) { // Last row
-					caret.index = file.text.length;
-					caret.eof = true;
-				}
-				else {
-					
-					if(gridRowLength == 0) { // No characters on the row
-						caret.index = gridRow.startIndex;
-					}
-					else {
-						caret.index = gridRow[gridRowLength - 1].index + 1;
-					}
-					
-				}
-			}
-			else {
-				caret.eol = false;
-				
-				//console.log("moveCaretDown: " + JSON.stringify(caret, null, 4));
-				
-				caret.index = gridRow[caret.col].index;
-			}
-			
+
+		if(caret.row < (file.rows.length-1)) {
+			if(caret.row+1 >= file.startRow + EDITOR.view.visibleRows) file.startRow++;
+
+			moveCaretVertically(file, caret, caret.row+1);
+
+			if(caret.eol && caret.row == file.rows.length-1) caret.eof = true;
 		}
-		
+
 		file.sanityCheck();
-		
+
 		EDITOR.fireEvent("moveCaret", [file, caret]);
-		
-		//if(caret == file.caret) EDITOR.renderNeeded();
-		
+
 		return caret;
 	}
 	
@@ -2651,139 +1518,53 @@ file.sanityCheck();
 		
 		//console.log("deleteCharacter: Deleting character at " + JSON.stringify(caret) + " ...");
 		
-		var grid = file.grid;
+
 		var row = caret.row;
 		var col = caret.col;
 		var index = caret.index;
-		var thisRow = grid[row];
-		var rowBelow = row < grid.length ? grid[row+1] : undefined;
-		var character = caret.eof ? undefined : file.text.charAt(index);
-		var indexDecrementor = 1; // How many characters to remove
-		var box;
-		var startColIndentationCharCount = thisRow.indentationCharacters.length; // For change event
+		var startColIndentationCharCount = file.rows[row].indentationLength; // For change event
 		var endRow = caret.row; // For change event
 		var endCol = caret.col; // For change event
 		var endColIndentCharCount = startColIndentationCharCount;
-		
-		//console.log("deleteCharacter: Deleting character=" + character + " at row=" + row + " col=" + col + " ");
-		
+		var indexDecrementor = 1; // How many characters to remove
+
 		file.checkCaret(caret); // Sanity check in case something is wrong
-		
-		//file.debugGrid();
-		
+
 		if(caret.eof) {
 			//console.warn("deleteCharacter: Can not delete at EOF!");
 			return;
 		}
-		
-		//console.time("deleteCharacter");
-		
+
 		if(caret.eol) {
 			/*
 				The caret is positioned on a line break.
 				Remove the line break (and row). Plus all indentation characters
 			*/
-			
 			endRow++; // For change event
 			endCol = 0;
-			
-			// Remove all tabs and line-break characters
-			indexDecrementor = file.lineBreak.length + rowBelow.indentationCharacters.length;
-			
-			
-			// Give deleted characters for edit listeners
-			character = "";
-			for(var i=index; i<index+indexDecrementor; i++) {
-				character += file.text.charAt(i);
-			}
-			
-			// character will always have the lineBreak characters, because lines only break after them.
-			
-			
-			// put all characters on the line below to this line
-			if(rowBelow.length > 0) {
-				
-				while(rowBelow.length > 0) {
-					box = rowBelow.shift();
-					thisRow.push(box);
-				} // Each index will be decremented later!
-				
-				caret.eol = false;
-			}
-			
-			
-			grid.splice(row+1, 1); // Remove the row below
-			
-			// Decrement the line-number of all rows below
-			for(var i=row+1; i<grid.length; i++) {
-				grid[i].lineNumber--;
-			}
-			
-			//console.log("deleteCharacter: Row " + (row+1) + " removed");
-			
+			indexDecrementor = file.lineBreak.length + file.rows[row+1].indentationLength;
 		}
 		else {
-			
-			var walker = EDITOR.gridWalker(thisRow, col, col);
+			var walker = EDITOR.textWalker(file.rowText(row, false), col, col);
 			walker.next();
-			
 			indexDecrementor = walker.charCodePoints;
-			
-			if(indexDecrementor > 1) {
-				// Give deleted characters for edit listeners
-				character = "";
-				for(var i=index; i<index+indexDecrementor; i++) {
-					character += file.text.charAt(i);
-					endCol++;
-				}
-			}
-			
-			//console.log("deleteCharacter: thisRow.length=" + thisRow.length + " col=" + col + " indexDecrementor=" + indexDecrementor + " character=" + character);
-			
-			// Remove box/boxes from the grid
-			thisRow.splice(col, indexDecrementor);
-			
+			if(indexDecrementor > 1) endCol += indexDecrementor;
 		}
-		
-		// Remove the character(s) from the text string
-		file.text = file.text.substr(0, index) + file.text.substring(index+indexDecrementor, file.text.length);
-		
-		
+
+		// Give deleted characters for edit listeners
+		var character = file.text.substr(index, indexDecrementor);
+
+		spliceText(file, index, indexDecrementor, "");
+
 		// Did we delete the last character on the row?
-		if(grid[caret.row].length == caret.col) {
-			caret.eol = true;
-			
-			// Are we at EOF?
-			if(caret.index == file.text.length) {
-				caret.eof = true;
-			}
-		}
-		
-		// Update the caret index ??
-		//caret.index -= indexDecrementor;
-		
-		//if(renderRow) EDITOR.renderRow(); // early paint (always change/update both the text, grid and cursor before rendering! Or some functionality like xmatching will not work properly.
-		
-		
-		// Decrement index of the rest of the columns on this row
-		for(var j=col; j<grid[row].length; j++) {
-			grid[row][j].index -= indexDecrementor;
-		}
-		
-		// Decrement startIndex of all rows below this one
-		for(var i=row+1; i<grid.length; i++) {
-			grid[i].startIndex -= indexDecrementor;
-			// ... and all columns
-			for(var j=0; j<grid[i].length; j++) {
-				grid[i][j].index -= indexDecrementor;
-			}
-		}
-		
+		caret.eol = (file.rowLength(caret.row) == caret.col);
+		if(caret.eol && caret.index == file.text.length) caret.eof = true;
+
 		// The other caret's might now be off
 		if(caret != file.caret) {
 			file.fixCaret(file.caret);
 		}
-		
+
 		// Call file edit listeners
 		if(character.length == 1) {
 			file.change("delete", character, index, row, col, startColIndentationCharCount, endRow, endCol, endColIndentCharCount) // change, text, index, row, col
@@ -2791,17 +1572,13 @@ file.sanityCheck();
 		else {
 			file.change("deleteTextRange", character, index, row, col, startColIndentationCharCount, endRow, endCol, endColIndentCharCount);
 		}
-		
-		//console.timeEnd("deleteCharacter");
-		
-		//file.debugGrid();
-		
+
 		file.sanityCheck();
-		
+
 		file.scrollToCaret();
-		
+
 		return caret;
-		
+
 	}
 	
 	File.prototype.moveCaretToCol = function(col, caret) {
@@ -2814,14 +1591,14 @@ file.sanityCheck();
 		
 		if(col < 0) col = caret.col + col;
 		if(col < 0) col = 0;
-		if(file.grid[caret.row].length < col) col = file.grid[caret.row].length;
+		if(file.rowLength(caret.row) < col) col = file.rowLength(caret.row);
 		
 		var index = caret.index;
 		caret.index = index - (caret.col - col);
 		caret.col = col;
 
 		
-		if(file.grid[caret.row].length <= col) caret.eol = true;
+		if(file.rowLength(caret.row) <= col) caret.eol = true;
 		else caret.eol = false;
 		
 		if(file.text.length <= caret.index) caret.eof = true;
@@ -2837,9 +1614,9 @@ file.sanityCheck();
 		
 	}
 	
+
 	File.prototype.moveCaretToIndex = function(index, caret) {
 		var file = this;
-		var grid = file.grid;
 		var gridIndex;
 		
 		//console.log("File:moveCaretToIndex");
@@ -2860,143 +1637,24 @@ file.sanityCheck();
 		}
 		
 		
-		/*
-			If the file text contains Anything, file grid will have at least one row.
-			*/
-		
-		//console.log("moveCaretToIndex: " + index + " (text.length=" + file.text.length + ")");
-		
-		if(file.text.length == 0) {
-			caret.index = 0;
-			caret.row = 0;
-			caret.col = 0;
-			caret.eol = true;
-			caret.eof = true;
+
+		var row = lineRowFromIndex(file, index);
+		var col = Math.max(0, index - file.rows[row].startIndex);
+		var length = file.rowLength(row);
+
+		if(col > length) {
+			// Between the line break characters
+			row++;
+			col = 0;
+			length = file.rowLength(row);
 		}
-		else {
-			// Set the index
-			caret.index = index;
-			
-			if(index == file.text.length) {
-				// EOF
-				caret.row = grid.length-1;
-				caret.col = grid[caret.row].length;
-				caret.eol = true;
-				caret.eof = true;
-			}
-			else if(index == 0) {
-				// Start of the file, and not EOF
-				caret.index = grid[0].startIndex;
-				caret.row = 0;
-				caret.col = 0;
-				caret.eol = (grid[0].length == 0);
-				caret.eof = false;
-			}
-			else {
-				//console.log("grid.length=" + grid.length);
-				
-				var found = false;
-				
-				// Set the row, col, eol and eof
-				main: for(var row=0; row<grid.length; row++) {
-					
-					//console.log("grid[" + row + "].length=" + grid[row].length);
-					
-					if(grid[row].startIndex >= index) {
-						caret.index = grid[row].startIndex;
-						caret.row = row;
-						caret.col = 0;
-						if(grid[row].length > 0) caret.eol = false;
-						else caret.eol = true;
-						if(file.text.length > index) caret.eof = false;
-						else caret.eof = true;
-						found = true;
-						break main;
-					}
-					//else console.log("grid[" + row + "].startIndex < " + index);
-					
-					for(var col=0; col<grid[row].length; col++) {
-						
-						gridIndex = grid[row][col].index;
-						
-						//console.log("gridIndex=" + gridIndex + " col=" + col + " row=" + row);
-						
-						if(gridIndex == index) {
-							caret.row = row;
-							caret.col = col;
-							caret.eol = (col > (grid[row].length-1));
-							caret.eof = false;
-							
-							found = true;
-							break main;
-							
-						}
-						else if(gridIndex == (index-1) && col==grid[row].length-1) {
-							// eol on this row! (but not eof)
-							caret.row = row;
-							caret.col = col+1;
-							caret.eol = true;
-							caret.eof = false;
-							
-							found = true;
-							break main;
-							
-						}
-						else if(gridIndex > index) {
-							throw new Error("We should never reach this: gridIndex=" + gridIndex + " index=" + index);
-							// index might be on an empty line
-							// or index might be in the indentation characters
-							if(row == 0) {
-								// Place caret at col
-								caret.index = gridIndex;
-								caret.row = row;
-								caret.col = col;
-								caret.eol = (col > (grid[row].length-1));
-								caret.eof = false;
-							}
-							else {
-								// Place caret at the end of last row
-								caret.row = row-1;
-								caret.col = grid[caret.row].length;
-								caret.eol = true;
-								
-								if(grid[caret.row].length > 0) {
-									caret.index = grid[caret.row][caret.col-1].index + 1; // Last character on the row + 1
-								}
-								else {
-									caret.index = grid[caret.row].startIndex;
-								}
-							}
-							
-							found = true;
-							break main;
-							
-						}
-					}
-				}
-				
-				if(!found) {
-					//console.log("Are all lines emty?");
-					// Probably because all lines (below row) are empty!
-					caret.col = 0;
-					caret.eol = true;
-					caret.eof = false; // We do not know this yet, asume it's not. It Will be set to true if we are on the last row
-					caret.row = Math.floor(index / file.lineBreak.length); // Aproximate line
-					
-					if(caret.row >= (grid.length-1)) {
-						caret.row = grid.length-1;
-						caret.eof = true;
-						
-						caret.index = file.text.length; // Update the index
-					}
-					
-					if(caret.row % 1 !== 0) { // Make sure it's an integer
-						throw new Error("Couldn't set cursor! index=" + index + " caret.row=" + caret.row);
-						//return undefined;
-					}
-				}
-			}
-		}
+
+		caret.row = row;
+		caret.col = col;
+		caret.index = file.rows[row].startIndex + col;
+		caret.eol = (col == length);
+		caret.eof = (caret.index == file.text.length);
+	
 		
 		file.checkCaret(caret);
 		
@@ -3022,7 +1680,7 @@ file.sanityCheck();
 		caret.index -= caret.col;
 		caret.col = 0;
 		
-		if(file.grid[caret.row].length == 0) caret.eol = true;
+		if(file.rowLength(caret.row) == 0) caret.eol = true;
 		else caret.eol = false;
 		
 			file.checkCaret(caret);
@@ -3040,7 +1698,7 @@ file.sanityCheck();
 		if(caret == undefined) caret = file.caret;
 		
 		caret.index -= caret.col;
-		caret.col = file.grid[caret.row].length;
+		caret.col = file.rowLength(caret.row);
 		caret.index += caret.col;
 		caret.eol = true;
 		
@@ -3079,7 +1737,7 @@ file.sanityCheck();
 				
 				//console.log("loadPartDone! partStartRow=" + partStartRow + " file.partStartRow=" + file.partStartRow);
 				
-				file.caret.row = file.grid.length-1;
+				file.caret.row = file.rows.length-1;
 				
 				file.fixCaret();
 				
@@ -3092,8 +1750,8 @@ file.sanityCheck();
 			
 			//console.log("file Not a stream or it's at the end.");
 			
-			caret.row = file.grid.length-1;
-			caret.col = file.grid[caret.row].length;
+			caret.row = file.rows.length-1;
+			caret.col = file.rowLength(caret.row);
 			caret.eol = true;
 			caret.eof = true;
 			
@@ -3110,134 +1768,17 @@ file.sanityCheck();
 	}
 	
 	
+
 	File.prototype.getIndexFromRowCol = function(row, col) {
-		var file = this,
-		grid = file.grid;
-		
-		//console.log("getIndexFromRowCol!")
-		
-		if(grid.length == 0) return 0;
-		
+		var file = this;
+
 		if(row == undefined) throw new Error("row is undefined!");
 		if(col == undefined) throw new Error("col is undefined!");
-		
-		// Note: caret always represent the position on the grid and index in file.text (not the whole file in big files)
-		
-		if(row < 0) {
-			throw new Error("row=" + row + " must be higher then zero!");
-		}
-		else if(row >= grid.length) {
-			throw new Error("Row " + row + " is higher then grid.length=" + grid.length + " file.partStartRow=" + file.partStartRow);
-		}
-		
-		var gridRow = grid[row];
-		
-		if(col < 0) {
-			throw new Error("col=" + col + " must be higher then zero!");
-		}
-		else if(col > gridRow.length) {
-			throw new Error("col=" + col + " > " + gridRow.length + " (higher then available columns on row " + row + ")");
-		}
-		else if(col === 0) {
-			return gridRow.startIndex;
-		}
-		else if(col == gridRow.length) {
-			// EOL, col is not zero, row has at least one column
-			return gridRow[col-1].index + 1;
-		}
-		else {
-			return gridRow[col].index;
-		}
-	}
-	
-	/*
-		File.prototype.getGridPositionFromIndex = function(index) {
-		var file = this,
-		grid = file.grid;
-		
-		file.sanityCheck();
-		
-		
-		// Could probably be optimized
-		for(var row=0; row<grid.length; row++) {
-		for(var col=0; col<grid[row].length; col++) {
-		if(grid[row][col].index == index) {
-		return {row: row, col: col};
-		}
-		}
-		}
-		
-		if(index == file.text.length) {
-		return {row: row-1, col: col};
-		}
-		
-		console.warn("Can not find index=" + index + " in file text-length=" + file.text.length + "", (new Error).lineNumber);
-		}
-	*/
-	
-	var hmmm = false;
-	
-	File.prototype.createTextRange = function(start, end) {
-		
-		// Returns an array of "boxes" (that you can apply styles on)
-		
-		var file = this,
-		grid = file.grid,
-		boxes;
-		
-		//file.sanityCheck();
-		
-		if(start > end) {
-			// Switch places
-			//console.warn("start-position is over end-position. They will be switched!")
-			var oldStart = start;
-			start = end;
-			end = oldStart;
-		}
-		//else if(start == end) {
-		// Select that character!
-		//	return boxes;
-		//}
-		
-		/*
-			This function took up 75% of the CPU time so I had to optimize it ...
-			putCharacter: 103.782ms
-			putCharacter: 19.756ms
-			
-		*/
-		
-		return getBoxes(grid, start, end);
-		
-		function getBoxes(grid, start, end) {
-			var gridRow,
-			boxes = [];
-			
-			for(var row=grid.length-1; row>=0; row--) {
-				
-				gridRow = grid[row];
-				
-				if(end >= gridRow.startIndex) {
-					
-					for(var col=gridRow.length-1; col>=0; col--) {
-						
-						if(gridRow[col].index < start) {
-							//if(hmmm) console.log("Break from col");
-							break;
-						}
-						else if(gridRow[col].index <= end) {
-							boxes.unshift(gridRow[col]);
-						}
-						
-					}
-				}
-				else if(start >= gridRow.startIndex) {
-					break;
-				}
-				
-			}
-			return boxes;
-		}
-		
+		assertRow(file, row);
+		if(col < 0 || col > file.rowLength(row)) throw new Error("col=" + col + " outside row=" + row + " with length=" + file.rowLength(row));
+
+		// Note: caret always represent the position on the row and index in file.text (not the whole file in big files)
+		return file.rows[row].startIndex + col;
 	}
 	
 	File.prototype.reload = function(text, options) {
@@ -3261,20 +1802,23 @@ file.sanityCheck();
 		file.fullAutoIndentation = fullAutoIndentation;
 
 		var index = 0, row = 0, col = 0, startColIndentationCharCount = 0, 
-		endRowBeforeChange =  file.grid.length-1, 
-		endColBeforeChange = file.grid[endRowBeforeChange].length-1, 
-		endColIndentCharCount = file.grid[endRowBeforeChange].indentationCharacters.length;
+		endRowBeforeChange =  file.rows.length-1, 
+		endColBeforeChange = file.rowLength(endRowBeforeChange)-1, 
+		endColIndentCharCount = file.rows[endRowBeforeChange].indentationLength;
 		
 		file.lineBreak = UTIL.determineLineBreakCharacters(text);
 		file.indentation = UTIL.determineIndentationConvention(text, file.lineBreak);
 		file.text = UTIL.fixInconsistentLineBreaks(text, file.lineBreak);
 		
-		file.grid = file.createGrid(); 
+		// The old selection, highlights and styles do not make sense in the new text
+		file.selected.length = 0;
+		file.highlighted.length = 0;
+		file.styles = {};
+
+		file.createRows();
 		file.caret = file.createCaret(0,0,0);
-		
-		
-		
-		file.checkGrid();
+
+		file.checkRows();
 		
 		EDITOR.renderNeeded();
 		
@@ -3291,325 +1835,61 @@ file.sanityCheck();
 		if(isCurrentFile) EDITOR.fireEvent("fileShow", [file]);
 	}
 	
-	File.prototype.addToGrid = function() {
-		// Add text to the file grid. Like when inserting text at EOF.
-		
-	}
-	
-	File.prototype.createGrid = function() {
-		/*
-			
-			Tabs after a line break will indent the line. 
-			Tabs Not after a line break will be displayed as white space.
-			
-		*/
-		
-		//console.time("createGrid");
-		
-		var file = this,
-		text = file.text,
-		grid = [],
-		totalCharacters = text.length,
-		row = 0,
-		col = 0,
-		char = "",
-		lastChar = "",
-		charBeforeThat = "",
-		inWord = false,
-		word,
-		lineNumber = 1,
-		tabulation = file.fullAutoIndentation,
-		j = 0,
-		codeBlockDepth = 0,
-		codeBlockStartCharacter = "{",
-		codeBlockEndCharacter = "}";
-		
-		//console.log("Creating grid (text.length=" + text.length + ") fullAutoIndentation=" + file.fullAutoIndentation + " file.lineBreak=" + UTIL.lbChars(file.lineBreak) + " path=" + file.path + "...");	
-		
-		var lastLinebreakCharacter = "";
-		var lineBreakCharacters = file.lineBreak.length;
-		
-		//console.log("lineBreakCharacters=" + lineBreakCharacters + " (" + file.lineBreak.replace(/\r/g, "R(10)").replace(/\n/g, "N(13)") + ")");
-		
-		if(lineBreakCharacters > 1) {
-			lastLinebreakCharacter = file.lineBreak.charAt(1);
-		}
-		else {
-			lastLinebreakCharacter = file.lineBreak.charAt(0);
-		}
-		
-		//console.log("lastLinebreakCharacter=" + lastLinebreakCharacter.charCodeAt(0) + " (charcode)");
-		
-		grid[0] = []; // First column
-		grid[0].lineNumber = 1;
-		grid[0].indentation = 0;
-		grid[0].indentationCharacters = "";
-		grid[0].startIndex = 0;
-		grid[0].owned = false;
-		
-		//console.log("EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
-		
-		for(var i=0; i<totalCharacters; i++) {
-			addCharacterToGrid(i);
-		}
-		
-		
-		//file.grid = grid;
-		
-		file.parsed = null; // Reset the parsed data to force another parse after the grid has been (re)created
-		
-		//console.timeEnd("createGrid");
-		
-		//console.log("grid created");
-		
-		return grid;
-		
-		// Optimizations are the root of all evil!!!
-		
-		
-		function addCharacterToGrid(textIndex) {
-			//console.log(textIndex);
-			
-			charBeforeThat = lastChar;
-			lastChar = char;
-			
-			char = text.charAt(textIndex);
-			
-			//console.log("row=" + row + " col=" + col + " char=" + char + " index=" + textIndex + "");
-			
-			//grid[row][col] = new Box(char, textIndex);
-			
-			/*
-				note:  Atari 8-bit and QNX pre-POSIX implementation not supported. All other systems use and combination of \n and \r
-				
-				Line Feed = \n
-				Carriage Return = \r
-				
-				windows linebreak = \r\n
-			*/
-			
-			if(char == lastLinebreakCharacter) {
-				
-				//grid[row].pop(); // Remove the character (the line-break character)
-				
-				//if(lastChar == "\r" || lastChar == "\n") grid[row].pop(); // Remove the first line-break character too!
-				
-				lineNumber++;
-				row++;
-				
-				grid[row] = [];
-				
-				grid[row].lineNumber = lineNumber;
-				grid[row].startIndex = textIndex + 1; // It will start at next character (+1)
-				grid[row].indentation = codeBlockDepth; // Will be updated by the parser
-				grid[row].indentationCharacters = "";
-				grid[row].owned = false; // Wheter we can "do whatever we want" with this line, like messing with the indentation
-				
-				col = 0;
-				
-				if(file.fullAutoIndentation) tabulation = true;
-			}
-			else if((char == "\t" || char == " ") && tabulation) {
-				/*
-					Tabs and spaces after a line break will be ignored.
-					Then you do not have to worry about indentation.
-					A good editor should manage the indentation for you!
-					But we'll still keep the original indentation,
-					so that we do not mess up other peoples code.
-				*/
-				grid[row].indentationCharacters += char;
-				grid[row].startIndex++;
-				//console.log("indentation++");
-			}
-			else if(char == "\n" || char == "\r") {
-				// Ignoring LF, CR
-			}
-			else {
-				
-				//console.log("character=" + char + " (" + char.charCodeAt(0) + ")");
-				
-				tabulation = false;
-				
-				grid[row].push(new Box(char, textIndex));
-				
-				col++;
-				
-				//  Let the code parser/intelligence handle the indentation!
-				
-			}
-		}
-		
-	}
-	
-	
-	File.prototype.debugGrid = function() {
-		/*
-			Useful when debugging ...
-			
-			
-		*/
-		
-		//console.log(UTIL.getStack("debugGrid"));
-		
-		if(!EDITOR.settings.devMode) {
-			return;
-		}
-		
-		// TEST-CODE-START
 
-		var file = this,
-		grid = this.grid,
-		text = this.text,
-		str = "",
-		letters = stringToCharCodes(text).join(", ");
-		
-		var maxCharsToDebug = 500;
-		if(file.text.length > maxCharsToDebug) {
-			//console.warn("File too big to debug");
-			return;
-		}
-		
-		//console.log(JSON.stringify(grid, null, 4));
-		for(var row=0; row<grid.length; row++) {
-			console.log("row=" + row + ": startIndex=" + grid[row].startIndex + " indentation=" + grid[row].indentation + " indentationCharacters=" + UTIL.lbChars(grid[row].indentationCharacters));
-			console.log(JSON.stringify(grid[row], null, 2));
-		}
-		
-		
-		//console.log("letters:" + letters);
-		
-		//console.log("text:\n" + text.replace(/ /g, "~").replace(/\r/g, "CR").replace(/\n/g, "LF\n"));
-		
-		for(var i=0; i<text.length; i++) {
-			console.log(i + "=" + UTIL.lbChars(text[i]));
-		}
-		
-		for(var row=0; row<grid.length; row++) {
-			for(var col=0; col<grid[row].length; col++) {
-				if(grid[row][col] == undefined) {
-					//console.log("(grid[" + row + "][" + col + "] undefined!");
-					str += tableCell("!!");
-				}
-				else {
-					str += tableCell(grid[row][col].index + "=" + file.text.charCodeAt(grid[row][col].index));
-				}
-			}
-			
-			str += "\n";
-			
-		}
-		
-		//console.log(str);
-		
-		function tableCell(str) {
-			
-			str = (" " + str).trim(); // Convert to string
-			
-			if(str == undefined || str == "undefined") {
-				str = "X";
-			}
-			
-			//console.log("str=" + str + " " + typeof str);
-			
-			var cellWidth = 7,
-			width = cellWidth - str.length;
-			
-			//console.log("width=" + width);
-			for(var i=0; i<width; i++) {
-				str += " ";
-			}
-			//console.log("hmm=" + str + "*");
-			
-			return " " + str + "|";
-			
-		}
-		
-		function stringToCharCodes(str) {
-			var arr = [];
-			
-			for(var i=0; i<str.length; i++) {
-				arr.push(str.charCodeAt(i));
-			}
-			
-			return arr;
-			
-		}
-		// TEST-CODE-END
-
-	}
-	
-	
-	File.prototype.cloneRow = function(row, maxColumns) {
+	File.prototype.renderRow = function(row, maxColumns) {
 		/*
-			This might have performance issues for very long lines ...
-			It also use up a lot of extra memory.
-			
+			The data for one row in the render buffer. Pre-renders decorate it by setting
+			color[col], bgColor[col], wave[col] etc, and renderers draw it.
 		*/
 		var file = this;
-		var grid = file.grid;
-		
-		if(row < 0) {
-			throw new Error("row=" + row);
-			return;
-		}
-		else if(row >= grid.length) {
-			throw new Error("row=" + row + " > grid.length=" + grid.length);
-			return;
-		}
-		else if(maxColumns == undefined) {
-			throw new Error("maxColumns=" + maxColumns);
-		}
-		else if(maxColumns <= 0) {
-			throw new Error("maxColumns=" + maxColumns + " can not be zero or less!");
-		}
-		
+
+		assertRow(file, row);
+		if(!(maxColumns > 0)) throw new Error("maxColumns=" + maxColumns + " can not be zero or less!");
+
+		var startIndex = file.rows[row].startIndex;
+		var text = file.text.substring(startIndex, Math.min(file.rowEnd(row), startIndex + maxColumns));
+
+		var renderRow = {
+			row: row,
+			lineNumber: row+1,
+			startIndex: startIndex,
+			text: text,
+			length: text.length,
+			indentation: file.rows[row].indentation,
+			color: [],
+			bgColor: [],
+			wave: [],
+			circle: [],
+			quote: [],
+			comment: []
+		};
+
+		for(var name in file.styles) applyStyle(renderRow, name, file.styles[name]);
+
+		return renderRow;
+	}
+
+	File.prototype.setStyle = function(name, start, end, value) {
 		/*
-			Calling clone[i].clone(); Chrome on dev machine: createBuffer: 0.264892578125ms, Opera on Mobile: createBuffer: 41ms (41168µsec)
-			Creating a Object (no prototype): Chrome on dev machine: createBuffer: 0.185791015625ms, Opera on Mobile: createBuffer: 7ms (6561µsec)
-			Box.prototype.clone() was depricated because it was too slow!
-			
-			new Array() instead of slice ? No major difference, maybe fluctuating more. Also seem to fluctuate more in Opera mobile
-			[] and push instead of cline[i] ? createBuffer: 0.2060546875ms slightly slower in Chrome, and maybe 25% slower in Opera mobile createBuffer: 9ms (8636µsec)
-			hmm maybe it was grid[row] that made it slower? not in Opera though (back to 5ms)
-			var gridRow = grid[row] ? Back to 0.18 in Chrome and no difference in Opera
+			Styles a range of characters (end is inclusive). The style follows the text when the file is edited.
+			name is color, bgColor or wave
 		*/
-		
-		var gridRow = grid[row];
-		var clone = new Array(Math.min(gridRow.length, maxColumns));
-		
-		// Copy the values so preRenders doesn't have to reset them
-		for (var i=0; i<clone.length; i++) {
-			clone[i] = {
-				char: gridRow[i].char,
-				index: gridRow[i].index,
-				color: gridRow[i].color,
-				bgColor: gridRow[i].bgColor,
-				selected: gridRow[i].selected,
-				highlighted: gridRow[i].highlighted,
-				wave: gridRow[i].wave,
-				circle: false,
-				quote: false,
-				comment: false
-			};
-		}
-		
-		/*
-			we are not cloning circle, quote or comment because those are set by pre-renders
-			(only used in the javascript plugin, and added to the Box template to prevent "hidden classes".
-			. We probably will have to refactor how this work. )
-			
-			Avoid setting box color and bgcolor. Instead apply the color via preRender functions !
-			
-		*/
-		
-		// slice wont copy these
-		clone.indentation = gridRow.indentation;
-		clone.lineNumber = gridRow.lineNumber;
-		clone.startIndex = gridRow.startIndex;
-		clone.owned = gridRow.owned;
-		
-		return clone;
-		
+		var file = this;
+		if(!file.styles[name]) file.styles[name] = [];
+		addRange(file.styles[name], start, end, value);
+	}
+
+	File.prototype.styleAt = function(name, index) {
+		var range = this.styles[name] && findRange(this.styles[name], index);
+		return range ? range.value : undefined;
+	}
+
+	File.prototype.removeStyle = function(name, start, end) {
+		// Without start and end: Removes the style from the whole file
+		var file = this;
+		if(!file.styles[name]) return;
+		if(start == undefined) file.styles[name].length = 0;
+		else cutRange(file.styles[name], start, end);
 	}
 	
 	File.prototype.change = function(change, text, index, row, col, startColIndentationCharCount, endRowBeforeChange, endColBeforeChange, endColIndentCharCount) {
@@ -3683,26 +1963,26 @@ file.sanityCheck();
 		}
 		
 		if(caret.row < 0) caret.row = 0;
-		else if(caret.row >= file.grid.length) {
-			if(file.grid.length == 0) caret.row = 0;
-			else caret.row = file.grid.length-1;
+		else if(caret.row >= file.rows.length) {
+			if(file.rows.length == 0) caret.row = 0;
+			else caret.row = file.rows.length-1;
 		}
 		
-		if(file.grid.length == 0) {
+		if(file.rows.length == 0) {
 			caret.col = 0;
 			caret.eol = true;
 			caret.eof = true;
 		}
 		else {
 			if(caret.col < 0) caret.col = 0;
-			else if(caret.col > file.grid[caret.row].length) {
-				caret.col = file.grid[caret.row].length;
+			else if(caret.col > file.rowLength(caret.row)) {
+				caret.col = file.rowLength(caret.row);
 			}
 			
-			if(caret.col == file.grid[caret.row].length) {
+			if(caret.col == file.rowLength(caret.row)) {
 				caret.eol = true;
 				
-				if(caret.row == file.grid.length-1) {
+				if(caret.row == file.rows.length-1) {
 					caret.eof = true;
 				}
 				else {
@@ -3728,8 +2008,8 @@ file.sanityCheck();
 	File.prototype.scrollToCaret = function(caret, lookAhead) {
 		var file = this;
 		/*
-			note: Caret is bound to the grid! And caret.index is the index in file.text
-			This function only scrolls the grid (not the whole file)
+			note: Caret is bound to the rows! And caret.index is the index in file.text
+			This function only scrolls the view (not the whole file)
 			
 			lookAhead: How much you want to see on the right side of the caret
 		*/
@@ -3769,13 +2049,13 @@ file.sanityCheck();
 		if(startRow < 0) startRow = 0;
 		
 		
-		if(file.grid.length == 0) {
+		if(file.rows.length == 0) {
 			//console.warn("scrollToCaret: The grid is zero");
 			if(caret.row != 0) throw new Error("Can't scroll to caret.row=" + caret.row + " because zero grid");
 			return file.scrollTo(0, 0);
 		}
 		
-		if(caret.row >= file.grid.length) throw new Error("Can't scroll to caret.row=" + caret.row + " because file.grid.length=" + file.grid.length);
+		if(caret.row >= file.rows.length) throw new Error("Can't scroll to caret.row=" + caret.row + " because file.rows.length=" + file.rows.length);
 		
 		
 		
@@ -3789,7 +2069,7 @@ file.sanityCheck();
 		//console.log("scrollToCaret: caret.col=" + caret.col + " < file.startColumn=" + file.startColumn + " ? " + (caret.col < file.startColumn));
 		
 		
-		var indentationWidth = file.grid[caret.row].indentation * EDITOR.settings.tabSpace;
+		var indentationWidth = file.rows[caret.row].indentation * EDITOR.settings.tabSpace;
 		
 		
 		
@@ -3799,10 +2079,10 @@ file.sanityCheck();
 			
 		*/
 		
-		var minIndentation = file.grid[caret.row].indentation;
-		for(var row=file.startRow; row<(file.startRow+EDITOR.view.visibleRows) && row<file.grid.length; row++) {
-			//console.log("scrollToCaret: row=" + row + " indentation=" + file.grid[row].indentation + " minIndentation=" + minIndentation);
-			if(file.grid[row].indentation < minIndentation) minIndentation = file.grid[row].indentation;
+		var minIndentation = file.rows[caret.row].indentation;
+		for(var row=file.startRow; row<(file.startRow+EDITOR.view.visibleRows) && row<file.rows.length; row++) {
+			//console.log("scrollToCaret: row=" + row + " indentation=" + file.rows[row].indentation + " minIndentation=" + minIndentation);
+			if(file.rows[row].indentation < minIndentation) minIndentation = file.rows[row].indentation;
 		}
 		
 		var textWidth = file.measureText(caret.row, caret.col, false);
@@ -3812,7 +2092,7 @@ file.sanityCheck();
 		if((textWidth+indentationWidth) > (EDITOR.view.endingColumn-lookAhead)) {
 			//console.log("scrollToCaret: Caret is after the visible space");
 			// We want to see a bit forward, but not more then to eol ? No, it's actually easier to read if we do not make a big jump!
-			delta = ((textWidth+indentationWidth) - (EDITOR.view.endingColumn-lookAhead)) //+ Math.max(0, Math.min(Math.floor(EDITOR.view.visibleColumns/2), file.grid[caret.row].length - caret.col));
+			delta = ((textWidth+indentationWidth) - (EDITOR.view.endingColumn-lookAhead)) //+ Math.max(0, Math.min(Math.floor(EDITOR.view.visibleColumns/2), file.rowLength(caret.row) - caret.col));
 			//EDITOR.view.endingColumn += delta; // Do I need to do this!?
 			startColumn += delta;
 		}
@@ -3838,8 +2118,8 @@ file.sanityCheck();
 		
 		// We want to see the whole line if possible
 // but we also want to see the whole line of the line we are currently on.
-		var widthOfWholeLine =  file.measureText(caret.row, file.grid[caret.row].length);
-		//console.log("scrollToCaret: widthOfWholeLine=" + widthOfWholeLine + " file.grid[" + caret.row + "].length=" + file.grid[caret.row].length + " EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
+		var widthOfWholeLine =  file.measureText(caret.row, file.rowLength(caret.row));
+		//console.log("scrollToCaret: widthOfWholeLine=" + widthOfWholeLine + " file.rowLength(" + caret.row + ")=" + file.rowLength(caret.row) + " EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
 		if(widthOfWholeLine <= EDITOR.view.visibleColumns) {
 			// If possible we would also like to see the start of all lines on the screen
 			// just make sure we can see the caret on the line we are on!
@@ -3911,98 +2191,43 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		writable: false
 	});
 	
+
 	File.prototype.highlightText = function(text, startAt, stopAt) {
 		// Searches for all instances of text and highlights it
 		var file = this;
-		
-		if(text.length == 0) {
-			throw new Error("No text to highlight!");
-			return;
-		}
-		
-		//console.log("text=" + text);
-		
-		/*
-			Hmm, for highlighting to stay, we need to modify insertText 
-			to not touch the grid above or under the inserted text ...
-			
-		*/
-		
-		// Find all occurencie(s) of text and highlight it
+
+		if(text.length == 0) throw new Error("No text to highlight!");
+
 		var start = (startAt == undefined) ? 0 : startAt;
-		var end = 0;
-		var highlightRanges = [];
-		var textRange;
-		
+
 		if(stopAt == undefined) stopAt = file.text.length;
-		
-		while(true) { // while(true) loops are very prone for bugs! (for example if the word is one character long)
-			
-			//console.log("Searching for '" + text + "' start=" + start);
-			
+
+		while(true) {
 			start = file.text.indexOf(text, start);
-			
+
 			if(start == -1 || start >= stopAt) break;
-			
-			end = start + text.length-1;
-			
-			textRange = file.createTextRange(start, end);
-			
-			//console.log("highlightning textRange=" + textRange);
-			
-			textRange.forEach(highLightBox);
-			
-			start = end+1; // Continue search at the end of the word to prevent loop
-			
+
+			file.highLightTextRange(start, start + text.length - 1);
+
+			start += text.length; // Continue search at the end of the word to prevent loop
 		}
-		
-		function highLightBox(box) {
-			// box is a gridBox
-			box.highlighted = true;
-			file.highlighted.push(box);
-		}
-		
 	}
-	
+
 	File.prototype.highLightTextRange = function highLightTextRange(start, end) {
-		// Highlights text from start to end
-		var file = this;
-		
-		var textRange = file.createTextRange(start, end);
-		textRange.forEach(highLightBox);
-		
-		function highLightBox(box) {
-			// box is a gridBox
-			box.highlighted = true;
-			file.highlighted.push(box);
-		}
+		// Highlights text from start to end (inclusive)
+		addRange(this.highlighted, start, end, undefined, true);
 	}
-	
-	File.prototype.removeHighLightTextRange = function highLightTextRange(start, end) {
-		// Remove highlights text from start to end
-		var file = this;
-		
-		var textRange = file.createTextRange(start, end);
-		textRange.forEach(removeHighLight);
-		
-		function removeHighLight(box) {
-			// box is a gridBox
-			box.highlighted = false;
-			file.highlighted.splice(file.highlighted.indexOf(box), 1);
-		}
+
+	File.prototype.removeHighLightTextRange = function removeHighLightTextRange(start, end) {
+		cutRange(this.highlighted, start, end);
 	}
-	
+
+	File.prototype.isHighlighted = function(index) {
+		return findRange(this.highlighted, index) != null;
+	}
+
 	File.prototype.removeHighlights = function() {
-		var file = this;
-		
-		// Undo all highlightning
-		
-		for(var i=0; i<file.highlighted.length; i++) {
-			file.highlighted[i].highlighted = false;
-		}
-		
-		file.highlighted.length = 0;	
-		
+		this.highlighted.length = 0;
 	}
 	
 	File.prototype.haveParsed = function(parseData) {
@@ -4041,19 +2266,19 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			//console.warn("Can't go to line=" + line + " because it's below 1!");
 			line = 1;
 		}
-		else if(!file.isBig && line > Math.max(file.grid.length, (file.totalRows+1))) {
+		else if(!file.isBig && line > Math.max(file.rows.length, (file.totalRows+1))) {
 			//console.warn("Can't go to line=" + line + " because it's above file.totalRows=" + file.totalRows + "");
 			line = file.totalRows+1;
 		}
 		
-		//var maxFileRow = Math.max(0, Math.max(file.grid.length, (file.totalRows+1)) - EDITOR.view.visibleRows);
+		//var maxFileRow = Math.max(0, Math.max(file.rows.length, (file.totalRows+1)) - EDITOR.view.visibleRows);
 		
 		var fileRow = line-1;
 		
 		var topSpace = 1; // How many lines that should be visible above the caret
 		
-		if(fileRow >= file.partStartRow && (fileRow + file.partStartRow) < file.grid.length) {
-			//console.log("fileRow=" + fileRow + " file.partStartRow=" + file.partStartRow + " file.grid.length=" + file.grid.length + " file.totalRows=" + file.totalRows);
+		if(fileRow >= file.partStartRow && (fileRow + file.partStartRow) < file.rows.length) {
+			//console.log("fileRow=" + fileRow + " file.partStartRow=" + file.partStartRow + " file.rows.length=" + file.rows.length + " file.totalRows=" + file.totalRows);
 			
 			// We gan go to the line without loading a new part
 			file.caret = file.createCaret(undefined, fileRow);
@@ -4073,7 +2298,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			
 			if(partStartRow < 0) partStartRow = 0;
 			
-			if(file.totalRows == 0) throw new Error("File.gotoLine: Problem in large file: file.totalRows=" + file.totalRows + " file.path=" + file.path + " file.grid.length=" + file.grid.length);
+			if(file.totalRows == 0) throw new Error("File.gotoLine: Problem in large file: file.totalRows=" + file.totalRows + " file.path=" + file.path + " file.rows.length=" + file.rows.length);
 			
 			file.loadFilePart(partStartRow, function placeCaretAfterLoadingPart(err) {
 				
@@ -4084,7 +2309,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 				
 				var gridRow = fileRow - file.partStartRow; // This is the line we want to go to, translated to the new file part
 				
-				if(gridRow < 0 || gridRow >= file.grid.length) throw new Error("File.gotoLine: Problem in large file: gridRow=" + gridRow + " fileRow=" + fileRow + " file.partStartRow=" + file.partStartRow + " line=" + line + " file.grid.length=" + file.grid.length);
+				if(gridRow < 0 || gridRow >= file.rows.length) throw new Error("File.gotoLine: Problem in large file: gridRow=" + gridRow + " fileRow=" + fileRow + " file.partStartRow=" + file.partStartRow + " line=" + line + " file.rows.length=" + file.rows.length);
 				
 				file.caret = file.createCaret(undefined, gridRow); // index, row, col
 				file.scrollToCaret();
@@ -4096,7 +2321,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			});
 		} 
 		else {
-			throw new Error("File.gotoLine: fileRow=" + fileRow + " >= file.grid.length=" + file.grid.length + " (line=" + line + " file.totalRows=" + file.totalRows + " file.isBig=" + file.isBig + ")");
+			throw new Error("File.gotoLine: fileRow=" + fileRow + " >= file.rows.length=" + file.rows.length + " (line=" + line + " file.totalRows=" + file.totalRows + " file.isBig=" + file.isBig + ")");
 		}
 		
 	}
@@ -4123,13 +2348,13 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		else if(line < 1) {
 			throw new Error("Can't scroll to line=" + line + " because it's below 1! line=" + line);
 		}
-		else if(line > file.grid.length) {
-			throw new Error("Can't scroll to line=" + line + " because it's above file.grid.length=" + file.grid.length + "");
+		else if(line > file.rows.length) {
+			throw new Error("Can't scroll to line=" + line + " because it's above file.rows.length=" + file.rows.length + "");
 		}
 		
 		//console.log("Line " + line);
 		
-		var maxStartRow = Math.max(0, file.grid.length - EDITOR.view.visibleRows);
+		var maxStartRow = Math.max(0, file.rows.length - EDITOR.view.visibleRows);
 		
 		var startRow = line-2;
 		
@@ -4195,19 +2420,19 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			
 			y = parseInt(y);
 			
-			if(file.isBig && file.grid.length > 1) {
+			if(file.isBig && file.rows.length > 1) {
 				
 				// We only want to "load more" of "large files" if the caret is near the "edge"
 				
 				if(y < 0) throw new Error("y=" + y + " < 0");
-				if(y >= file.grid.length) throw new Error("y=" + y + " >= file.grid.length=" + file.grid.length);
+				if(y >= file.rows.length) throw new Error("y=" + y + " >= file.rows.length=" + file.rows.length);
 				
-				var high = Math.min((file.grid.length - EDITOR.view.visibleRows), Math.floor(file.grid.length * .85 - EDITOR.view.visibleRows));
-				var low = Math.floor(file.grid.length * .15);
-				var middle = Math.floor(file.grid.length * .5);
-				var moveRows = Math.floor(file.grid.length * .25);
+				var high = Math.min((file.rows.length - EDITOR.view.visibleRows), Math.floor(file.rows.length * .85 - EDITOR.view.visibleRows));
+				var low = Math.floor(file.rows.length * .15);
+				var middle = Math.floor(file.rows.length * .5);
+				var moveRows = Math.floor(file.rows.length * .25);
 				
-				if(high < low) throw new Error("high=" + high + " < low=" + low + ". file.grid.length=" + file.grid.length + " path=" + file.path);
+				if(high < low) throw new Error("high=" + high + " < low=" + low + ". file.rows.length=" + file.rows.length + " path=" + file.path);
 				
 				//console.log(UTIL.getStack("scrollTo"));
 				
@@ -4227,15 +2452,15 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			}
 			
 			// Allow user to scroll so that the last line appears at the middle, but not so that the text get invisible
-			var maxY = Math.floor(file.grid.length - EDITOR.view.visibleRows / 2);
+			var maxY = Math.floor(file.rows.length - EDITOR.view.visibleRows / 2);
 			if(file.disallowScrollingBeyondEof) {
-				var maxY = Math.floor(file.grid.length - EDITOR.view.visibleRows);
+				var maxY = Math.floor(file.rows.length - EDITOR.view.visibleRows);
 			}
 			
 			startRow = Math.min(y, maxY);
 			
 			if(startRow < 0) {
-				//console.warn("File.scrollTo: y=" + y + " maxY=" + maxY + " file.grid.length=" + file.grid.length);
+				//console.warn("File.scrollTo: y=" + y + " maxY=" + maxY + " file.rows.length=" + file.rows.length);
 				startRow = 0;
 			}
 		}
@@ -4309,7 +2534,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 			if(y < low) console.warn("File.scrollTo: You are scrolling too fast ... Or Increase EDITOR.settings.bigFileLoadRows=" + EDITOR.settings.bigFileLoadRows + " to at least " + ( EDITOR.settings.bigFileLoadRows + (low-y) )  );
 			
 			// Allow user to scroll so that the last line appears at the middle, but not so that the text get invisible
-			var maxY = Math.floor(file.grid.length - EDITOR.view.visibleRows / 2);
+			var maxY = Math.floor(file.rows.length - EDITOR.view.visibleRows / 2);
 			
 			startRow = Math.max(Math.min(y, maxY), 0);
 			
@@ -4449,7 +2674,7 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		
 		// Is the row visible?
 		var startRow = file.startRow;
-		var endRow = Math.min(file.grid.length, file.startRow+EDITOR.view.visibleRows);
+		var endRow = Math.min(file.rows.length, file.startRow+EDITOR.view.visibleRows);
 		
 		return !(gridRow < startRow || gridRow > endRow);
 	}
@@ -4503,9 +2728,9 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		
 		var endRow = partStartRow + EDITOR.settings.bigFileLoadRows;
 		
-		//alertBox("File.loadFilePart: file.grid.length=" + file.grid.length + " file.path=" + file.path);
+		//alertBox("File.loadFilePart: file.rows.length=" + file.rows.length + " file.path=" + file.path);
 		
-		CLIENT.cmd("readLines", {path: file.path, start: partStartRow+1, end: endRow+1, lineBreak: file.grid.length > 1 && file.lineBreak, max: EDITOR.settings.bigFileLoadRows}, function readLines(err, resp) {
+		CLIENT.cmd("readLines", {path: file.path, start: partStartRow+1, end: endRow+1, lineBreak: file.rows.length > 1 && file.lineBreak, max: EDITOR.settings.bigFileLoadRows}, function readLines(err, resp) {
 			
 			if(err) {
 				if(callback) callback(err);
@@ -4520,13 +2745,15 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 				
 				var endReached = resp.end == resp.totalLines;
 				
-				//file.debugGrid();
 				
 				file.indentation = UTIL.determineIndentationConvention(file.text, file.lineBreak);
 				
-				file.grid = file.createGrid();
+				file.selected.length = 0;
+				file.highlighted.length = 0;
+				file.styles = {};
+				file.createRows();
 				
-				//console.log("File.loadFilePart: Loaded " + file.grid.length + " rows! EDITOR.settings.bigFileLoadRows=" + EDITOR.settings.bigFileLoadRows);
+				//console.log("File.loadFilePart: Loaded " + file.rows.length + " rows! EDITOR.settings.bigFileLoadRows=" + EDITOR.settings.bigFileLoadRows);
 				
 				//console.log("File.loadFilePart: Fixing caret ... ");
 				//console.log("File.loadFilePart: file.caret.row=" + file.caret.row + " ");
@@ -4546,13 +2773,13 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 					file.caret.col = 0;
 					
 					
-					if(file.grid[0].length > 0) {
+					if(file.rowLength(0) > 0) {
 						file.caret.eol = false;
 						file.caret.eof = false;
 					}
 					else {
 						file.caret.eol = true;
-						if(file.caret.row == (file.grid.length-1)) {
+						if(file.caret.row == (file.rows.length-1)) {
 							file.caret.eof = true;
 						}
 						else {
@@ -4561,11 +2788,11 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 					}
 					
 				}
-				else if(file.caret.row >= (file.grid.length)) {
+				else if(file.caret.row >= (file.rows.length)) {
 					// Place the caret at EOF
 					//console.log("File.loadFilePart: Place the caret at EOF");
-					file.caret.row = file.grid.length-1;
-					file.caret.col = file.grid[file.grid.length-1].length -1;
+					file.caret.row = file.rows.length-1;
+					file.caret.col = file.rowLength(file.rows.length-1) -1;
 					file.caret.eol = true;
 					file.caret.eof = true;
 				}
@@ -4600,172 +2827,314 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 		}
 	
 	
+
+	File.prototype.setIndentationCharacters = function(row, characters) {
+		// Replaces the hidden indentation on a row. Does not call change event listeners!
+		var file = this;
+		assertRow(file, row);
+
+		var r = file.rows[row];
+		var lineStart = r.startIndex - r.indentationLength;
+		var diff = characters.length - r.indentationLength;
+
+		spliceText(file, lineStart, r.indentationLength, "");
+		spliceText(file, lineStart, 0, characters);
+		r.indentationLength = characters.length;
+		r.startIndex = lineStart + characters.length;
+
+		if(file.caret.row >= row) file.caret.index += diff;
+	}
+
 	File.prototype.fixIndentation = function fixIndentation(indentationCharacters) {
 		var file = this;
 		var text = file.text;
-		var grid = file.grid;
-		
+		var rows = file.rows;
+
 		if(!indentationCharacters) indentationCharacters = file.indentation;
-		
-		var currentIndentationCharacters = "";
-		var shouldHaveIndentationCharacters = "";
-		
-		// Go from bottom to top so that startIndex don't get effected
-		for(var row=grid.length-1; row>-1; row--) {
-			
-			currentIndentationCharacters = grid[row].indentationCharacters,
-			shouldHaveIndentationCharacters = "";
-			for(var i=0; i<grid[row].indentation; i++) shouldHaveIndentationCharacters += indentationCharacters;
-			
-			//console.log("row=" + row + " shouldHaveIndentationCharacters=" + UTIL.lbChars(shouldHaveIndentationCharacters) + " currentIndentationCharacters=" + UTIL.lbChars(currentIndentationCharacters));
-			
-			if(shouldHaveIndentationCharacters != currentIndentationCharacters) {
-				
-				// Remove and add
-				text = text.substr(0, grid[row].startIndex-currentIndentationCharacters.length) + shouldHaveIndentationCharacters + text.substring(grid[row].startIndex, text.length);
-				
-				//console.log("text=" + UTIL.lbChars(text));
+
+		var parts = [];
+		var copiedTo = 0;
+
+		for(var row=0; row<rows.length; row++) {
+			var shouldHave = "";
+			for(var i=0; i<rows[row].indentation; i++) shouldHave += indentationCharacters;
+
+			if(shouldHave != file.indentationCharactersOnRow(row)) {
+				parts.push(text.substring(copiedTo, rows[row].startIndex - rows[row].indentationLength), shouldHave);
+				copiedTo = rows[row].startIndex;
 			}
 		}
-		
-		file.reload(text);
+		parts.push(text.substring(copiedTo));
+
+		file.reload(parts.join(""));
 	}
 	
 	
 	// Private functions ...
 	
-	function insertGridRow(file, textIndex, text, rowIndex) {
-		
-		var grid = file.grid;
-		
-		if(rowIndex == undefined) rowIndex = grid.push([]) - 1 // Push returns the new Array.length
-		else {
-			grid.splice(rowIndex, 0, []);
+
+	function assertRow(file, row) {
+		if(!(row >= 0 && row < file.rows.length)) throw new Error("row=" + row + " outside file.rows.length=" + file.rows.length + " file.path=" + file.path);
+	}
+
+	function countIndentation(file, text, start) {
+		// Number of characters that should be hidden on a line starting at start
+		if(!file.fullAutoIndentation) return 0;
+		var i = start;
+		var char = text.charAt(i);
+		while(char == "\t" || char == " ") char = text.charAt(++i);
+		return i - start;
+	}
+
+	function lineRowFromIndex(file, index) {
+		// The row of the line (including hidden indentation and line break) that index is on. Binary search!
+		var rows = file.rows;
+		var low = 0;
+		var high = rows.length-1;
+		while(low < high) {
+			var middle = (low + high + 1) >> 1;
+			if(rows[middle].startIndex - rows[middle].indentationLength <= index) low = middle;
+			else high = middle - 1;
 		}
-		
-		var gridRow = grid[rowIndex];
-		
-		gridRow.lineNumber = rowIndex+1;
-		gridRow.indentation = 0;
-		gridRow.indentationCharacters = "";
-		gridRow.startIndex = textIndex;
-		gridRow.owned = true;
-		
-		var char = "";
-		var tabulation = file.fullAutoIndentation;
-		
-		for(var i=0; i<text.length; i++) {
-			char = text.charAt(i);
-			
-			if((char == "\t" || char == " ") && tabulation) {
-				gridRow.indentationCharacters += char;
-				gridRow.startIndex++;
+		return low;
+	}
+
+	function spliceText(file, index, removeLength, insert) {
+		// The only function (with createRows) that changes file.text and file.rows
+		var rows = file.rows;
+		var rowNr = lineRowFromIndex(file, index);
+		var row = rows[rowNr];
+		var lineStart = row.startIndex - row.indentationLength;
+
+		if(removeLength > 0) {
+			var end = index + removeLength;
+			var endRowNr = lineRowFromIndex(file, end);
+			var endRow = rows[endRowNr];
+
+			if(rowNr == endRowNr && end <= row.startIndex) row.indentationLength -= removeLength;
+			else if(index == lineStart && endRowNr > rowNr && end <= endRow.startIndex) {
+				// The end row moves up and keeps its indentation
+				row.indentationLength = endRow.startIndex - end;
+				row.indentation = endRow.indentation;
 			}
-			else {
-				tabulation = false;
-				
-				gridRow.push(new Box(char, textIndex));
-				
+			else if(index < row.startIndex) row.indentationLength = index - lineStart;
+		}
+		else {
+			var endRowNr = rowNr;
+			if(index < row.startIndex) row.indentationLength = index - lineStart;
+		}
+		row.startIndex = lineStart + row.indentationLength;
+
+		// Change the text
+		if(removeLength == 0 && index == file.text.length) file.text += insert;
+		else file.text = file.text.substring(0, index) + insert + file.text.substring(index + removeLength);
+
+		if(endRowNr > rowNr) rows.splice(rowNr+1, endRowNr - rowNr);
+
+		var diff = insert.length - removeLength;
+		for(var i=rowNr+1; i<rows.length; i++) rows[i].startIndex += diff;
+
+		var lbChar = file.lineBreak.charAt(file.lineBreak.length-1);
+		var lb = insert.indexOf(lbChar);
+		if(lb != -1) {
+			var newRows = [rowNr+1, 0];
+			while(lb != -1) {
+				var start = lb + 1;
+				lb = insert.indexOf(lbChar, start);
+				var segment = insert.substring(start, lb == -1 ? insert.length : lb);
+				var hidden = countIndentation(file, segment, 0);
+				newRows.push({startIndex: index + start + hidden, indentationLength: hidden, indentation: 0, owned: true});
 			}
-			
-			textIndex++;
+			if(newRows.length > 10000) file.rows = rows.slice(0, rowNr+1).concat(newRows.slice(2), rows.slice(rowNr+1)); // Too many arguments for splice
+			else rows.splice.apply(rows, newRows);
+		}
+
+		// Selection, highlights and styles follow the text
+		shiftRanges(file.selected, index, removeLength, insert.length);
+		shiftRanges(file.highlighted, index, removeLength, insert.length);
+		for(var name in file.styles) shiftRanges(file.styles[name], index, removeLength, insert.length);
+	}
+
+	function appendText(file, text) {
+		// Adds text at EOF and moves the caret if it was at EOF
+		spliceText(file, file.text.length, 0, text);
+
+		var caret = file.caret;
+		if(caret.eof) {
+			caret.index = file.text.length;
+			caret.row = file.rows.length - 1;
+			caret.col = file.rowLength(caret.row);
+			file.checkCaret();
+			file.scrollToCaret();
 		}
 	}
-	
+
+	function sanitizeRows(file, text) {
+		// Remove CR and LF that are not part of the line breaks used in the file
+		var rows = text.split(file.lineBreak);
+		for(var i=0; i<rows.length; i++) rows[i] = rows[i].replace(/\n|\r/g, "");
+		return rows.join(file.lineBreak);
+	}
+
+	// Ranges are lists of {start, end, value} sorted by start, not overlapping. end is inclusive
+
+	function firstRangeEndingAt(ranges, index) {
+		// Position of the first range with end >= index
+		var low = 0;
+		var high = ranges.length;
+		while(low < high) {
+			var middle = (low + high) >> 1;
+			if(ranges[middle].end < index) low = middle + 1;
+			else high = middle;
+		}
+		return low;
+	}
+
+	function findRange(ranges, index) {
+		var range = ranges[firstRangeEndingAt(ranges, index)];
+		return (range && range.start <= index) ? range : null;
+	}
+
+	function cutRange(ranges, start, end) {
+		// Removes start to end. Returns the parts that where removed
+		var first = firstRangeEndingAt(ranges, start);
+		var last = first;
+		var removed = [];
+		var keep = [];
+		while(last < ranges.length && ranges[last].start <= end) {
+			var range = ranges[last++];
+			removed.push({start: Math.max(range.start, start), end: Math.min(range.end, end), value: range.value});
+			if(range.start < start) keep.push({start: range.start, end: start-1, value: range.value});
+			if(range.end > end) keep.push({start: end+1, end: range.end, value: range.value});
+		}
+		if(last > first) Array.prototype.splice.apply(ranges, [first, last-first].concat(keep));
+		return removed;
+	}
+
+	function addRange(ranges, start, end, value, merge) {
+		cutRange(ranges, start, end);
+		var i = firstRangeEndingAt(ranges, start);
+		var range = {start: start, end: end, value: value};
+		ranges.splice(i, 0, range);
+		if(merge) {
+			if(ranges[i+1] && ranges[i+1].start == end+1) range.end = ranges.splice(i+1, 1)[0].end;
+			if(i > 0 && ranges[i-1].end == start-1) ranges[i-1].end = ranges.splice(i, 1)[0].end;
+		}
+	}
+
+	function shiftRanges(ranges, index, removeLength, insertLength) {
+		if(ranges.length == 0) return;
+		var removeEnd = index + removeLength;
+		var i = firstRangeEndingAt(ranges, index);
+		var keep = i;
+		for(; i<ranges.length; i++) {
+			var range = ranges[i];
+			if(removeLength > 0) {
+				if(range.start >= removeEnd) range.start -= removeLength;
+				else if(range.start > index) range.start = index;
+				if(range.end >= removeEnd) range.end -= removeLength;
+				else range.end = index - 1;
+			}
+			if(insertLength > 0) {
+				if(range.start >= index) range.start += insertLength;
+				if(range.end >= index) range.end += insertLength;
+			}
+			if(range.end >= range.start) ranges[keep++] = range;
+		}
+		ranges.length = keep;
+	}
+
+	function applyStyle(renderRow, name, ranges) {
+		var rowEnd = renderRow.startIndex + renderRow.length - 1;
+		for(var i=firstRangeEndingAt(ranges, renderRow.startIndex); i<ranges.length && ranges[i].start <= rowEnd; i++) {
+			var from = Math.max(ranges[i].start, renderRow.startIndex);
+			var to = Math.min(ranges[i].end, rowEnd);
+			for(var index=from; index<=to; index++) renderRow[name][index - renderRow.startIndex] = ranges[i].value;
+		}
+	}
+
+	function selectableRange(file, start, end) {
+		// Line breaks and hidden indentation can not be at the edges of a selection
+		if(start == undefined) return null;
+		if(end == undefined) end = start;
+		if(start > end) {
+			var tmp = start;
+			start = end;
+			end = tmp;
+		}
+		if(start < 0) start = 0;
+		if(end >= file.text.length) end = file.text.length-1;
+
+		while(start <= end && !isSelectable(start)) start++;
+		while(end >= start && !isSelectable(end)) end--;
+
+		return start <= end ? {start: start, end: end} : null;
+
+		function isSelectable(index) {
+			var char = file.text.charAt(index);
+			if(char == "\n" || char == "\r") return false;
+			return index >= file.rows[lineRowFromIndex(file, index)].startIndex;
+		}
+	}
+
+	function selectionChanged(file) {
+		file.checkSelection();
+
+		if(EDITOR.eventListeners.select.length > 0) {
+			EDITOR.fireEvent("select", [ file, file.selected.map(function copyRange(range) {return {start: range.start, end: range.end}}) ]);
+		}
+
+		EDITOR.renderNeeded();
+	}
+
+	function moveCaretVertically(file, caret, row) {
+		// Keep the caret at the same screen column
+		var fromRow = caret.row;
+		var walker = EDITOR.textWalker(file.rowText(fromRow, false), caret.col);
+		while( !walker.done) walker.next();
+		var width = walker.totalWidth;
+		if(!caret.eol) width -= walker.charWidth;
+		width += (file.rows[fromRow].indentation - file.rows[row].indentation) * EDITOR.settings.tabSpace;
+
+		var text = file.rowText(row, false);
+		walker = EDITOR.textWalker(text);
+		while(!walker.done && walker.totalWidth <= width) walker.next();
+
+		var col = walker.col;
+		if(walker.totalWidth <= width && walker.done) col += walker.charCodePoints; // Step to EOL
+
+		caret.row = row;
+		caret.col = Math.max(0, Math.min(col, text.length));
+		caret.eol = (caret.col == text.length);
+		caret.index = file.rows[row].startIndex + caret.col;
+	}
+
 	File.prototype.rowFromIndex = function rowFromIndex(index) {
 		/*
-			Returns the row and col, and indentation position of index in the grid
-			
-			Optimize with binary search ?
+			Returns {row, col}, or {row, indentChar} if index is in the hidden indentation,
+			or {row, lbChar} if index is at the line break (or end of file)
 		*/
 		var file = this;
-		var grid = file.grid;
-		var gridRow;
-		
-		for(var row=0; row<grid.length; row++) {
-			if(grid[row].startIndex > index) break;
-		}
-		
-		// Index can be in the indentation characters or on the row above, or at the line break (on last row)
-		
-		var insideIndentationCharacter = undefined;
-		var column = undefined;
-		var lbChar = undefined;
-		
-		var gridRow;
-		
-		
-		if(row == grid.length && row > 0) {
-			// End of file, can't be inside indentation characters
-			row--;
-			gridRow = grid[row];
-		}
-		else if(row >= 0) {
-			
-			gridRow = grid[row];
-			
-			// Check if inside indentation characters
-			if( (gridRow.startIndex - gridRow.indentationCharacters.length) <= index) {
-				insideIndentationCharacter = gridRow.startIndex - index;
-				return {row: row, indentChar: insideIndentationCharacter};
-			}
-			
-			row--;
-			gridRow = grid[row];
-			
-		}
-		else {
-			throw new Error("Index=" + index + " outside file.text.length=" + file.text.length);
-		}
-		
-		
-		
-		var gridRow = grid[row];
-		
-		//console.log("gridRow.startIndex=" + gridRow.startIndex);
-		//console.log("gridRow.indentationCharacters.length=" + gridRow.indentationCharacters.length);
-		//console.log("index=" + index);
-		
-		//console.log("gridRow.length=" + gridRow.length);
-		
-		for(var col=0; col<gridRow.length; col++) {
-			if(gridRow[col].index == index) break;
-		}
-		
-		//console.log("col=" + col);
-		
-		if(col == gridRow.length || gridRow.length == 0) {
-			lbChar = gridRow.startIndex + gridRow.length - index;
-			return {row: row, lbChar: lbChar};
-		}
-		else {
-			column = col;
-		}
-		
-		return {row: row, col: column};
-		
+		var row = lineRowFromIndex(file, index);
+		var start = file.rows[row].startIndex;
+
+		if(index < start) return {row: row, indentChar: start - index};
+
+		var end = file.rowEnd(row);
+		if(index >= end) return {row: row, lbChar: end - index};
+
+		return {row: row, col: index - start};
 	}
-	
+
 	File.prototype.rowIndentationLevel = function getRowIndentation(row) {
 		// Returns the level of indentation on a row, for both code and plain text
 		var file = this;
 
 		if(row == undefined) row = file.caret.row;
 
-		if(file.fullAutoIndentation) {
-			return file.grid[row].indentation;
-		}
-		else {
-			var indentation = "";
-			var gridRow = file.grid[row];
-			var char = "";
-			for(var col=0; col<gridRow.length; col++) {
-				char = gridRow[col].char;
-				if( char == " " || char == "\t" ) indentation += char;
-				else break;
-			}
-			return Math.floor(indentation.length / file.indentation.length);
-		}
+		if(file.fullAutoIndentation) return file.rows[row].indentation;
+
+		return Math.floor(file.whiteSpaceOnRow(row).length / file.indentation.length);
 	}
 
 	File.prototype.rowIsEmpty = function rowIsEmpty(row) {
@@ -4773,125 +3142,49 @@ if(startColumn-indentationWidth > minIndentation*EDITOR.settings.tabSpace) {
 
 		if(row == undefined) row = file.caret.row;
 
-		return file.grid[row].length == 0;
+		return file.rowLength(row) == 0;
 	}
 
 	File.prototype.measureText = function measureText(row, endCol, includeEndCol) {
 		// Returns the total monospace (glyph) width from first column until and including endCol
 		if(typeof row != "number") throw new Error("measureText: First argument row=" + row + " should be a number!");
 		var file = this;
-		
-		var walker = EDITOR.gridWalker(file.grid[row], endCol);
+
+		var walker = EDITOR.textWalker(file.rowText(row, false), endCol);
 		while(!walker.done) walker.next();
-		
+
 		var totalWidth = walker.totalWidth;
-		
-		if(includeEndCol === false) {
-			totalWidth -= walker.charWidth;
-		}
-		
+
+		if(includeEndCol === false) totalWidth -= walker.charWidth;
+
 		return totalWidth;
 	}
-	
+
 	File.prototype.canvasPosition = function(row, col) {
 		var file = this;
 		// Returns the x and y coordinate for a column
-		
+
 		var columns = file.measureText(row, col, false);
-		
-		var indentationWidth = file.grid[row].indentation * EDITOR.settings.tabSpace;
+
+		var indentationWidth = file.rows[row].indentation * EDITOR.settings.tabSpace;
 		var x = EDITOR.settings.leftMargin + (columns + indentationWidth - file.startColumn) * EDITOR.settings.gridWidth;
 		var y = EDITOR.settings.topMargin + (row-file.startRow) * EDITOR.settings.gridHeight;
-		
+
 		return {x: x, y: y};
 	}
-	
+
 	File.prototype.getCharacterAt = function getCharacterAt(caretOrIndex) {
 		var file = this;
 		var index = caretOrIndex.index || caretOrIndex || file.caret.index;
 		var r = file.rowFromIndex(index);
-		
+
 		if(r.indentChar) return r.indentChar;
 		if(r.lbChar) return r.lbChar;
-		
-		var row = r.row;
-		var col = r.col;
-		var gridRow = file.grid[row];
-		var walker = EDITOR.gridWalker(gridRow, col, col);
-		walker.next();
-		
-		return walker.char;
-	}
-	
-	/*
-		
-		Every character is a box!
-		
-		Only the File object should use this Object.
-		
-	*/
-	
-	function Box(char, index) {
-		
-		var box = this;
-		
-		if(index == undefined) index = -1;
-		if(char == undefined) {
-			throw new Error("No character!");
-		}
-		
-		box.char = char;
-		box.index = index;
-		box.selected = false;
-		box.highlighted = false;
-		box.wave = false;
-		box.circle = false;
-		box.color = EDITOR.settings.style.textColor;
-		box.bgColor = null;
-		box.quote = false; // part of a quote
-		box.comment = false; // part of a comment
-	}
-	
-	function deletePart(txt, start, end) {
-		// Also deletes the end character!
-		// Returns txt with the range from start to end removed
-		
-		if(EDITOR.settings.devMode && txt.length < 100) visualizeTextRange(txt, start, end);
 
-		return txt.substring(0, start) + txt.substring(end+1);
-	}
-	
-	function visualizeTextRange(txt, start, end) {
-		
-		txt = txt.replace(/\n|\r/g, "#"); // Replace line feeds and carage returns with # to make them easier to count
-		txt = txt.replace(/\t/g, "→");
-		
-		//console.log("visualizeTextRange: start=" + start + " end=" + end + "\n" + txt + "\n" + spaces(start) + underline(end-start+1) + spaces(txt.length-end) + "\n");
-		
-		function spaces(n) {
-			var str = "";
-			for(var i=0;i<n;i++) str += " ";
-			return str;
-		}
-		
-		function underline(n) {
-			var str = "";
-			for(var i=0;i<n;i++) str += "=";
-			return str;
-		}
-		
-	}
-	
-	function fixIndexOnRemainingRows(grid, startRow, indexDecrementor, lineNumberDecrementor) {
-		//console.log("fixIndexOnRemainingRows: startRow=" + startRow + " indexDecrementor=" + indexDecrementor + " lineNumberDecrementor=" + lineNumberDecrementor);
-		for(var i=startRow; i<grid.length; i++) {
-			grid[i].startIndex -= indexDecrementor;
-			grid[i].lineNumber -= lineNumberDecrementor;
-			// ... and all columns
-			for(var j=0; j<grid[i].length; j++) {
-				grid[i][j].index -= indexDecrementor;
-			}
-		}
+		var walker = EDITOR.textWalker(file.rowText(r.row, false), r.col, r.col);
+		walker.next();
+
+		return walker.char;
 	}
 
 })();

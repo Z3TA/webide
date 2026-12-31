@@ -25,7 +25,7 @@
 		}
 		
 		// Don't insert tag ending if we are inside a tag opening eg <foo ...
-		for (var i=file.caret.index; i>file.grid[file.caret.row].startIndex-1; i--) {
+		for (var i=file.caret.index; i>file.rows[file.caret.row].startIndex-1; i--) {
 			//console.log("" + file.text.charAt(i));
 			if(file.text.charAt(i) == ">") break;
 			if(file.text.charAt(i) == "<") {

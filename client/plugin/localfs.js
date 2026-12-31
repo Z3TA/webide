@@ -95,8 +95,8 @@
 		if(file) {
 			// Check if the cursor is on a file path
 
-			var startIndex = file.grid[file.caret.row].startIndex;
-			var endIndex = (file.grid.length-1 > file.caret.row ? file.grid[file.caret.row+1].startIndex : file.text.length) - file.lineBreak.length;
+			var startIndex = file.rows[file.caret.row].startIndex;
+			var endIndex = (file.rows.length-1 > file.caret.row ? file.rows[file.caret.row+1].startIndex : file.text.length) - file.lineBreak.length;
 			var filePath = file.text.substring(startIndex, endIndex).trim(); //substring: second argument: Index
 
 			if(UTIL.isFilePath(filePath)) {

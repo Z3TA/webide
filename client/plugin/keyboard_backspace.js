@@ -20,7 +20,6 @@
 			var caret = file.caret;
 			var leftIndex = caret.index - 1;
 			var char;
-				var grid = file.grid;
 			
 			var renderNotNeeded = EDITOR.settings.clearColumnOptimization;
 			
@@ -35,7 +34,7 @@
 			
 			if(caret.index > 0) {
 				
-				if(renderNotNeeded && caret.eol && grid[caret.row].length > 0) {
+				if(renderNotNeeded && caret.eol && file.rowLength(caret.row) > 0) {
 					EDITOR.clearColumn(caret.row, caret.col-1);
 				}
 				else {

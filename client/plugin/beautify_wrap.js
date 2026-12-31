@@ -92,12 +92,12 @@ if(!isJS(file)) return;
 		var row = caret.row;
 		
 		if(row < 0) return;
-		if(row >= file.grid.length) return;
+		if(row >= file.rows.length) return;
 		
-		//console.log("beautify: row=" + row + " file.grid[" + row + "].length=" + file.grid[row].length + " EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
+		//console.log("beautify: row=" + row + " file.rowLength(" + row + ")=" + file.rowLength(row) + " EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
 		
-		if(file.grid[row].length < EDITOR.view.visibleColumns) return;
-		//else {console.log("beautify: file.grid[row].length=" + file.grid[row].length + " < EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);}
+		if(file.rowLength(row) < EDITOR.view.visibleColumns) return;
+		//else {console.log("beautify: file.rowLength(row)=" + file.rowLength(row) + " < EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);}
 		
 		var scriptMenuItem = EDITOR.ctxMenu.addTemp("Wrap code block", true, wrapJsAt);
 		
@@ -124,9 +124,9 @@ if(!isJS(file)) return;
 		}
 		
 		var startRow = initRow;
-		var startIndentation = file.grid[startRow].indentation;
-		for(var row = startRow; row < file.grid.length; row++) {
-			if(file.grid[row].length == 0 && file.grid[row].indentation == startIndentation) break;
+		var startIndentation = file.rows[startRow].indentation;
+		for(var row = startRow; row < file.rows.length; row++) {
+			if(file.rowLength(row) == 0 && file.rows[row].indentation == startIndentation) break;
 			//else {console.log("beautify: jsWrap: startRow=" + startRow + " including row=" + row);}
 
 		}
@@ -152,28 +152,28 @@ if(!isJS(file)) return;
 		};
 		
 		var rowsBefore = endRow - startRow + 1;
-		var indentationStart = file.grid[startRow].indentation;
+		var indentationStart = file.rows[startRow].indentation;
 		
-		if(indentationStart != file.grid[endRow].indentation) {
-			throw new Error("Indentation on startRow=" + startRow + " (" + file.grid[startRow].indentation + " = " + UTIL.lbChars(file.grid[startRow].indentationCharacters) + ") and endRow=" + endRow + " (" + file.grid[endRow].indentation + " = " + UTIL.lbChars(file.grid[endRow].indentationCharacters) + ") is not the same!");
+		if(indentationStart != file.rows[endRow].indentation) {
+			throw new Error("Indentation on startRow=" + startRow + " (" + file.rows[startRow].indentation + " = " + UTIL.lbChars(file.indentationCharactersOnRow(startRow)) + ") and endRow=" + endRow + " (" + file.rows[endRow].indentation + " = " + UTIL.lbChars(file.indentationCharactersOnRow(endRow)) + ") is not the same!");
 		}
 
 		settings.indent_level = indentationStart;
 		
-		var startIndex = file.grid[startRow].startIndex;
+		var startIndex = file.rows[startRow].startIndex;
 		
-		if(endRow == file.grid.length-1) {
+		if(endRow == file.rows.length-1) {
 			//console.log("beautify: wrap: endRow=" + endRow + " on last row! text=" + file.rowText(endRow));
 			var endIndex = file.text.length-1;
 		}
-		else if(file.grid[endRow].length == 0) {
+		else if(file.rowLength(endRow) == 0) {
 			throw new Error("endRow=" + endRow + " can not be on an empty row!");
 			//console.log("beautify: wrap: endRow=" + endRow + " on empty row!");
-			endIndex = file.grid[endRow].startIndex;
+			endIndex = file.rows[endRow].startIndex;
 		}
 		else {
 			//console.log("beautify: wrap: endRow=" + endRow + " on a row with text=" + file.rowText(endRow));
-			endIndex = file.grid[endRow][file.grid[endRow].length-1].index;
+			endIndex = file.rowEnd(endRow) - 1;
 		}
 		
 		var text = file.text.slice(startIndex, endIndex+1);

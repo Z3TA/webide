@@ -419,7 +419,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 				if(srcBodyRows[row] != rowText) {
 					
 					//console.log("Problem with setting wysiwygEditor.startRow=" + wysiwygEditor.startRow + " in source:");
-					for(var j = 0; j<sourceFile.grid.length; j++) console.log(j + ": " + sourceFile.rowText(j));
+					for(var j = 0; j<sourceFile.rows.length; j++) console.log(j + ": " + sourceFile.rowText(j));
 					
 					//console.log("sourceCodeBody=" + UTIL.lbChars(sourceCodeBody));
 					
@@ -1278,7 +1278,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 		
 		if(!previewWin) throw new Error("The content-editable window is gone!");
 		
-		sourceFile.checkGrid();
+		sourceFile.checkRows();
 		
 		wysiwygEditor.ignoreSourceFileChange = true; // Ignore the change event for the changes we will now make to the source file ...
 		
@@ -1411,7 +1411,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			//console.log("prevBodyHtml: " + UTIL.lbChars(prevBodyHtml));
 			
 			//console.log("source before:");
-			//for(var j = 0; j<sourceFile.grid.length; j++) console.log(j + ": " + sourceFile.rowText(j));
+			//for(var j = 0; j<sourceFile.rows.length; j++) console.log(j + ": " + sourceFile.rowText(j));
 			
 			// Apply the transformation to the source code ...
 			var removedText = "";
@@ -1420,8 +1420,8 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 				// Remove the text on the line, but do not remove the line (yet)
 				row = diff.removed[i].row + startRow;
 				
-				if(row >= sourceFile.grid.length) {
-					throw new Error("row=" + row + " sourceFile.grid.length=" + sourceFile.grid.length + " diff.removed=" + JSON.stringify(diff.removed, null, 2));
+				if(row >= sourceFile.rows.length) {
+					throw new Error("row=" + row + " sourceFile.rows.length=" + sourceFile.rows.length + " diff.removed=" + JSON.stringify(diff.removed, null, 2));
 				}
 				
 				if(sourceFile.rowText(row).trim() != diff.removed[i].text.trim()) {
@@ -1429,13 +1429,13 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 					// startRow wrong !?
 					//console.log("startRow=" + startRow);
 					
-					//for(var j = 0; j<sourceFile.grid.length; j++) console.log(j + ": " + sourceFile.rowText(j));
+					//for(var j = 0; j<sourceFile.rows.length; j++) console.log(j + ": " + sourceFile.rowText(j));
 					
 					//var rowsPrewBodyHtml = prevBodyHtml.split(/\n|\r\n/);
 					//console.log("prevBodyHtml:");
 					//for(var j = 0; j<rowsPrewBodyHtml.length; j++) console.log(j + ": " + rowsPrewBodyHtml[j]);
 					//console.log("sourceFile:");
-					//for(var j = 0; j<sourceFile.grid.length; j++) console.log(j + ": " + sourceFile.rowText(j));
+					//for(var j = 0; j<sourceFile.rows.length; j++) console.log(j + ": " + sourceFile.rowText(j));
 					
 					//console.log("source (row=" + row + ")=" + sourceFile.rowText(row).trim());
 					//console.log("remove=" + diff.removed[i].text.trim());
@@ -1525,7 +1525,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			
 			//console.log("source after:" + UTIL.lbChars(wysiwygEditor.sourceFile.text));
 			//console.log("source after:");
-			//for(var j = 0; j<sourceFile.grid.length; j++) console.log(j + ": " + sourceFile.rowText(j));
+			//for(var j = 0; j<sourceFile.rows.length; j++) console.log(j + ": " + sourceFile.rowText(j));
 			
 			//console.log("source code body after:" + UTIL.lbChars(wysiwygEditor.getSourceCodeBody()));
 			
@@ -1546,7 +1546,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 		
 		//console.timeEnd("previewInput");
 		
-		sourceFile.checkGrid();
+		sourceFile.checkRows();
 		
 	}
 	
@@ -2181,7 +2181,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 				diff=" + JSON.stringify(EDITOR.textDiff(wysiwygEditor.getContentEditableCode(), sourceBody, null, 2)));
 			}
 			
-			sourceFile.checkGrid();
+			sourceFile.checkRows();
 			
 			// Problem: The source code and a "compiled" page might diff a lot
 			// Solution: .... ???

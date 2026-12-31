@@ -120,11 +120,11 @@
 		
 		function append(reportFile) {
 			
-			//console.log("Appending to search report file: " + reportFile.path + " grid.length=" + reportFile.grid.length + " text.length=" + reportFile.text.length + " fileId=" + fileId + " json.lineNr=" + json.lineNr);
+			//console.log("Appending to search report file: " + reportFile.path + " grid.length=" + reportFile.rows.length + " text.length=" + reportFile.text.length + " fileId=" + fileId + " json.lineNr=" + json.lineNr);
 			
 			// Make sure the second line of the report file has the regexp meta
 			// Even if there's only one row, grid length is 1
-			if(reportFile.grid.length <= 1) {
+			if(reportFile.rows.length <= 1) {
 				if(reportFile.text.trim() == "") reportFile.writeLine("Find in File(s) Report");
 				reportFile.writeLine("RegExp: " + json.regExp);
 			}
@@ -206,7 +206,7 @@
 		
 		if(text == undefined) return false;
 		
-		if(file.grid.length < 2) return false;
+		if(file.rows.length < 2) return false;
 		
 		if(file.rowText(1).slice(0,8) != "RegExp: ") {
 			//console.log("isSearchReport: Second line does not start with RegExp: ");
@@ -246,7 +246,7 @@
 			var lineNr = matchFifLine[1];
 			// Get the file path
 			
-			while(row > 0 && file.grid[row][0].char != "-") row--; // Search up for a row that starts with "--------" (below a path)
+			while(row > 0 && file.charAt(row, 0) != "-") row--; // Search up for a row that starts with "--------" (below a path)
 			var path = file.rowText(row-1);
 			EDITOR.canvas.title = "Double click to go to line " + lineNr + " in " + path;
 		}
@@ -300,7 +300,7 @@ EDITOR.on("mouseMove", fifmousemove);
 			
 			// Get the file path
 			var row = caret.row;
-			while(row > 0 && file.grid[row][0].char != "-") row--; // Search up for a row that starts with "--------" (below a path)
+			while(row > 0 && file.charAt(row, 0) != "-") row--; // Search up for a row that starts with "--------" (below a path)
 			var path = file.rowText(row-1);
 			
 			// Find the search string (to be highlighted when/if the files is opened)

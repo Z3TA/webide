@@ -3072,8 +3072,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			//console.time("render");
 			
 			var buffer = [];
-			var grid = EDITOR.currentFile.grid;
-			var funName = "";
+						var funName = "";
 			
 			// The reason why we clone the rows and not just push the pointer, is so that the coloring functions don't have to reset all the colors!
 			
@@ -3086,7 +3085,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			if(fileEndRow == undefined) fileEndRow = fileStartRow + EDITOR.view.visibleRows;
 			
 			var bufferStartRow = Math.max(0, fileStartRow);;
-			var bufferEndRow = Math.min(grid.length-1, fileEndRow);
+			var bufferEndRow = Math.min(file.rows.length-1, fileEndRow);
 			var charsInRightMargin = Math.ceil(EDITOR.settings.rightMargin / EDITOR.settings.gridWidth);
 			/*
 				Optimization: Cut off what we can not see
@@ -3098,7 +3097,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			//console.log("render: maxColumns=" + maxColumns + " EDITOR.view.endingColumn=" + EDITOR.view.endingColumn + " EDITOR.view.visibleColumns=" + EDITOR.view.visibleColumns);
 			if(maxColumns < 20) maxColumns = 20;
 			for(var row = bufferStartRow; row <= bufferEndRow; row++) {
-				buffer.push(file.cloneRow(row, maxColumns)); // Clone the row
+				buffer.push(file.renderRow(row, maxColumns));
 			}
 			//console.timeEnd("createBuffer");
 			
@@ -3106,7 +3105,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			
 			if(buffer.length == 0) {
 				console.warn("buffer is zero! bufferStartRow=" + bufferStartRow + " bufferEndRow=" + bufferEndRow + " fileStartRow=" + fileStartRow + 
-				" file.startRow=" + file.startRow + " grid.length=" + grid.length + " EDITOR.view.visibleRows=" + EDITOR.view.visibleRows);
+				" file.startRow=" + file.startRow + " file.rows.length=" + file.rows.length + " EDITOR.view.visibleRows=" + EDITOR.view.visibleRows);
 			}
 			
 			// Load on the fly functionality on the buffer
@@ -3285,7 +3284,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			var file = EDITOR.currentFile;
 			
 			if(row == undefined) row = file.caret.row;
-			if(file.grid.length <= row) throw new Error("row=" + row + " over file.grid.length=" + file.grid.length + " ");
+			if(file.rows.length <= row) throw new Error("row=" + row + " over file.rows.length=" + file.rows.length + " ");
 			
 			if(!file.rowVisible(row)) {
 				console.warn("Row=" + row + " not in view!");
@@ -3294,13 +3293,13 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 			
 			var screenStartRow = Math.max(0, row - file.startRow);
 			
-			//console.time("renderRow");
+			console.time("renderRow");
 			
 			var buffer = [];
 			
 			// Create the buffer
-			var maxColumns = Math.max(EDITOR.view.endingColumn, EDITOR.view.visibleColumns *2); // Optimization: Cut off what we can not see file.grid[row].length
-			buffer.push(file.cloneRow(row, maxColumns)); // Clone the row
+			var maxColumns = Math.max(EDITOR.view.endingColumn, EDITOR.view.visibleColumns *2); // Optimization: Cut off what we can not see
+			buffer.push(file.renderRow(row, maxColumns));
 			
 			
 			// Load on the fly functionality on the buffer
@@ -3345,7 +3344,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 				EDITOR.renderFunctions[i](ctx, buffer, file, screenStartRow, containSpecialWidthCharacters, row, row); // Call render
 			}
 			
-			//console.timeEnd("renderRow");
+			console.timeEnd("renderRow");
 			
 		}
 		else {
@@ -3363,7 +3362,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		var file = EDITOR.currentFile;
 		
 		var middle = EDITOR.settings.topMargin + (row - file.startRow) * EDITOR.settings.gridHeight + Math.floor(EDITOR.settings.gridHeight/2);
-		var left = EDITOR.settings.leftMargin + (col + (file.grid[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth;
+		var left = EDITOR.settings.leftMargin + (col + (file.rows[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth;
 		
 		var ctx = EDITOR.canvasContext;
 		
@@ -3565,7 +3564,7 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		var file = EDITOR.currentFile;
 		
 		var top = Math.floor(EDITOR.settings.topMargin + (row - file.startRow) * EDITOR.settings.gridHeight);
-		var left = Math.floor(EDITOR.settings.leftMargin + (col + (file.grid[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth); // -0.5 to clear sub pixels (caret)
+		var left = Math.floor(EDITOR.settings.leftMargin + (col + (file.rows[row].indentation * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth); // -0.5 to clear sub pixels (caret)
 		
 		var ctx = EDITOR.canvasContext;
 		
@@ -3581,10 +3580,10 @@ EDITOR.env = {}; // Plugins can set custom env values that will be passed to ter
 		
 	}
 	
-	EDITOR.gridWalker = function gridWalker(gridRow, endCol, startCol) {
+	EDITOR.textWalker = function textWalker(text, endCol, startCol) {
 		/*
 			The walker will also walk on the endCol
-			Accept gridrow so that we can use the function with a buffer (which don't have to know abut the file.grid)
+			Walks the characters of one row of text, eg. file.rowText(row, false) or buffer[i].text
 			
 			You probably don't want to use startCol! Need to start from the beginning to get the correct width!
 		
@@ -3593,7 +3592,7 @@ ca 20ms to render, ca 13ms to render without creating new objects
 
 */
 		
-		if(typeof gridRow != "object") throw new Error("First argument gridRow=" + gridRow + "(" + (typeof gridRow) + ") needs to be a file.grid row!");
+		if(typeof text != "string") throw new Error("First argument text=" + text + " (" + (typeof text) + ") needs to be a string!");
 		
 		var state = {
 			done: false,
@@ -3610,17 +3609,16 @@ ca 20ms to render, ca 13ms to render without creating new objects
 		// Total width of the row so far can be calculated from col + extraSpace
 		// state includes the column/character we are standing on!
 		
-		if(endCol == undefined) endCol = gridRow.length-1;
-		if(endCol >= gridRow.length) endCol = gridRow.length-1;
+		if(endCol == undefined) endCol = text.length-1;
+		if(endCol >= text.length) endCol = text.length-1;
 		
-		if(gridRow.length == 0) {
-			//console.warn("gridWalker: gridRow.length=" + gridRow.length + " Nothing to walk on!");
+		if(text.length == 0) {
 			state.done = true;
 			return state;
 		}
 		
 		if(endCol < 0) {
-			console.warn("gridWalker: endCol=" + endCol + " before beginning! gridRow.length=" + gridRow.length + "  ");
+			console.warn("textWalker: endCol=" + endCol + " before beginning! text.length=" + text.length + "  ");
 			return state;
 		}
 		
@@ -3628,11 +3626,10 @@ ca 20ms to render, ca 13ms to render without creating new objects
 		
 		function walk() {
 			if(state.done) {
-				//console.log("gridWalker: Already done! state.col=" + state.col + " endCol=" + endCol + " We are done!");
+				//console.log("textWalker: Already done! state.col=" + state.col + " endCol=" + endCol + " We are done!");
 				return state;
 			}
 			
-			//console.log("gridWalker: state.col=" + state.col + " last-char-length=" + state.char.length + " gridRow.length=" + gridRow.length);
 			
 			//state.col += state.char.length;
 			state.col += state.charCodePoints;
@@ -3643,7 +3640,7 @@ ca 20ms to render, ca 13ms to render without creating new objects
 			
 			
 			if(state.col > endCol) {
-				//console.log("gridWalker: Hmm, the walk ended! state.col=" + state.col + " endCol=" + endCol + " last-char=" + state.char + " We are done!");
+				//console.log("textWalker: Hmm, the walk ended! state.col=" + state.col + " endCol=" + endCol + " last-char=" + state.char + " We are done!");
 				state.done = true;
 				return state;
 			}
@@ -3651,19 +3648,19 @@ ca 20ms to render, ca 13ms to render without creating new objects
 			var col = state.col;
 			
 			state.charCodePoints = 1;
-			state.char = gridRow[col].char;
+			state.char = text.charAt(col);
 			
 			if(state.char == "\t") {
 				if(state.col == state.tabIndention) {
 					// Tabs at the beginning will indentate. While 
 					var charWidth = EDITOR.settings.tabSpace;
 					state.tabIndention++;
-					//console.log("gridWalker: col=" + col + " Indentation Tab with=" + charWidth + " tabIndention=" + state.tabIndention + " ");
+					//console.log("textWalker: col=" + col + " Indentation Tab with=" + charWidth + " tabIndention=" + state.tabIndention + " ");
 				}
 				else {
 					// tabs in the middle will arrange text into columns
 				var charWidth = (  8 - (col-state.tabIndention+state.extraSpace) % 8  );
-					//console.log("gridWalker: col=" + col + " Culumn Tab with=" + charWidth + " tabIndention=" + state.tabIndention + " ");
+					//console.log("textWalker: col=" + col + " Culumn Tab with=" + charWidth + " tabIndention=" + state.tabIndention + " ");
 				}
 				
 			}
@@ -3674,12 +3671,12 @@ ca 20ms to render, ca 13ms to render without creating new objects
 				}
 				
 				// Need to check if next character is a zero width joiner, then combine
-				if( gridRow[col+state.charCodePoints] ) checkForZeroWidthJoiner(col+state.charCodePoints);
+				if( text.charAt(col+state.charCodePoints) ) checkForZeroWidthJoiner(col+state.charCodePoints);
 				
 				// We also need to check if next character is a variation selector, and combine it
-				if( gridRow[col+state.charCodePoints] && UTIL.isVariationSelector(gridRow[col+state.charCodePoints].char) ) {
-					//console.log("gridWalker: col=" + col + " Combining variation selector ");
-					state.char += gridRow[col+state.charCodePoints].char;
+				if( text.charAt(col+state.charCodePoints) && UTIL.isVariationSelector(text.charAt(col+state.charCodePoints)) ) {
+					//console.log("textWalker: col=" + col + " Combining variation selector ");
+					state.char += text.charAt(col+state.charCodePoints);
 					state.charCodePoints++;
 				}
 				
@@ -3690,44 +3687,42 @@ ca 20ms to render, ca 13ms to render without creating new objects
 			state.totalWidth += charWidth;
 			
 			if(state.col+state.char.length > (endCol)) {
-				//console.log("gridWalker: This was the last iteration! state.col=" + state.col + " state.char.length=" + state.char.length + " endCol=" + endCol + "");
+				//console.log("textWalker: This was the last iteration! state.col=" + state.col + " state.char.length=" + state.char.length + " endCol=" + endCol + "");
 				state.done = true;
 			}
 			
-			//console.log("gridWalker: state=" + JSON.stringify(state));
+			//console.log("textWalker: state=" + JSON.stringify(state));
 			
-			//console.log("gridWalker: state.char: " + state.char.split('').map(char => char.codePointAt(0).toString(16)  ));
+			//console.log("textWalker: state.char: " + state.char.split('').map(char => char.codePointAt(0).toString(16)  ));
 			
 			return state;
 		}
 		
 		function combineSurrogate(col) {
-			//console.log("gridWalker:combineSurrogate: col=" + col + " surrogate start");
-			if( gridRow[col+2] && gridRow[col+3] && UTIL.isSurrogateModifierStart(gridRow[col+2].char) ) {
-				//console.log("gridWalker: col=" + col + " surrogate=" + (gridRow[col].char + gridRow[col+1].char) + " modifier=" + (gridRow[col+2].char + gridRow[col+3].char) + " ");
+			//console.log("textWalker:combineSurrogate: col=" + col + " surrogate start");
+			if( text.charAt(col+2) && text.charAt(col+3) && UTIL.isSurrogateModifierStart(text.charAt(col+2)) ) {
 				state.charCodePoints+=3;
-				state.char += gridRow[col+1].char;
-				state.char += gridRow[col+2].char;
-				state.char += gridRow[col+3].char;
+				state.char += text.charAt(col+1);
+				state.char += text.charAt(col+2);
+				state.char += text.charAt(col+3);
 			}
-			else if( gridRow[col+1] ) {
-				//console.log("gridWalker:combineSurrogate: col=" + col + " surrogate=" + (gridRow[col].char + gridRow[col+1].char) + " no modifier");
+			else if( text.charAt(col+1) ) {
 				state.charCodePoints++;
-				state.char += gridRow[col+1].char;
+				state.char += text.charAt(col+1);
 			}
 		}
 		
 		function checkForZeroWidthJoiner(col) {
 			// Recursive (there can be many combinations)
 			
-			if( gridRow[col].char === "\u200D" ) {
-				//console.log("gridWalker: checkForZeroWidthJoiner: Found one at col=" + col);
+			if( text.charAt(col) === "\u200D" ) {
+				//console.log("textWalker: checkForZeroWidthJoiner: Found one at col=" + col);
 				state.char += "\u200D";
 				state.charCodePoints++;
 				
-				var nextChar = gridRow[col+1] && gridRow[col+1].char;
-				//console.log("gridWalker: checkForZeroWidthJoiner: nextChar=" + nextChar + " (" + (nextChar.codePointAt(0).toString(16)) + ")");
-				if(nextChar === undefined) return;
+				var nextChar = text.charAt(col+1);
+				//console.log("textWalker: checkForZeroWidthJoiner: nextChar=" + nextChar + " (" + (nextChar.codePointAt(0).toString(16)) + ")");
+				if(!nextChar) return;
 				
 				// Add next character
 				state.charCodePoints++;
@@ -3737,9 +3732,8 @@ ca 20ms to render, ca 13ms to render without creating new objects
 					combineSurrogate(col+1);
 				}
 				
-				//console.log("gridWalker: checkForZeroWidthJoiner: Next col=" + (state.col+state.charCodePoints) + " char=" + (gridRow[state.col+state.charCodePoints] && gridRow[state.col+state.charCodePoints].char) + " (" + (gridRow[state.col+state.charCodePoints] && gridRow[state.col+state.charCodePoints].char.codePointAt(0).toString(16)) + ")  ");
 				
-				if( gridRow[state.col+state.charCodePoints] ) checkForZeroWidthJoiner(state.col+state.charCodePoints);
+				if( text.charAt(state.col+state.charCodePoints) ) checkForZeroWidthJoiner(state.col+state.charCodePoints);
 				
 			}
 		}
@@ -3764,10 +3758,10 @@ ca 20ms to render, ca 13ms to render without creating new objects
 		
 		//console.log("renderCaret: col=" + col + " (" + typeof col + ") caret.col=" + caret.col + " (" + typeof caret.col + ") colPlus=" + colPlus + " (" + typeof colPlus + ")");
 		
-		if(!file.grid[row]) throw new Error("row=" + row + " does not exist in file grid! file.grid.length=" + file.grid.length + " file.path=" + file.path + " caret=" + JSON.stringify(caret) + " file.caret==caret?" + (file.caret==caret));
+		if(!file.rows[row]) throw new Error("row=" + row + " does not exist! file.rows.length=" + file.rows.length + " file.path=" + file.path + " caret=" + JSON.stringify(caret) + " file.caret==caret?" + (file.caret==caret));
 		
 		
-		var walker = EDITOR.gridWalker(file.grid[row], col);
+		var walker = EDITOR.textWalker(file.rowText(row, false), col);
 		while(!walker.done) walker.next();
 		var colAdjustment = walker.extraSpace;
 		
@@ -3781,7 +3775,7 @@ ca 20ms to render, ca 13ms to render without creating new objects
 		
 		// Math.floor to prevent sub pixels
 		var top = Math.floor(EDITOR.settings.topMargin + (row - bufferStartRow + screenStartRow) * EDITOR.settings.gridHeight);
-		var left = Math.floor(EDITOR.settings.leftMargin + (col + colAdjustment + ((file.grid[row].indentation) * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
+		var left = Math.floor(EDITOR.settings.leftMargin + (col + colAdjustment + ((file.rows[row].indentation) * EDITOR.settings.tabSpace) - file.startColumn) * EDITOR.settings.gridWidth);
 		
 		var ctx = EDITOR.canvasContext;
 		
@@ -6784,7 +6778,7 @@ console.warn(err.message);
 		}
 		
 		if(!file) throw new Error("No file!");
-		if(file.grid.length <= row) throw new Error("file only has " + file.grid.length + " rows!" +
+		if(file.rows.length <= row) throw new Error("file only has " + file.rows.length + " rows!" +
 		" Unable to place info message on row=" + row);
 		
 		// Why not just create div's and show them on top of the canvas!?!?
@@ -7246,7 +7240,7 @@ console.warn(err.message);
 	
 	EDITOR.mousePositionToCaret = function (paramMouseX, paramMouseY, clickFeel) {
 		/*
-			Returns a caret on the file.grid
+			Returns a caret in the file
 			
 			---
 			
@@ -7254,7 +7248,7 @@ console.warn(err.message);
 			We also need to take into account how much is scrolled
 			And also the width of special-width characters such as emojis and tab columns
 			
-			FILE CARET IS BOUND TO THE GRID!
+			FILE CARET IS BOUND TO THE ROWS!
 			caret.index is always the index in file.text (it doesn't correspond to the position in a big file)
 			
 		*/
@@ -7273,9 +7267,9 @@ console.warn(err.message);
 		if(EDITOR.currentFile) {
 			
 			var file = EDITOR.currentFile;
-			var grid = file.grid;
+			var rows = file.rows;
 			
-			if(!file.grid) return null;
+			if(!rows) return null;
 			
 			if(clickFeel == undefined) clickFeel = EDITOR.settings.gridWidth / 2;
 			
@@ -7285,12 +7279,12 @@ console.warn(err.message);
 			
 			//console.log("mousePositionToCaret: mouseRow=" + mouseRow);
 			
-			if(mouseRow >= grid.length) {
-				//console.warn("mousePositionToCaret: Mouse position, mouseRow=" + mouseRow + " >= grid.length=" + grid.length + ". file.partStartRow=" + file.partStartRow + " file.totalRows=" + file.totalRows);
+			if(mouseRow >= rows.length) {
+				//console.warn("mousePositionToCaret: Mouse position, mouseRow=" + mouseRow + " >= rows.length=" + rows.length + ". file.partStartRow=" + file.partStartRow + " file.totalRows=" + file.totalRows);
 				
 				// For example when clicking under the text when scrolled down so only half the screen contains text
 				
-				return file.createCaret(undefined, grid.length-1, 0);
+				return file.createCaret(undefined, rows.length-1, 0);
 				
 			}
 			else if(mouseRow < 0) {
@@ -7298,16 +7292,15 @@ console.warn(err.message);
 				return file.createCaret(0, 0, 0);
 			}
 			else {
-				var gridRow = grid[mouseRow];
+				var rowText = file.rowText(mouseRow, false);
 				
-				if(gridRow == undefined) throw new Error("mouseRow=" + mouseRow + " grid.length=" + grid.length);
 				
-				//console.log("mousePositionToCaret: Mouse on row " + gridRow.lineNumber);
 				
-				var mouseColBegin = Math.floor((mouseX - EDITOR.settings.leftMargin - ((gridRow.indentation) * EDITOR.settings.tabSpace - file.startColumn) * EDITOR.settings.gridWidth + clickFeel) / EDITOR.settings.gridWidth);
+				
+				var mouseColBegin = Math.floor((mouseX - EDITOR.settings.leftMargin - ((rows[mouseRow].indentation) * EDITOR.settings.tabSpace - file.startColumn) * EDITOR.settings.gridWidth + clickFeel) / EDITOR.settings.gridWidth);
 				var mouseCol = mouseColBegin;
 				
-				var walker = EDITOR.gridWalker(gridRow);
+				var walker = EDITOR.textWalker(rowText);
 				while(!walker.done && walker.totalWidth < mouseCol) walker.next();
 				var extraSpace = walker.extraSpace;
 				var charWidth = walker.charWidth;
@@ -7316,13 +7309,13 @@ console.warn(err.message);
 				
 				if(mouseCol > walker.totalWidth) {
 					// Place mouse at EOL
-					mouseCol = gridRow.length;
+					mouseCol = rowText.length;
 				}
 				else {
 					mouseCol = walker.col + walker.charCodePoints;
 					
 					if(charWidth > 0) {
-						var mouseColX = Math.floor((EDITOR.settings.leftMargin + ((gridRow.indentation) * EDITOR.settings.tabSpace - file.startColumn + walker.totalWidth ) * EDITOR.settings.gridWidth));
+						var mouseColX = Math.floor((EDITOR.settings.leftMargin + ((rows[mouseRow].indentation) * EDITOR.settings.tabSpace - file.startColumn + walker.totalWidth ) * EDITOR.settings.gridWidth));
 						var diff = mouseColX - mouseX;
 						//console.log("mousePositionToCaret: charWidth=" + charWidth + " mouseCol=" + mouseCol + " extraSpace=" + extraSpace + " mouseColX=" + mouseColX + " mouseX=" + mouseX + " diff=" + diff + " ");
 						if(diff/EDITOR.settings.gridWidth > walker.charWidth/2) {
@@ -7335,24 +7328,24 @@ console.warn(err.message);
 				}
 				
 				
-				if(mouseCol > gridRow.length) { // End of line
-					mouseCol = gridRow.length;
+				if(mouseCol > rowText.length) { // End of line
+					mouseCol = rowText.length;
 				}
 				else if(mouseCol < 0) { // Start of line
 					mouseCol = 0;
 				}
 				
-				if( gridRow[mouseCol] && UTIL.isSurrogateEnd(gridRow[mouseCol].char) ) {
+				if( rowText.charAt(mouseCol) && UTIL.isSurrogateEnd(rowText.charAt(mouseCol)) ) {
 					//console.log("mousePositionToCaret: surrogate END! mouseCol=" + mouseCol);
 					mouseCol++;
 				}
-				else if( gridRow[mouseCol] && UTIL.isSurrogateModifierStart(gridRow[mouseCol].char) ) {
+				else if( rowText.charAt(mouseCol) && UTIL.isSurrogateModifierStart(rowText.charAt(mouseCol)) ) {
 					//console.log("mousePositionToCaret: at surrogate modifier start! mouseCol=" + mouseCol);
 					mouseCol += 2;
 				}
 				
 				// Broken surrogate can make the adjustment wrong
-				if(mouseCol > gridRow.length) mouseCol = gridRow.length;
+				if(mouseCol > rowText.length) mouseCol = rowText.length;
 				
 				
 				return file.createCaret(undefined, mouseRow, mouseCol);
@@ -10368,11 +10361,10 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 
 		if(file && lineno) {
 			var row = lineno - 1;
-			var gridRow = file.grid[row];
-			if(!gridRow) { // Sanity check
-				return new Error("Error found on row=" + row + " but the file only has file.grid.length=" + file.grid.length);
+			if(!file.rows[row]) { // Sanity check
+				return new Error("Error found on row=" + row + " but the file only has file.rows.length=" + file.rows.length);
 			}
-			var indentationCharacters = file.grid[row].indentationCharacters.length;
+			var indentationCharacters = file.rows[row].indentationLength;
 			var col = colno - indentationCharacters;
 
 			if(level == 1) file.scrollToLine(lineno); // Only scroll there if it's an error
@@ -13410,7 +13402,7 @@ function paste(pasteEvent) {
 			
 			// Hiding caret is annoying when typing using the virtual keyboard
 			// It's also annoying when using space to indentate a plain test file
-			var rowContent = file.text.slice(file.grid[file.caret.row].startIndex, file.caret.index);
+			var rowContent = file.text.slice(file.rows[file.caret.row].startIndex, file.caret.index);
 			var isIndentation = (charCode==32 && !file.fullAutoIndentation && rowContent.match(/^\s*$/) !== null);
 
 			//console.log("FadingCaret: rowContent=" + UTIL.lbChars(rowContent) + " (" + (rowContent.match(/^\s*$/) !== null) + ") isIndentation=" + isIndentation + " charCode=" + charCode + " (" + (charCode==32) + ") file.fullAutoIndentation=" + file.fullAutoIndentation + " (" + (fullAutoIndentation) + ") EDITOR.touchScreen=" + EDITOR.touchScreen + " EDITOR.settings.caretAnimation=" + EDITOR.settings.caretAnimation + " if(" + (  !EDITOR.touchScreen && EDITOR.settings.caretAnimation && !isIndentation  ) + ") ");
@@ -13724,8 +13716,7 @@ function resizeAndRender(afterResize) {
 		tempTest--;
 		
 		var top = EDITOR.settings.topMargin + (EDITOR.currentFile.caret.row - EDITOR.currentFile.startRow) * EDITOR.settings.gridHeight;
-		//var left = EDITOR.settings.leftMargin + (EDITOR.currentFile.caret.col + tempTest + (EDITOR.currentFile.grid[EDITOR.currentFile.caret.row].indentation * EDITOR.settings.tabSpace) - EDITOR.currentFile.startColumn) * EDITOR.settings.gridWidth;
-		var left = EDITOR.settings.leftMargin + (tempTest + (EDITOR.currentFile.grid[EDITOR.currentFile.caret.row].indentation * EDITOR.settings.tabSpace) - EDITOR.currentFile.startColumn) * EDITOR.settings.gridWidth;
+		var left = EDITOR.settings.leftMargin + (tempTest + (EDITOR.currentFile.rows[EDITOR.currentFile.caret.row].indentation * EDITOR.settings.tabSpace) - EDITOR.currentFile.startColumn) * EDITOR.settings.gridWidth;
 			EDITOR.canvasContext.fillStyle = EDITOR.settings.style.bgColor;
 			//EDITOR.canvasContext.fillStyle = "rgba(255,0,0, 0.5)";
 			EDITOR.canvasContext.fillRect(left, top, EDITOR.settings.gridWidth, EDITOR.settings.gridHeight);
@@ -13853,7 +13844,7 @@ function resizeAndRender(afterResize) {
 	// Otimally we would want all key bound functions to run before throwing the error, but it's too annoying to not see the call stack in the error
 	
 		if(EDITOR.currentFile && EDITOR.currentFile instanceof File) {
-		EDITOR.currentFile.checkGrid();
+		EDITOR.currentFile.checkRows();
 		EDITOR.currentFile.checkCaret();
 	}
 	

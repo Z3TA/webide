@@ -58,13 +58,13 @@
 			// Intermediate async to avoid mutation traps
 			setTimeout(function() {
 
-				UTIL.assert(file.grid[1].indentation,1);
-				UTIL.assert(file.grid[1].indentationCharacters,"    ");
+				UTIL.assert(file.rows[1].indentation,1);
+				UTIL.assert(file.indentationCharactersOnRow(1),"    ");
 
 				reloadAsPlainText(file);
 
 				// Make sure the spaces are there
-				if( file.grid[1][0].char != " " ) throw new Error("file.grid[1][0].char=" + UTIL.lbChars(file.grid[1][0].char));
+				if( file.charAt(1, 0) != " " ) throw new Error("file.charAt(1, 0)=" + UTIL.lbChars(file.charAt(1, 0)));
 
 				EDITOR.closeFile(file);
 

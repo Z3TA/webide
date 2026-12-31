@@ -222,17 +222,7 @@ console.error(err);
 		EDITOR.removeEvent("ctxMenu", showSpellSuggestion);
 		
 		// clear text decorations
-		for(var filePath in EDITOR.files) clearFile(EDITOR.files[filePath])
-		
-		function clearFile(file) {
-			if(file.grid == undefined) return;
-			
-			for(var row = 0; row < file.grid.length; row++) {
-				for(var col = 0; col < file.grid[row].length; col++) {
-					file.grid[row][col].wave = false;
-				}
-			}
-		}
+		for(var filePath in EDITOR.files) EDITOR.files[filePath].removeStyle("wave");
 		
 		hideProgressBar();
 		
@@ -278,7 +268,7 @@ if(target.className != "fileCanvas") return;
 		
 if(caret.eol) return true;
 
-		var markedAsMisspelled = file.grid[caret.row][caret.col].wave;
+		var markedAsMisspelled = file.styleAt("wave", caret.index);
 		
 		if(file) {
 			file.getWordOnCaret(caret, wordOnCaret);
@@ -330,7 +320,6 @@ if(caret.eol) return true;
 					console.log("waves yo? start=" + start + " suggestion.length=" + suggestion.length);
 					for(var i=start, pos; i<start+suggestion.length; i++) {
 					pos = file.rowFromIndex(i);
-					console.log("i=" + i + " row=" + pos.row + " col=" + pos.col + " char=" + file.text.charAt(i) + " wave=" + file.grid[pos.row][pos.col].wave);
 					}
 				*/
 				
@@ -346,8 +335,6 @@ if(caret.eol) return true;
 		//console.log("runSpellCheck file.path=" + file.path + " change=" + change);
 		
 		var wordDelimiters = " .,[]()=:\"<>/{}\t\n\r!*-+;_\\";
-		var grid = file.grid;
-		
 		// possible change: text (insertText), insert (putCharacter), deleteCharacter, line break, delete, undo-redo
 		
 		//console.log("change=" + change);
@@ -382,13 +369,12 @@ if(caret.eol) return true;
 			
 			
 			// clear text decoration from current line
-			for(var x = 0; x < grid[row].length; x++) {
-				grid[row][x].wave = false;
-			}
+			var rowStart = file.rowStart(row);
+			file.removeStyle("wave", rowStart, file.rowEnd(row));
 			
 			if(change=="insert" || change=="delete") {
 				// Only spellcheck the current line
-				checkRow(grid[row]);
+				checkRow(row);
 				return;
 				
 			}
@@ -403,19 +389,20 @@ if(caret.eol) return true;
 		
 		//console.time("runSpellCheckTimer");
 		
-		for(var row = 0; row < grid.length; row++) {
-			checkRow(grid[row]);
+		for(var row = 0; row < file.rows.length; row++) {
+			checkRow(row);
 		}
 		//console.timeEnd("runSpellCheckTimer");
 		
-		function checkRow(gridRow) {
+		function checkRow(row) {
 			
+			var rowText = file.rowText(row, false);
 			var word = "";
 			var char = "";
 			
-			for(var col=0; col<gridRow.length; col++) {
+			for(var col=0; col<rowText.length; col++) {
 				
-				char = gridRow[col].char;
+				char = rowText.charAt(col);
 				
 				if(wordDelimiters.indexOf(char) != -1) {
 					testWord(word);
@@ -486,8 +473,6 @@ if(caret.eol) return true;
 			return;
 		}
 		
-		var grid = file.grid;
-		
 		if(textLength == undefined) textLength = file.text.length;
 		
 		if(file.text.length < textLength) {
@@ -497,22 +482,16 @@ if(caret.eol) return true;
 		else { 
 			//console.log("'" + origWord + "' is miss-spelled. Suggestion: " + misspelled[origWord] +" row=" + row + " col=" + col);
 			
-			// ### Color the grid
+			// ### Mark the word
 			var origWordLength = origWord.length;
 			// col is the end-column. The range is col-origWordLength to col
 			
-			if(grid[row].length < col) {
-				//console.log("spellcheck: The grid has changed! grid[" + row + "].length=" + grid[row].length + " col=" + col + " origWordLength=" + origWordLength + "");
+			if(row >= file.rows.length || file.rowLength(row) < col) {
 				return; //
 			}
 			
-			for(var c=col-1; c>col-origWordLength-1; c--) {
-				
-				grid[row][c].wave = true;
-				//grid[row][c].color="red";
-				//console.log("coloring row=" + row + " col=" + c);
-				
-			}
+			var start = file.rowStart(row);
+			file.setStyle("wave", start + Math.max(0, col-origWordLength), start + col - 1, true);
 			
 			if(file == EDITOR.currentFile) {
 				// We only need to render if the row is visible on the screen
