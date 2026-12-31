@@ -3816,6 +3816,25 @@ isPlaying = true;
 		}
 	}
 	
+	EDITOR.addTest(false, function testChangeByOtherUserKeepsSelection(callback) {
+		EDITOR.openFile("testChangeByOtherUserKeepsSelection.txt", "hello world\nsecond", function (err, file) {
+			if(err) throw err;
+
+			file.select(6, 10); // world
+
+			ignoreFileChange = true; // Like when applying a change that came from the server
+			redo(file, {type: "insert", text: "!", index: 18, row: 1, col: 6}, false);
+			redo(file, {type: "insert", text: ">", index: 0, row: 0, col: 0}, false);
+			ignoreFileChange = false;
+
+			if(file.text != ">hello world\nsecond!") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
+			if(file.getSelectedText() != "world") throw new Error("Unexpected: file.getSelectedText()=" + file.getSelectedText());
+
+			EDITOR.closeFile(file);
+			callback(true);
+		});
+	});
+
 	EDITOR.addTest(false, function testInsertManyTextRowsThenUndo(callback) {
 		/*
 			

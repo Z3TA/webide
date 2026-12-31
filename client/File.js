@@ -888,8 +888,8 @@ var File; // File object is global
 		
 		file.checkCaret(caret);
 		
-		// Delete selection before putting character
-		if(file.selected.length > 0) {
+		// Typing replaces the selection. Inserting at another caret (eg. a change made by another user) does not
+		if(file.selected.length > 0 && caret == file.caret) {
 			file.deleteSelection();
 			caret = file.caret;
 		}
