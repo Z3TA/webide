@@ -42,6 +42,7 @@
 	var unseenChanges = {}; // cId: Changes that client had not yet seen when it made its own
 	var playbackEdits = {}; // filePath: [{steps}] Changes made by the user during playback
 	var mySyncs = {}; // filePath: The server's number for the last version of the file we sent
+	var unanswered = {}; // filePath: true while we are asking the user which version to keep
 	var collabMode = false;
 	var ignoreFileChange = false;
 	var meMaster = false;
@@ -2602,6 +2603,8 @@ isPlaying = true;
 		
 		var file = EDITOR.files[ev.filePath];
 		if(!file || file.noCollaboration) return;
+		// Their positions don't fit our version of the file. We get these changes if we take their version
+		if(unanswered[ev.filePath]) return;
 		
 		if(ev.type == "reload") {
 			ignoreFileChange = true;
@@ -2618,8 +2621,21 @@ isPlaying = true;
 		return {seq: change.seq, cId: change.cId, filePath: change.filePath, steps: change.steps};
 	}
 	
+	function textWithChangesSince(text, filePath, seq) {
+		// Adds the changes others have made after they sent us this version
+		serverChanges.forEach(function apply(change) {
+			if(change.seq <= seq || change.filePath != filePath || change.cId == userConnectionId) return;
+			change.steps.forEach(function applyStep(step) {
+				if(step.insert !== undefined) text = text.slice(0, step.index) + step.insert + text.slice(step.index);
+				else if(step.remove !== undefined) text = text.slice(0, step.index) + text.slice(step.index + step.remove.length);
+			});
+		});
+		return text;
+	}
+	
 	function resetServerChanges() {
 		mySyncs = {};
+		unanswered = {};
 		pendingChanges = [];
 		serverChanges = [];
 		unseenChanges = {};
@@ -2735,15 +2751,18 @@ isPlaying = true;
 					var update = "Just update";
 					var useMine = "Use my version instead";
 					var backup = "Save a backup";
+					var syncSeq = json.echoCounter;
+					unanswered[sync.path] = true;
 					confirmBox( json.alias  + " has made changes to:\n" + sync.path + "\n\nSave a backup before updating ?", [update, useMine, backup], function(answer) {
-						if(answer == update) updateFileContent(file, sync.text, sync.hash);
+						delete unanswered[sync.path];
+						if(answer == update) updateFileContent(file, textWithChangesSince(sync.text, sync.path, syncSeq), sync.hash);
 						else if(answer == useMine) syncFile(file);
 						else if(answer == backup) {
 							var backupPath = file.path + ".bak";
 							EDITOR.saveFile(file, backupPath, function(err) {
 								if(err) throw err;
 								
-								EDITOR.openFile(sync.path, sync.text, {savedAs: true, isSaved: false, changed: true}, function (err, file) {
+								EDITOR.openFile(sync.path, textWithChangesSince(sync.text, sync.path, syncSeq), {savedAs: true, isSaved: false, changed: true}, function (err, file) {
 									file.hash = sync.hash;
 									
 								});

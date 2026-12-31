@@ -1,0 +1,21 @@
+# ada keeps editing while bob has not answered which version to keep:
+# the edits were lost when bob pressed "Just update"
+clients ada bob
+file /home/ltest1/a.txt "hello"
+open /home/ltest1/a.txt
+dismiss
+bob disconnect
+ada press "OK"
+ada type "A"
+bob press "OK"
+bob click 0 5
+bob type "B"
+advance 10000
+net flush
+dismiss
+ada key end
+ada type "xyz"
+ada key backspace
+bob press "Just update"
+check converged
+expect bob "Ahelloxy"
