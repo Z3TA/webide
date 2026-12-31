@@ -41,6 +41,7 @@
 	var serverChanges = []; // Changes in the order of the server: {seq, cId, filePath, steps}
 	var unseenChanges = {}; // cId: Changes that client had not yet seen when it made its own
 	var playbackEdits = {}; // filePath: [{steps}] Changes made by the user during playback
+	var mySyncs = {}; // filePath: The server's number for the last version of the file we sent
 	var collabMode = false;
 	var ignoreFileChange = false;
 	var meMaster = false;
@@ -2147,6 +2148,7 @@ isPlaying = true;
 			text: file.text,
 			hash: file.hash,
 			caret: file.caret,
+			base: lastSeq, // What we had seen when we sent it
 		};
 		
 		CLIENT.cmd("echo", {eventOrder: ++eventOrder, sync: fileSyncEv});
@@ -2617,6 +2619,7 @@ isPlaying = true;
 	}
 	
 	function resetServerChanges() {
+		mySyncs = {};
 		pendingChanges = [];
 		serverChanges = [];
 		unseenChanges = {};
@@ -2707,7 +2710,10 @@ isPlaying = true;
 			//else console.log("File not opened: " + json.fileOpen.path);
 			
 		}
-		else if(json.sync && json.cId != userConnectionId) {
+		else if(json.sync && json.cId == userConnectionId) {
+			mySyncs[json.sync.path] = json.echoCounter;
+		}
+		else if(json.sync) {
 			
 			// ### Sync file
 			var sync = json.sync;
@@ -2720,6 +2726,10 @@ isPlaying = true;
 				
 				if(file.isSaved && file.hash == sync.hash) {
 					updateFileContent(file, sync.text);
+				}
+				else if(mySyncs[sync.path] > sync.base) {
+					// We both sent our version without having seen the other's. Ours came first, so they get to choose
+					// (If we were both asked and both accepted, the two versions would just swap places)
 				}
 				else if(file.text != sync.text) {
 					var update = "Just update";

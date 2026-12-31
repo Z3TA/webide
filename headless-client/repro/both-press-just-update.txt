@@ -1,5 +1,4 @@
-# Both edit while bob is disconnected. Each is asked about the other's changes.
-# If both answer "Just update" they swap versions and stay different
+# Both edit while bob is disconnected. Only one of them is asked, so they can't swap versions
 clients ada bob
 file /home/ltest1/a.txt "hello"
 open /home/ltest1/a.txt
@@ -13,6 +12,6 @@ bob type "B"
 advance 10000
 net flush
 dismiss
-ada press "Just update"
+# bob logged in last, and bob's version reached the server last
 bob press "Just update"
 check converged
