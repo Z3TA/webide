@@ -2,7 +2,7 @@
 # Cause: undo() uses file.putCharacter for every deleted character
 file /home/ltest1/a.txt "\tb"
 open /home/ltest1/a.txt
-A click 0 1
-A key backspace
-A key ctrl+z
-expect A "\tb"
+click 0 1
+key backspace
+key ctrl+z
+expect "\tb"

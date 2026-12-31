@@ -6,12 +6,14 @@
 	node headless-client/drive.js <<'END'
 	file /home/ltest1/a.txt "hello\n"
 	open /home/ltest1/a.txt
-	A click 0 5
-	A type " world"
-	A screen
+	click 0 5
+	type " world"
+	screen
 	END
 
 	Commands are read line by line, so it also works as a prompt. The commands are described in script.js.
+
+	Exit code 0: no errors. 1: an error in the editor or a failed check (printed). 2: the script is wrong.
 
 	Flags: --verbose (print what the editors log), --keep-going (don't stop at the first error)
 
@@ -48,6 +50,7 @@ var busy = false;
 var closed = false;
 var lineNumber = 0;
 var exitCode = 0;
+var checked = false; // The script has a check or expect
 
 lines.on("line", function gotLine(line) {
 	queue.push(line);
@@ -62,7 +65,8 @@ function runNext() {
 	if(busy) return;
 	if(queue.length == 0) {
 		if(closed) {
-			write(exitCode == 0 ? "OK\n" : "NOT OK\n");
+			// Failures have already been printed
+			if(exitCode == 0 && checked) write("All checks passed\n");
 			process.exit(exitCode);
 		}
 		return;
@@ -70,6 +74,7 @@ function runNext() {
 	busy = true;
 	var line = queue.shift();
 	lineNumber++;
+	if(/^\s*(check|expect)\s/.test(line)) checked = true;
 	runner.runLine(line, function ran(err, failure) {
 		if(err) {
 			write("Line " + lineNumber + ": " + err.message + "\n");

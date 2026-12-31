@@ -132,6 +132,11 @@ function generate(profileName, seed) {
 	profile.checks.forEach(function addCheck(check) { body.push("check " + check); });
 	(profile.final || []).forEach(function addFinal(line) { body.push(line); });
 
+	if(profile.clients.length == 1 && !profile.join) {
+		// Written like a person would write it for one client
+		header.shift();
+		body = body.map(function removeName(line) { return line.replace(/^ada /, "").replace(/^(check undoredo) ada$/, "$1"); });
+	}
 	return {header: header, body: body};
 }
 

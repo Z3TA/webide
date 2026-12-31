@@ -6,12 +6,19 @@
 	One command per line, # starts a comment line. Strings and file contents are JSON strings ("a\nb").
 	Rows and columns in commands are 0 based. (Screen dumps show line numbers starting at 1)
 
+	With one editor (the default) just write the commands:
+		file /home/ltest1/a.txt "hello\n"
+		open /home/ltest1/a.txt
+		click 0 5
+		type " world"
+		screen
+
 	Setup (must come first):
-		clients ada bob                        # default: A
+		clients ada bob                        # Only needed for several users
 		file /home/ltest1/a.txt "content"      # A file on the fake server
 		open /home/ltest1/a.txt                # All clients open the file
 
-	Editing (start with the client name):
+	Editing. With several clients each command starts with the client name (with one it's optional):
 		ada open /path
 		ada type "text"
 		ada key ctrl+z [times]                 # left, shift+right, ctrl+a, enter, backspace, delete, tab, ...
@@ -29,6 +36,8 @@
 		ada disconnect                         # Lose the connection (it reconnects after a few seconds)
 		ada eval "EDITOR.changeWorkingDir('/tmp/')"   # Run code in the editor, for things that have no command
 		ada print "EDITOR.currentFile.path"    # Run code and print the result
+
+	The client name in net up/down, expect, check undoredo and check ownundo is also optional with one client.
 
 	Network (all messages are delivered after each command, unless "net manual"):
 		net manual | net auto
@@ -52,6 +61,10 @@
 
 var createSession = require("./session.js");
 
+// Words that can follow a client name
+var CLIENT_COMMANDS = ["open", "type", "key", "click", "doubleclick", "drag", "copy", "cut", "paste", "press", "menu", "fill", "screen", "canvas", "layout", "text", "disconnect", "eval", "print"];
+var OTHER_COMMANDS = ["clients", "file", "net", "advance", "check", "dismiss", "join", "expect", "allow"];
+
 function tokenize(line) {
 	var tokens = [];
 	var re = /\s*("(?:[^"\\]|\\.)*"|[^\s"]+)/g;
@@ -68,14 +81,14 @@ function number(str) {
 	return n;
 }
 
-function caretProblems(client) {
+function caretProblems(client, label) {
 	var EDITOR = client.context.EDITOR;
 	var problems = [];
 	Object.keys(EDITOR.files).forEach(function checkFile(path) {
 		var file = EDITOR.files[path];
 		if(!file.rows || !file.caret) return;
 		var caret = file.caret;
-		var where = client.name + " " + path + ": ";
+		var where = (label ? client.name + " " : "") + path + ": ";
 		if(!(caret.index >= 0 && caret.index <= file.text.length)) problems.push(where + "caret.index=" + caret.index + " outside text length=" + file.text.length);
 		if(!(caret.row >= 0 && caret.row < file.rows.length)) problems.push(where + "caret.row=" + caret.row + " of rows=" + file.rows.length);
 		else {
@@ -127,6 +140,28 @@ function createRunner(options) {
 		});
 	}
 
+	function findClient(name) {
+		// name can be left out (undefined) when there is only one client
+		var all = session.clients();
+		var names = all.map(function getName(client) { return client.name; });
+		if(name === undefined) {
+			if(all.length == 1) return all[0];
+			throw new Error("Which client? There are several: " + names.join(", "));
+		}
+		if(names.indexOf(name) == -1) throw new Error("Unknown client " + name + ". Declare clients at the top of the script: clients " + names.concat(name).join(" "));
+		return session.client(name);
+	}
+
+	function prefix(client) {
+		// Names are only shown when there is more than one client
+		return session.clients().length == 1 ? "" : client.name + " ";
+	}
+
+	function heading(client, what) {
+		var title = prefix(client) + (what || "");
+		return title ? "=== " + title.trim() + " ===\n" : "";
+	}
+
 	function newError() {
 		while(errorsSeen < session.errors.length) {
 			var error = session.errors[errorsSeen++];
@@ -161,7 +196,7 @@ function createRunner(options) {
 	function check(what, args) {
 		if(what == "undoredo") {
 			return withNetworkOpen(function undoEverything() {
-				var client = session.client(args[0]);
+				var client = findClient(args[0]);
 				var before = client.text();
 				var undone = repeatUntilUnchanged(client, "ctrl+z");
 				if(undone !== original(client)) return "undo: undoing everything gave " + JSON.stringify(undone) + " expected " + JSON.stringify(original(client));
@@ -172,9 +207,10 @@ function createRunner(options) {
 		}
 		if(what == "ownundo") {
 			return withNetworkOpen(function undoOwnChanges() {
-				var client = session.client(args[0]);
-				var own = new RegExp("[" + args[1] + "]", "g");
-				var others = new RegExp("[" + args[1] + "\\s]", "g"); // Whitespace is ignored: enter indents automatically
+				var client = findClient(args.length > 1 ? args[0] : undefined);
+				var characters = args[args.length-1];
+				var own = new RegExp("[" + characters + "]", "g");
+				var others = new RegExp("[" + characters + "\\s]", "g"); // Whitespace is ignored: enter indents automatically
 				var before = client.text();
 				var after = repeatUntilUnchanged(client, "ctrl+z");
 				if(own.test(after)) return "ownundo: own characters are left after undoing everything: " + JSON.stringify(after) + " (before undo: " + JSON.stringify(before) + ")";
@@ -205,7 +241,7 @@ function createRunner(options) {
 		}
 		if(what == "sane") {
 			var problems = [];
-			session.clients().forEach(function each(client) { problems = problems.concat(caretProblems(client)); });
+			session.clients().forEach(function each(client) { problems = problems.concat(caretProblems(client, prefix(client))); });
 			return problems.length ? "insane: " + problems.join("\n") : null;
 		}
 		if(what == "rendered") {
@@ -218,7 +254,7 @@ function createRunner(options) {
 					client.fullRender();
 					var full = client.canvas();
 					if(drawn.join("\n") !== full.join("\n")) {
-						problem = "stale render: " + client.name + "\n  drawn: " + JSON.stringify(drawn) + "\n  full render: " + JSON.stringify(full);
+						problem = "stale render: " + prefix(client) + "\n  drawn: " + JSON.stringify(drawn) + "\n  full render: " + JSON.stringify(full);
 					}
 				});
 				return problem;
@@ -239,8 +275,10 @@ function createRunner(options) {
 			else if(tokens[1] == "auto") { session.auto = true; session.settle(); }
 			else if(tokens[1] == "flush") session.settle();
 			else if(tokens[1] == "up" || tokens[1] == "down") {
-				session.client(tokens[2]);
-				session.deliver(tokens[2], tokens[1], tokens[3] === undefined ? undefined : number(tokens[3]));
+				// net up [client] [count]
+				var rest = tokens.slice(2);
+				var name = findClient(rest.length && isNaN(Number(rest[0])) ? rest.shift() : undefined).name;
+				session.deliver(name, tokens[1], rest.length ? number(rest[0]) : undefined);
 				session.advance(20);
 			}
 			else throw new Error("Unknown net command: " + tokens[1]);
@@ -256,15 +294,24 @@ function createRunner(options) {
 			});
 		}
 		else if(command == "expect") {
+			var expected = tokens[tokens.length-1];
+			var expecting = findClient(tokens.length > 2 ? tokens[1] : undefined);
 			return withNetworkOpen(function compare() {
-				var text = session.client(tokens[1]).text();
-				return text === tokens[2] ? null : "expected " + JSON.stringify(tokens[2]) + " but " + tokens[1] + " has " + JSON.stringify(text);
+				var text = expecting.text();
+				return text === expected ? null : "expected " + JSON.stringify(expected) + " but " + (prefix(expecting) || "the file ") + "has " + JSON.stringify(text);
 			});
 		}
 		else {
-			var client = session.client(command);
-			var verb = tokens[1];
-			var args = tokens.slice(2);
+			var named = CLIENT_COMMANDS.indexOf(command) == -1;
+			var verb = named ? tokens[1] : command;
+			var args = tokens.slice(named ? 2 : 1);
+			if(OTHER_COMMANDS.indexOf(command) != -1) throw new Error(command + " must come before the editing commands");
+			if(CLIENT_COMMANDS.indexOf(verb) == -1) {
+				// "ada typ" or just "typ"
+				var isClient = session.clients().some(function hasName(c) { return c.name == command; });
+				throw new Error("Unknown command: " + (isClient && verb || command));
+			}
+			var client = findClient(named ? command : undefined);
 			if(verb == "open") client.open(args[0]);
 			else if(verb == "type") client.type(args[0]);
 			else if(verb == "key") client.key(args[0], args[1] === undefined ? 1 : number(args[1]));
@@ -278,14 +325,13 @@ function createRunner(options) {
 			else if(verb == "press") client.press(args[0]);
 			else if(verb == "menu") client.menu(args[0]);
 			else if(verb == "fill") client.fill(args[0], args[1]);
-			else if(verb == "screen") print("=== " + client.name + " ===\n" + client.screen({styles: args[0] == "styles"}));
-			else if(verb == "canvas") print("=== " + client.name + " canvas ===\n" + client.canvas().join("\n"));
-			else if(verb == "layout") print("=== " + client.name + " layout ===\n" + client.layout(args.length ? args : undefined));
-			else if(verb == "text") print(client.name + " " + JSON.stringify(client.text()));
+			else if(verb == "screen") print(heading(client) + client.screen({styles: args[0] == "styles"}));
+			else if(verb == "canvas") print(heading(client, "canvas") + client.canvas().join("\n"));
+			else if(verb == "layout") print(heading(client, "layout") + client.layout(args.length ? args : undefined));
+			else if(verb == "text") print(prefix(client) + JSON.stringify(client.text()));
 			else if(verb == "disconnect") client.disconnect();
 			else if(verb == "eval") client.eval(args[0]);
-			else if(verb == "print") print(client.name + " " + JSON.stringify(client.eval(args[0])));
-			else throw new Error("Unknown command: " + verb);
+			else if(verb == "print") print(prefix(client) + JSON.stringify(client.eval(args[0])));
 		}
 		return null;
 	}
@@ -304,6 +350,8 @@ function createRunner(options) {
 
 		if(!session && tokens[0] == "clients") {
 			clientNames = tokens.slice(1);
+			var reserved = clientNames.filter(function isCommand(name) { return CLIENT_COMMANDS.concat(OTHER_COMMANDS).indexOf(name) != -1; });
+			if(reserved.length) return callback(new Error("A client can't be named " + reserved[0] + ", it's a command"));
 			return callback(null, null);
 		}
 		if(!session && tokens[0] == "file") {
@@ -333,7 +381,8 @@ function createRunner(options) {
 
 		function done(problem) {
 			var error = newError();
-			if(error) return callback(null, {command: trimmed, kind: "error", client: error.client, message: error.message, stack: error.stack});
+			var name = session.clients().length == 1 ? null : error && error.client;
+			if(error) return callback(null, {command: trimmed, kind: "error", client: name, message: error.message, stack: error.stack});
 			if(problem) return callback(null, {command: trimmed, kind: "check", message: problem, stack: ""});
 			callback(null, null);
 		}

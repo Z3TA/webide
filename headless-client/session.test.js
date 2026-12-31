@@ -23,11 +23,17 @@ console.log = console.warn = console.error = function quiet() {};
 var SETUP = ['clients ada bob', 'file /home/ltest1/a.txt "hello\\nworld"', 'open /home/ltest1/a.txt', 'dismiss'];
 
 function run(lines, callback) {
+	runScript(SETUP.concat(lines), function ran(err, failure, out, session) {
+		if(err) throw err;
+		callback(failure, out, session);
+	});
+}
+
+function runScript(lines, callback) {
 	var printed = [];
 	var runner = createRunner({print: function print(str) { printed.push(str); }});
-	runner.run(SETUP.concat(lines), function ran(err, failure) {
-		if(err) throw err;
-		callback(failure, printed.join("\n"), runner.session());
+	runner.run(lines, function ran(err, failure) {
+		callback(err, failure, printed.join("\n"), runner.session());
 	});
 }
 
@@ -102,6 +108,30 @@ var tests = [
 		run(['ada type "X"', 'expect bob "something else"', 'ada type "not run"'], function(failure) {
 			assert(failure && failure.kind == "check" && failure.line == SETUP.length + 2, JSON.stringify(failure));
 			done();
+		});
+	},
+	function clientNameIsOptionalWithOneClient(done) {
+		var script = ['file /home/ltest1/a.txt "hello"', 'open /home/ltest1/a.txt', 'click 0 5', 'net manual', 'type " world"', 'net up', 'net down 1', 'A type "!"', 'expect "hello world!"', 'check undoredo', 'check ownundo "a-z!"'];
+		runScript(script, function ran(err, failure) {
+			assert.ifError(err);
+			// ownundo fails here: the file had lower case letters before we typed any
+			assert(failure && failure.line == script.length, JSON.stringify(failure));
+			done();
+		});
+	},
+	function clientNameIsRequiredWithSeveralClients(done) {
+		runScript(SETUP.concat('type "x"'), function ran(err) {
+			assert(err && err.message.indexOf("Which client? There are several: ada, bob") != -1, String(err));
+			done();
+		});
+	},
+	function undeclaredClientsAndUnknownCommandsAreExplained(done) {
+		runScript(['B type "x"'], function ran(err) {
+			assert(err && err.message.indexOf("clients A B") != -1, String(err));
+			runScript(['typ "x"'], function ran(err) {
+				assert(err && err.message.indexOf("Unknown command: typ") != -1, String(err));
+				done();
+			});
 		});
 	},
 	function errorsInTheEditorAreReported(done) {

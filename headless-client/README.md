@@ -15,7 +15,17 @@ Runs the editor in Node.js, without a browser.
     node headless-client/fuzz.js --list
     node headless-client/session.test.js
 
-Example script (all commands are described at the top of `script.js`):
+Example (all commands are described at the top of `script.js`):
+
+    node headless-client/drive.js <<'END'
+    file /home/ltest1/a.txt "hello\n"
+    open /home/ltest1/a.txt
+    click 0 5
+    type " world"
+    screen
+    END
+
+With several users, declare them with `clients` and start each editing command with the name:
 
     clients ada bob
     file /home/ltest1/a.txt "hello\nworld"
