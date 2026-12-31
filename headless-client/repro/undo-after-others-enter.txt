@@ -1,6 +1,5 @@
 # ada types in two places, bob presses enter earlier on one of those (indented) lines, ada undoes her changes:
 # a character of the original text is deleted and one of ada's stays
-# Likely cause: enter also inserted indentation, which transformBackwards does not count
 clients ada bob
 file /home/ltest1/a.txt "abc def\n\tindented line\n{\n\tnested {\n\t}\n}\nlast"
 open /home/ltest1/a.txt

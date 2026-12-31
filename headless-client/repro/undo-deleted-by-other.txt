@@ -1,5 +1,4 @@
 # ada types a character, bob deletes it, ada presses undo: index=-1 error
-# Cause: the undo of an insert is transformed past the delete instead of being dropped
 clients ada bob
 file /home/ltest1/a.txt "hello world\nsecond"
 open /home/ltest1/a.txt

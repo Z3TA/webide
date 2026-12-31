@@ -1,5 +1,4 @@
 # Delete a tab and undo: "Tried to insert a tab character"
-# Cause: undo() uses file.putCharacter for every deleted character
 file /home/ltest1/a.txt "\tb"
 open /home/ltest1/a.txt
 click 0 1

@@ -1,5 +1,4 @@
 # Undo while text is selected replaces the selection, and puts the character in the wrong place
-# Cause: same as remote-edit-replaces-selection (undo() uses file.putCharacter)
 file /home/ltest1/a.txt "hello world"
 open /home/ltest1/a.txt
 type "X"

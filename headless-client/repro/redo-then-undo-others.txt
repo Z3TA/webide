@@ -1,5 +1,4 @@
 # bob has not changed anything and presses redo, then undo: throws "Should not be able to reach the cealing"
-# Cause: collabRedo moves history.index past the changes of others even when there is nothing of our own to redo
 clients ada bob
 file /home/ltest1/a.txt "hello world\nsecond"
 open /home/ltest1/a.txt
