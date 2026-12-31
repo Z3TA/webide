@@ -3015,6 +3015,7 @@ isPlaying = true;
 		
 		if(history.index >= history.length) {
 			//console.warn("Unable to redo: undo/redo history index=" + history.index + " has reached the top");
+			history.index = oldIndex; // Nothing of our own to redo
 			
 			return PREVENT_DEFAULT;
 		}
