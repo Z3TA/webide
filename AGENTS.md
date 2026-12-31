@@ -6,15 +6,13 @@ JavaScript functions should always have names, avoid anonymous functions and arr
 The front-end code should be ES5 compatiable and work in old browsers.
 Avoid try/catch blocks as they are not supported in some JS engines.
 
-Backend
--------
+## Backend files
 server/server.js (starts the main server)
 server/user_worker.js (each user get assigned a worker process by the server)
 server/server_api.js (core server api enpoints) 
 server/plugin/** (the plugins are requre()'d in user_worker.js)
 
-Frontend
---------
+## Frontend files
 client/index.htm
 client/EDITOR.js (core functionality and API that can be called by plugins. example EDITOR.openFile(), or EDITOR.on() to listen for events)
 client/UTIL.js (helper functions, that can also be used in the backend)
@@ -23,17 +21,13 @@ client/File.js (file operations like file.insertText can be called on specific f
 client/plugin/** (all plugins goes in this folder)
 client/tests/** (most of the time tests are in their respecitve plugin file between TEST-CODE-START and TEST-CODE-END comments, but if there are many tests, place the test file in this folder)
 
-
-Misc
-----
+## Helper files
 headless-client/index.js (good for smoke test and used for running tests without having to open the app in a web browser)
 headless-client/drive.js (type, click and see what the editor shows, no server needed. Use it to reproduce and verify bugs, see headless-client/README.md)
 headless-client/fuzz.js (random editing with one or more users to find bugs)
 
-
 All other files and folders can basically be ignored.
 When running grep you want to most of the time ignore all files except the ones listed above (under Backend and Frontend)!
-
 
 Frontend plugins should use EDITOR methods and avoid using web api's directly
 Plugins should try to be platform agnostic, do not assume the editor is running inside a web browser.
