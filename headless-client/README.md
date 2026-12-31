@@ -1,19 +1,32 @@
-Headless client
-===============
+# Headless client
 
-Runs the editor in Node.js, without a browser.
+These scripts make it possible to run the front-end inside Node.js, and might be quicker than launching the front-end in a web browser.
 
-| File | What it does |
-|---|---|
-| `drive.js` | Control one or more editors with a script and see what they show. No server needed |
-| `fuzz.js` | Random editing and network delays, looking for bugs. No server needed |
-| `index.js` | Runs the test suite (needs the server, see the top of the file) |
-| `repro/` | Scripts for known bugs. `repro/run.sh` says which are left |
+## Start the client
+By default it connects to the server and runs the tests: 
+
+    node --experimental-vm-modules headless-client/index.js -q "user=ltest1&pw=123"
+
+`-q` is the query string. Example of variables you can add:
+
+* `&testName=test_foo,test_bar` (run only these tests, in this order. Good when working on a feature or bug fix)
+* `&disable=something` (some plugins and features look for this flag and won't run if the particular name is in there)
+* `&testPrio=10` (run tests which have prio 10 or below)
+* `&maxTests=20` (run only 20 tests, they are ordered by prio)
+* `&maxWait=60000` (fail a test that has not called back after 60s, default is 20s)
+* `&maxFails=all` (run all tests. By default the tests stop after the first failing test. maxFails=5 stops after 5 failed tests)
+
+Some plugins check the QUERY_STRING for feature flags
+
+## Run performance tests
+
+    node --expose-gc headless-client/index.js -q "user=ltest1&pw=123&perf=1&testName=perf_suite&maxWait=1800000"
+
+`dev-scripts/perflog-compare.js` can be used to compare different runs
+
+## Run an interaction script that automates the client
 
     node headless-client/drive.js script.txt
-    node headless-client/fuzz.js --profile collab --runs 200 --out /tmp/fuzz
-    node headless-client/fuzz.js --list
-    node headless-client/session.test.js
 
 Example (all commands are described at the top of `script.js`):
 
@@ -39,22 +52,7 @@ With several users, declare them with `clients` and start each editing command w
     ada screen
     check converged
 
-How it works
-------------
+## Fuzzer for finding bugs in the client
 
-* `editorVm.js` loads the client code into a `vm` context with a fake DOM (`fakeDom.js`). Several editors can run in one process
-* `fakeServer.js` replaces SockJS, so `CLIENT.js` is unchanged. Messages wait in queues until delivered.
-  Login, join, leave and echo work like in `server.js`. A command it doesn't have gives an `ENOSYS` error: add it there
-* `clock.js`: timers only run when the virtual clock moves, so the same script always does the same thing
-* `screen.js`: the text is the render buffer after the pre-renders, `canvas` is what was drawn with `fillText`/`fillRect`
-* `session.js`: the JavaScript API, for when a script isn't enough. Keys and mouse go to the same listeners as in a browser
-
-Limitations
------------
-
-* No layout: it can't tell if things overlap or fit on the screen, or how wide a font draws a character
-* Line numbers and other things drawn through a cache canvas are not in `canvas`
-* Markup assigned to `innerHTML` is not parsed, so elements made that way can't be clicked
-* New windows are only noted (`client.windows`), not loaded
-* tree-sitter is off (ES modules): Node never frees a `vm` context that has had one. `createSession({modules: true})` turns it on
-* The fuzzer only presses OK on collaboration notices. It does not answer other dialogs, so "has made changes, save a backup?" is only tested by hand
+    node headless-client/fuzz.js --profile collab --runs 200 --out /tmp/fuzz
+    node headless-client/fuzz.js --list

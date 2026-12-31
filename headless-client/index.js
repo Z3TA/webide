@@ -1,34 +1,4 @@
-/*
-	
-	Start the headless client:
-	node --experimental-vm-modules headless-client/index.js -q "user=ltest1&pw=123"
-
-	You set the query-string with the -q flag. Example of variables you can add:
-	&disable=something (some plugins and features look for this flag and won't run if the particlar name is in there)  
-	&testPrio=10 (run tests which has prio 10 or below)
-	&maxTests=20 (run only 20 tests, they are ordered by prio) 
-	&testName=test_foo,test_bar (run only these tests, in this order. Good when working on a feature or bug fix)
-	&maxWait=60000 (fail a test that has not called back after 60s, default is 20s)
-	&maxFails=all (run all tests. By default the tests stop after the first failing test. maxFails=5 stops after 5 failed tests)
-	Some plugins check the QUERY_STRING for feature flags 
-
-
-	pre-setup
-	---------
-	Run the server in Docker:
-	docker build -t cloudide .
-	docker run -it --privileged -v ~/repo/webide:/srv/webide/ -v /srv/webide/node_modules -p 80:80 -p 443:443 cloudide
-	That runs etc/docker-test/start.sh, which starts the services the tests need (sftp, ftp, hg, MariaDB, dockerd, nodejs_init), nginx and server.js
-	(The headless client connects to http://localhost/, which nginx always serves, also when the container has a domain)
-	(--privileged is only needed for the Docker in Docker test)
-
-	Or start a shell in the container (add bash at the end of docker run) and do it manually:
-	npm ci   (first run only; the anonymous volume keeps Linux modules out of the host's node_modules)
-	service mariadb start
-	node server/server.js --trace-deprecation -noguest -insidedocker -nonginx -pp 80 --port=80 -ip 0.0.0.0
-	(note: we still connect to 127.0.0.1:80 to reach the server from the host)
-
-*/
+// Starts a headless client and connects to the editor server
 
 // vm.SourceTextModule (needed for ES module support) requires --experimental-vm-modules.
 // If the flag is missing, re-launch this process with it automatically.

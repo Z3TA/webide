@@ -1,4 +1,7 @@
-Each script is a bug that has been found. It passes when the bug is fixed, so run them all to see that none has come back:
+A place to reproduce things quickly, without opening a web browser.
+
+This is not a test suite. The scripts here are examples to copy from: write what you want to reproduce as a new script and run it:
 
     node headless-client/drive.js headless-client/repro/concurrent-typing.txt
-    headless-client/repro/run.sh
+
+Tests that should stay belong in the plugin files or in client/tests/

@@ -19,18 +19,39 @@ client/UTIL.js (helper functions, that can also be used in the backend)
 client/CLIENT.js (responsible for connecting to and talking to the backend, plugins can use CLIENT.cmd() to call backend api endpoints)
 client/File.js (file operations like file.insertText can be called on specific files, all files in EDITOR.files are instances of File, except in rare cases when they are ImageFile)
 client/plugin/** (all plugins goes in this folder)
-client/tests/** (most of the time tests are in their respecitve plugin file between TEST-CODE-START and TEST-CODE-END comments, but if there are many tests, place the test file in this folder)
+client/tests/** (most of the time tests are in their respective plugin file between TEST-CODE-START and TEST-CODE-END comments, but if there are many tests, place the test file in this folder)
 
 ## Helper files
 headless-client/index.js (good for smoke test and used for running tests without having to open the app in a web browser)
-headless-client/drive.js (type, click and see what the editor shows, no server needed. Use it to reproduce and verify bugs, see headless-client/README.md)
+headless-client/drive.js (type, click and see what the editor shows, no server needed. When asked to reproduce something, try it here first, without a web browser. See headless-client/README.md)
+headless-client/repro/ (example scripts for reproducing, not a test suite; leave useful ones there for later sessions)
 headless-client/fuzz.js (random editing with one or more users to find bugs)
 
 All other files and folders can basically be ignored.
 When running grep you want to most of the time ignore all files except the ones listed above (under Backend and Frontend)!
 
+
+(optionally if the user is asleep -> ) Before you make changes to the client codebase check if there is a recent perflog for the commit you are on. Run dev-scripts/perflog-compare.js. If one does not exist run the performance tests to get a baseline.
+
+
 Frontend plugins should use EDITOR methods and avoid using web api's directly
 Plugins should try to be platform agnostic, do not assume the editor is running inside a web browser.
 
-When making commits, explain WHY you did the change rather then what you did
+When fixing a bug you should first write a test that reproduces and detects it!
+  1. Write a test that detects the bug
+  2. Run the test you just wrote and confirm that the test finds the bug
+  3. Fix the bug
+  4. Run the test again to confirm that the bug is fixed.
+  5. Run all tests to check if you broke something
+  6. (optionally if the user is asleep ->) Run the performance tests to make sure you did not introduce performance regressions.
+
+You can run one or more tests without a web browser using the headless-client
+The tests should be in client/tests/ folder.
+
+
+When creating new file/scripts it should be easy to tell from the file-name what the file does.
+Same goes for variable names and function names when writing new code, it should be easy to tell from the name what it does.
+
+When making commits, explain WHY you did the change rather than what you did
 Keep commit messages small, only one line. Do not add "Co-Authored-By" or "Claude-Session" (we can already see that in Author)
+

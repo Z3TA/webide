@@ -1,7 +1,7 @@
 /*
 
 	Tests for the tools that control the editor (session.js, screen.js, script.js). No server needed.
-	They check that the tools work, not that the editor is free from bugs (see repro/ for those)
+	They check that the tools work, not that the editor is free from bugs
 
 	node headless-client/session.test.js
 

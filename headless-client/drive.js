@@ -2,15 +2,6 @@
 
 	Control the editor from the terminal and see what it shows. No server needed.
 
-	node headless-client/drive.js script.txt
-	node headless-client/drive.js <<'END'
-	file /home/ltest1/a.txt "hello\n"
-	open /home/ltest1/a.txt
-	click 0 5
-	type " world"
-	screen
-	END
-
 	Commands are read line by line, so it also works as a prompt. The commands are described in script.js.
 
 	Exit code 0: no errors. 1: an error in the editor or a failed check (printed). 2: the script is wrong.
