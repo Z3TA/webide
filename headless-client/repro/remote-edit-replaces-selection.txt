@@ -1,0 +1,11 @@
+# bob has "world" selected. ada types on another line: bob's selected text is replaced with what ada typed
+# Cause: redo() uses file.putCharacter, which deletes the local selection first
+clients ada bob
+file /home/ltest1/a.txt "hello world\nsecond"
+open /home/ltest1/a.txt
+dismiss
+bob drag 0 6 0 11
+ada click 1 6
+ada type "!"
+expect bob "hello world\nsecond!"
+check converged

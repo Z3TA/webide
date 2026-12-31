@@ -1,0 +1,20 @@
+# Typing while a recording is played back: later recorded changes go to the wrong place
+file /home/ltest1/a.txt "hello\n"
+open /home/ltest1/a.txt
+A menu "Screen/code casting"
+A press "● Start recording"
+A click 0 5
+advance 1000
+A type " world"
+advance 1000
+A key enter
+advance 500
+A type "bye"
+advance 500
+A press "■ Stop recordning"
+A press "▶ Start playback"
+advance 1200
+A click 0 0
+A type "EDIT "
+advance 8000
+expect A "EDIT hello world\nbye\n"

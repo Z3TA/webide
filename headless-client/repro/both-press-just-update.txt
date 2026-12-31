@@ -1,0 +1,18 @@
+# Both edit while bob is disconnected. Each is asked about the other's changes.
+# If both answer "Just update" they swap versions and stay different
+clients ada bob
+file /home/ltest1/a.txt "hello"
+open /home/ltest1/a.txt
+dismiss
+bob disconnect
+ada press "OK"
+ada type "A"
+bob press "OK"
+bob click 0 5
+bob type "B"
+advance 10000
+net flush
+dismiss
+ada press "Just update"
+bob press "Just update"
+check converged

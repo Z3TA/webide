@@ -127,15 +127,28 @@ function createFakeDom(options) {
 			},
 			childNodes: [],
 			parentNode: null,
+			// Listeners are stored so that session.js can click on things. Nothing calls them by itself.
+			eventListeners: {},
 			addEventListener: function addEventListener(event, fun) {
-				//console.log("Element " + elementType + " addEventListener: event=" + event + " fun=" + fun.name);
+				if(!el.eventListeners[event]) el.eventListeners[event] = [];
+				if(el.eventListeners[event].indexOf(fun) == -1) el.eventListeners[event].push(fun);
 			},
-			// Listeners are not stored (see addEventListener), so there is nothing to dispatch to
+			removeEventListener: function removeEventListener(event, fun) {
+				var list = el.eventListeners[event];
+				if(list && list.indexOf(fun) != -1) list.splice(list.indexOf(fun), 1);
+			},
 			dispatchEvent: function dispatchEvent(event) {
 				return true;
 			}
 		}
 		el.nodeName = el.tagName;
+
+		if(lowerType == "audio" || lowerType == "video") {
+			el.currentTime = 0;
+			el.paused = true;
+			el.play = function play() { el.paused = false; };
+			el.pause = function pause() { el.paused = true; };
+		}
 
 		Object.defineProperty(el, "children", {
 			get: function () {

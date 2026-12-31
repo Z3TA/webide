@@ -27,6 +27,8 @@ client/tests/** (most of the time tests are in their respecitve plugin file betw
 Misc
 ----
 headless-client/index.js (good for smoke test and used for running tests without having to open the app in a web browser)
+headless-client/drive.js (type, click and see what the editor shows, no server needed. Use it to reproduce and verify bugs, see headless-client/README.md)
+headless-client/fuzz.js (random editing with one or more users to find bugs)
 
 
 All other files and folders can basically be ignored.

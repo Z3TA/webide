@@ -1,0 +1,12 @@
+# Two users type at the same time and end up with different text. Also happens with the real server.
+# Likely cause: collabFileChange does not add the client's own change to fileChangeEvents until the echo comes back,
+# so changes from others are applied without being transformed against it (see the commented out push after "should we ?")
+clients ada bob
+file /home/ltest1/a.txt "hello world\nsecond"
+open /home/ltest1/a.txt
+dismiss
+net manual
+ada type "UC"
+bob type "2"
+net flush
+check converged
