@@ -43,6 +43,7 @@
 	var playbackEdits = {}; // filePath: [{steps}] Changes made by the user during playback
 	var mySyncs = {}; // filePath: The server's number for the last version of the file we sent
 	var unanswered = {}; // filePath: true while we are asking the user which version to keep
+	var justOpened = {}; // filePath: {edited} Files opened in collaboration mode, where others might have a newer version
 	var collabMode = false;
 	var ignoreFileChange = false;
 	var meMaster = false;
@@ -2234,6 +2235,8 @@ isPlaying = true;
 		else {
 			// Ask other clients if they have a newer version of the file
 			
+			justOpened[file.path] = {edited: false};
+			
 			var fileOpenEv = {
 				path: file.path,
 				hash: file.hash,
@@ -2246,6 +2249,7 @@ isPlaying = true;
 	}
 	
 	function collabFileClose(file) {
+		delete justOpened[file.path];
 		
 		return true;
 	}
@@ -2355,6 +2359,8 @@ isPlaying = true;
 			cId: userConnectionId // The server adds cId, but we also want it in the file change object
 		};
 		fileChangeEvent.steps = changeSteps(fileChangeEvent, change == "insert" ? file.overwritten : "");
+		
+		if(justOpened[file.path]) justOpened[file.path].edited = true;
 		
 		if(saveUndoRedoHistory) saveUndoRedoStep(file.path, fileChangeEvent.steps);
 		
@@ -2607,6 +2613,8 @@ isPlaying = true;
 		if(!file || file.noCollaboration) return;
 		// Their positions don't fit our version of the file. We get these changes if we take their version
 		if(unanswered[ev.filePath]) return;
+		// A file we just opened might not have their earlier changes. Then their version of it is on the way
+		if(justOpened[ev.filePath] && !stepsFit(file.text, steps)) return;
 		
 		if(ev.type == "reload") {
 			ignoreFileChange = true;
@@ -2619,15 +2627,45 @@ isPlaying = true;
 		if(file == EDITOR.currentFile) EDITOR.renderNeeded();
 	}
 	
+	function stepsFit(text, steps) {
+		return steps.every(function fits(step) {
+			if(step.insert !== undefined) {
+				if(step.index > text.length) return false;
+				text = text.slice(0, step.index) + step.insert + text.slice(step.index);
+			}
+			else if(step.remove !== undefined) {
+				if(text.substr(step.index, step.remove.length) != step.remove) return false;
+				text = text.slice(0, step.index) + text.slice(step.index + step.remove.length);
+			}
+			return true;
+		});
+	}
+	
 	function copyChange(change) {
 		return {seq: change.seq, cId: change.cId, filePath: change.filePath, steps: change.steps};
 	}
 	
-	function textWithChangesSince(text, filePath, seq) {
-		// Adds the changes others have made after they sent us this version
-		serverChanges.forEach(function apply(change) {
-			if(change.seq <= seq || change.filePath != filePath || change.cId == userConnectionId) return;
-			change.steps.forEach(function applyStep(step) {
+	function textWithChangesSince(sync, senderId, syncSeq) {
+		// Adds the changes that are missing from a version of a file that someone sent us
+		var missing = [];
+		serverChanges.forEach(function each(change) {
+			if(change.filePath != sync.path) return;
+			
+			if(change.cId == senderId && change.seq <= syncSeq) {
+				// It's in their version already. Move what is missing to make room for it
+				var steps = change.steps;
+				for(var i=0; i<missing.length; i++) {
+					var result = transform(steps, missing[i]);
+					steps = result[0];
+					missing[i] = result[1];
+				}
+			}
+			else if(change.seq > sync.base) missing.push(change.steps);
+		});
+		
+		var text = sync.text;
+		missing.forEach(function apply(steps) {
+			steps.forEach(function applyStep(step) {
 				if(step.insert !== undefined) text = text.slice(0, step.index) + step.insert + text.slice(step.index);
 				else if(step.remove !== undefined) text = text.slice(0, step.index) + text.slice(step.index + step.remove.length);
 			});
@@ -2638,6 +2676,7 @@ isPlaying = true;
 	function resetServerChanges() {
 		mySyncs = {};
 		unanswered = {};
+		justOpened = {};
 		pendingChanges = [];
 		serverChanges = [];
 		unseenChanges = {};
@@ -2710,7 +2749,7 @@ isPlaying = true;
 		else if(eventOrderSynced && json.eventOrder > eventOrder) {
 			throw new Error("Events are out of order, we have missed " + (json.eventOrder-eventOrder) + " events! json.eventOrder=" + json.eventOrder + " eventOrder=" + eventOrder);
 		}
-		else if(json.fileOpen) {
+		else if(json.fileOpen && json.cId != userConnectionId) {
 			var file = EDITOR.files[json.fileOpen.path];
 
 			if(file) {
@@ -2742,7 +2781,10 @@ isPlaying = true;
 					return;
 				}
 				
-				if(file.isSaved && file.hash == sync.hash) {
+				var opened = justOpened[sync.path];
+				delete justOpened[sync.path];
+				
+				if((opened && !opened.edited) || (file.isSaved && file.hash == sync.hash)) {
 					updateFileContent(file, sync.text);
 				}
 				else if(mySyncs[sync.path] > sync.base) {
@@ -2757,14 +2799,14 @@ isPlaying = true;
 					unanswered[sync.path] = true;
 					confirmBox( json.alias  + " has made changes to:\n" + sync.path + "\n\nSave a backup before updating ?", [update, useMine, backup], function(answer) {
 						delete unanswered[sync.path];
-						if(answer == update) updateFileContent(file, textWithChangesSince(sync.text, sync.path, syncSeq), sync.hash);
+						if(answer == update) updateFileContent(file, textWithChangesSince(sync, json.cId, syncSeq), sync.hash);
 						else if(answer == useMine) syncFile(file);
 						else if(answer == backup) {
 							var backupPath = file.path + ".bak";
 							EDITOR.saveFile(file, backupPath, function(err) {
 								if(err) throw err;
 								
-								EDITOR.openFile(sync.path, textWithChangesSince(sync.text, sync.path, syncSeq), {savedAs: true, isSaved: false, changed: true}, function (err, file) {
+								EDITOR.openFile(sync.path, textWithChangesSince(sync, json.cId, syncSeq), {savedAs: true, isSaved: false, changed: true}, function (err, file) {
 									file.hash = sync.hash;
 									
 								});
