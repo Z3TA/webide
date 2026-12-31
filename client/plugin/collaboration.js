@@ -1727,6 +1727,8 @@ isPlaying = true;
 				}, 200);
 			}
 			
+			mousePlaybackPositionLastSetX = mouseX;
+			mousePlaybackPositionLastSetY = mouseY;
 			mousePlaybackAnimation(mouseX, mouseY, true);
 			
 		}
