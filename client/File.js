@@ -926,6 +926,7 @@ var File; // File object is global
 
 		var overwrite = EDITOR.settings.insert && !caret.eof && !caret.eol;
 
+		file.overwritten = overwrite ? file.text.charAt(index) : ""; // For change listeners
 		spliceText(file, index, overwrite ? 1 : 0, character);
 
 		if(!overwrite) {

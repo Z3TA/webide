@@ -36,20 +36,22 @@
 	var eventOrder = -1;
 	var eventOrderSynced = false; // not used !? can we remove ?
 	var userConnectionId = -1;
-	var fileChangeEvents = {}; // filePath: [order][n]ev: Store latest events for use in transformation
+	var lastSeq = 0; // echoCounter of the last echo we got. The server numbers all messages in one order
+	var pendingChanges = []; // Changes we have sent but not yet got back: {filePath, steps}
+	var serverChanges = []; // Changes in the order of the server: {seq, cId, filePath, steps}
+	var unseenChanges = {}; // cId: Changes that client had not yet seen when it made its own
+	var playbackEdits = {}; // filePath: [{steps}] Changes made by the user during playback
 	var collabMode = false;
 	var ignoreFileChange = false;
-	var fileChangeEventOrderCounters = {}; // Separate order counters for each file(path): filePath: order (Number: counter)
 	var meMaster = false;
 	var connectionClosedDialog;
 	var clientLeaveDialog = {}; 
-	var undoRedoHistory = {}; // filePath:changeEvent
+	var undoRedoHistory = {}; // filePath: [{steps}] Our own changes. Up to history.index can be undone, after it redone
 	var saveUndoRedoHistory = true;
 	var carets = {}; // filePath: {cId, caret}
 	var menu;
 	var bindTest = false;
 	var ignoreFileSave = "";
-	var ignoreUndoRedoEvent = {}; // filePath: [ev.order...]
 	var winMenuUndo, winMenuRedo, winMenuInvite, winMenuRecord, winMenuTutorials, winMenuSetAlias;
 	
 	var recordTimeline, recordButton, playButton, isRecording = false, record = [], playbackFPS = 25;
@@ -660,41 +662,6 @@ throw new Error("recordInfo.startFile=" + recordInfo.startFile + " recordInfo=" 
 		record.push({date: (new Date()).getTime(), keyCombo: keyComboEvent});
 	}
 	
-	function otransform(file, fileChangeEvent) {
-		var order = recordInfo.lastOrder;
-		var changeEvents = fileChangeEvents[file.path];
-		if(!changeEvents) {
-			stopPlayback();
-			throw new Error(  "file.path=" + file.path + " not in " + JSON.stringify( Object.keys(fileChangeEvents) )  );
-		}
-		if(!Array.isArray(changeEvents)) {
-			stopPlayback();
-			throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-		}
-		if(changeEvents.length > 0) {
-		var currentOrder = fileChangeEventOrderCounters[file.path];
-		var arr;
-			//console.log("mousePlayback: order=" + order + " currentOrder=" + currentOrder + " fileChangeEvent=" + JSON.stringify(fileChangeEvent));
-		while(order++ < currentOrder) {
-			
-			arr = changeEvents[order];
-			
-			if(!arr) {
-				stopPlayback();
-				throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) + " currentOrder=" + currentOrder + " changeEvents.length=" + changeEvents.length + "changeEvents=" + JSON.stringify(changeEvents) + " fileChangeEventOrderCounters[file.path]=" + JSON.stringify(fileChangeEventOrderCounters[file.path]) + " file.path=" + file.path + " recordInfo.files=" + JSON.stringify(recordInfo.files) );
-			}
-			
-			for (var i=arr.length-1; i>-1; i--) {
-				transformBackwards(fileChangeEvent, arr[i]);
-			}
-			
-				//console.log("mousePlayback: Loop: order=" + order + " currentOrder=" + currentOrder + " fileChangeEvent=" + JSON.stringify(fileChangeEvent));
-		}
-		}
-		
-		return fileChangeEvent;
-	}
-	
 	function playbackSelect(selectEvent) {
 		var filePath = playBackFile(selectEvent.filePath);
 		if(!EDITOR.files.hasOwnProperty(filePath)) {
@@ -1303,19 +1270,7 @@ var file = fileOrData;
 			startText = recordInfo.files[origFilePath].startText;
 			
 			// Save file changes made by the user during the playback in order to transform the playback events
-			// The order counter need to start at the max order value from the recordning
-			if(recordInfo.lastOrder == undefined) {
-				for(var i=record.length-1; i>0; i--) {
-					if(record[i].change) {
-						recordInfo.lastOrder = record[i].change.order;
-						break;
-					}
-				}
-			}
-			if(recordInfo.lastOrder == undefined) recordInfo.lastOrder = 0;
-			
-			fileChangeEventOrderCounters[filePath] = recordInfo.lastOrder;
-			fileChangeEvents[filePath] = [];
+			playbackEdits[filePath] = [];
 			
 			if(EDITOR.files.hasOwnProperty(filePath)) {
 				file = EDITOR.files[filePath];
@@ -1586,7 +1541,6 @@ isPlaying = true;
 		// X time-line ticks is around X*1000/playbackFPS ms
 		
 		var fileChangeEvent;
-		var arr;
 		
 		while(lastRecordItem+1 < record.length && record[lastRecordItem+1].date <= (recordInfo.startDate+parseInt(recordTimeline.value)*1000/playbackFPS) ) {
 			lastRecordItem++;
@@ -1608,30 +1562,7 @@ isPlaying = true;
 				}
 				file = EDITOR.files[filePath];
 				
-				// The change event need to be transformed depending on the user changes during playback
-				// All recorded events should be ordered before any user change
-				var order = recordInfo.lastOrder;
-				var changeEvents = fileChangeEvents[file.path];
-				if(!changeEvents) throw new Error(  "file.path=" + file.path + " not in " + JSON.stringify( Object.keys(fileChangeEvents) )  );
-				if(!Array.isArray(changeEvents)) throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-				var copyOfFileChangeEvent = UTIL.cloneObject(fileChangeEvent);
-				if(changeEvents > 0) {
-					var currentOrder = fileChangeEventOrderCounters[file.path];
-					while(order++ < currentOrder) {
-					arr = changeEvents[order];
-					
-					if(!arr) {
-						throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) );
-					}
-					
-					for (var i=arr.length-1; i>-1; i--) {
-						transformBackwards(copyOfFileChangeEvent, arr[i]);
-					}
-				}
-				}
-				ignoreFileChange = true;
-				var caret = redo(file, copyOfFileChangeEvent);
-				ignoreFileChange = false;
+				playbackChange(file, fileChangeEvent, false, false);
 				
 				// Show the playback caret !?
 				
@@ -1701,48 +1632,11 @@ isPlaying = true;
 			// We actually have to transform mouse positions too! 
 			// Even if they are just screen coordinates, the "tutorial" might point to a special word that might have moved elsewhere!
 			
-			var order = recordInfo.lastOrder;
 			var file = EDITOR.currentFile;
-			var changeEvents = fileChangeEvents[file.path];
-			if(!changeEvents) {
-				stopPlayback();
-				throw new Error(  "file.path=" + file.path + " not in fileChangeEvents" + JSON.stringify( Object.keys(fileChangeEvents) )  );
-			}
-			if(!Array.isArray(changeEvents)) {
-				stopPlayback();
-				throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-			}
-			if(changeEvents.length > 0) {
-			var currentOrder = fileChangeEventOrderCounters[file.path];
-			var fileChangeEvent = {
-				index: mouseEvent.index,
-				row: row,
-				col: col
-			}
-			var arr;
-				//console.log("mousePlayback: order=" + order + " currentOrder=" + currentOrder + " changeEvents.length=" + changeEvents.length + "  fileChangeEvent=" + JSON.stringify(fileChangeEvent));
-			while(order++ < currentOrder) {
-				
-				arr = changeEvents[order];
-				
-				if(!arr) {
-					stopPlayback();
-					throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) + " currentOrder=" + currentOrder + " changeEvents.length=" + changeEvents.length + " changeEvents=" + JSON.stringify(changeEvents) + " fileChangeEventOrderCounters[file.path]=" + JSON.stringify(fileChangeEventOrderCounters[file.path]) + " file.path=" + file.path + " recordInfo.files=" + JSON.stringify(recordInfo.files) );
-				}
-				
-				for (var i=arr.length-1; i>-1; i--) {
-					transformBackwards(fileChangeEvent, arr[i]);
-				}
-				
-					//console.log("mousePlayback: Loop: order=" + order + " currentOrder=" + currentOrder + " fileChangeEvent=" + JSON.stringify(fileChangeEvent));
-			}
-				
-				// Transformed position
-				row = fileChangeEvent.row;
-				col = fileChangeEvent.col;
-				
-				//if(row != mouseEvent.row || col != mouseEvent.col) {console.log("mousePlayback: Transformed from row=" + mouseEvent.row + " to " + row + " and from col=" + mouseEvent.col + " to " + col + "");}
-
+			if(playbackEdits[file.path] && mouseEvent.index != undefined) {
+				var caret = file.createCaret(Math.min(playbackIndex(file.path, mouseEvent.index), file.text.length));
+				row = caret.row;
+				col = caret.col;
 			}
 			
 			
@@ -2007,8 +1901,6 @@ isPlaying = true;
 			}, 5000);
 			
 			var fileChangeEvent;
-			var arr;
-			var order = recordInfo.lastOrder;
 			
 			if(currentValue > oldValue) {
 				// Play forward
@@ -2027,30 +1919,9 @@ isPlaying = true;
 							return;
 						}
 						
-						var changeEvents = fileChangeEvents[filePath];
-						if(!changeEvents) throw new Error(  "file.path=" + file.path + " not in " + JSON.stringify( Object.keys(fileChangeEvents) )  );
-						if(!Array.isArray(changeEvents)) throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-							var copyOfFileChangeEvent = UTIL.cloneObject(fileChangeEvent);
-							if(changeEvents.length > 0) {
-								var currentOrder = fileChangeEventOrderCounters[filePath];
-								while(order++ < currentOrder) {
-							arr = changeEvents[order];
-							
-							if(!arr) {
-								throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) );
-							}
-							
-							for (var i=arr.length-1; i>-1; i--) {
-								transformBackwards(copyOfFileChangeEvent, arr[i]);
-							}
-						}
-							}
-							
-							file = EDITOR.files[filePath];
+						file = EDITOR.files[filePath];
 						if(EDITOR.currentFile != file) EDITOR.showFile(file);
-						ignoreFileChange = true;
-							redo(file, copyOfFileChangeEvent, moveCaret);
-						ignoreFileChange = false;
+						playbackChange(file, fileChangeEvent, false, true);
 					}
 					if(record[lastRecordItem].mouse) mousePlayback(record[lastRecordItem].mouse, true);
 					if(record[lastRecordItem].changeFile) showPlaybackFile(record[lastRecordItem].changeFile.to);
@@ -2082,31 +1953,9 @@ isPlaying = true;
 							return;
 						}
 						
-						var changeEvents = fileChangeEvents[filePath];
-						if(!changeEvents) throw new Error(  "file.path=" + file.path + " not in " + JSON.stringify( Object.keys(fileChangeEvents) )  );
-						if(!Array.isArray(changeEvents)) throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-							var copyOfFileChangeEvent = UTIL.cloneObject(record[lastRecordItem].change);
-							if(changeEvents.length > 0) {
-								var currentOrder = fileChangeEventOrderCounters[filePath];
-								while(order++ < currentOrder) {
-							arr = changeEvents[order];
-							
-							if(!arr) {
-								//continue;
-								throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) );
-							}
-							
-							for (var i=arr.length-1; i>-1; i--) {
-								transformBackwards(copyOfFileChangeEvent, arr[i]);
-							}
-						}
-							}
-							file = EDITOR.files[filePath];
+						file = EDITOR.files[filePath];
 						if(EDITOR.currentFile != file) EDITOR.showFile(file);
-						
-						ignoreFileChange = true;
-						undo(file, copyOfFileChangeEvent, moveCaret);
-						ignoreFileChange = false;
+						playbackChange(file, record[lastRecordItem].change, true, true);
 					}
 					if(record[lastRecordItem].mouse) mousePlayback(record[lastRecordItem].mouse, true);
 					if(record[lastRecordItem].changeFile) showPlaybackFile(record[lastRecordItem].changeFile.from);
@@ -2194,11 +2043,7 @@ isPlaying = true;
 		// Login success comes before collabConnect!
 		// json: {user: userConnectionName, cId: userConnectionId, installDirectory: installDirectory}
 		
-		for(var filePath in undoRedoHistory) {
-			for (var i=0; i<undoRedoHistory[filePath].length; i++) {
-				if(undoRedoHistory[filePath][i].cId == userConnectionId) undoRedoHistory[filePath][i].cId = json.cId;
-			}
-		}
+		resetServerChanges();
 		userConnectionId = json.cId;
 		
 		// Get the eventOrder, (currently echoCounter)
@@ -2236,13 +2081,6 @@ isPlaying = true;
 			var master = connectedClientIds[0]; // The one with the lowest connection-id
 			
 			//console.log("master=" + master + " userConnectionId=" + userConnectionId + " connectedClientIds=" + JSON.stringify(connectedClientIds));
-			
-			//if(userConnectionId == master) {
-				for(var path in EDITOR.files) {
-					if(!fileChangeEventOrderCounters.hasOwnProperty(path)) fileChangeEventOrderCounters[path] = -1;
-				}
-				CLIENT.cmd("echo", {eventOrder: ++eventOrder, fileChangeEventOrderCounters: fileChangeEventOrderCounters});
-			
 			
 			var file;
 			for(var path in EDITOR.files) {
@@ -2340,11 +2178,7 @@ isPlaying = true;
 	function collabConnectionLost() {
 		// We have lost the connection from the server
 		
-		for(var filePath in undoRedoHistory) {
-			for (var i=0; i<undoRedoHistory[filePath].length; i++) {
-				if(undoRedoHistory[filePath][i].cId == userConnectionId) undoRedoHistory[filePath][i].cId = -1;
-			}
-		}
+		resetServerChanges();
 		
 		userConnectionId = -1;
 		
@@ -2373,13 +2207,6 @@ isPlaying = true;
 	}
 	
 	function collabFileOpen(file) {
-		if(!fileChangeEventOrderCounters.hasOwnProperty(file.path)) {
-			fileChangeEventOrderCounters[file.path] = -1; // -1 to prevent 0:null
-		}
-		if(!ignoreUndoRedoEvent.hasOwnProperty(file.path)) {
-			ignoreUndoRedoEvent[file.path] = [];
-		}
-		
 		var data = isRecordJson(file);
 		if(data) {
 			recordWidget.show();
@@ -2388,8 +2215,7 @@ isPlaying = true;
 		
 		if(isPlaying) {
 			// New file opened during playback, save edits
-			fileChangeEventOrderCounters[file.path] = recordInfo.lastOrder;
-			fileChangeEvents[file.path] = [];
+			playbackEdits[file.path] = [];
 		}
 		
 		if(!collabMode) return true;
@@ -2502,15 +2328,6 @@ isPlaying = true;
 	function collabFileChange(file, change, text, index, row, col) {
 		if(ignoreFileChange) return true;
 		
-		//console.log("fileChangeEvents: " + JSON.stringify(fileChangeEvents, null, 2));
-		
-		//console.log("collabFileChange: index=" + index + " row=" + row + " col=" + col);
-		
-		if(file.noCollaboration) {
-			//console.warn("Collaboration disabled in " + file.path);
-			return;
-		}
-		
 		if(file == undefined) throw new Error("file=" + file);
 		if(change == undefined) throw new Error("change=" + file);
 		if(text == undefined) throw new Error("text=" + file);
@@ -2518,8 +2335,9 @@ isPlaying = true;
 		if(row == undefined) throw new Error("row=" + row);
 		if(col == undefined) throw new Error("col=" + col);
 		
-		if(!fileChangeEventOrderCounters.hasOwnProperty(file.path)) {
-			throw new Error("file.path=" + file.path + " not in fileChangeEventOrderCounters=" + JSON.stringify(fileChangeEventOrderCounters, null, 2));
+		if(file.noCollaboration) {
+			//console.warn("Collaboration disabled in " + file.path);
+			return;
 		}
 		
 		var fileChangeEvent = {
@@ -2527,85 +2345,167 @@ isPlaying = true;
 			type: change, 
 			text: text, 
 			index: index, 
-			row: row || file.caret.row,
-			col: col || file.caret.col,
-			order: ++fileChangeEventOrderCounters[file.path], 
+			row: row,
+			col: col,
 			cId: userConnectionId // The server adds cId, but we also want it in the file change object
 		};
+		fileChangeEvent.steps = changeSteps(fileChangeEvent, change == "insert" ? file.overwritten : "");
 		
-		//console.log("fileChangeEvent.order=" + fileChangeEvent.order);
+		if(saveUndoRedoHistory) saveUndoRedoStep(file.path, fileChangeEvent.steps);
 		
 		if(collabMode) {
-			if(!fileChangeEvents.hasOwnProperty(file.path)) {
-				//console.log("before: fileChangeEvents[" + file.path + "]=" + typeof fileChangeEvents[file.path] + " isArray ? " + Array.isArray(fileChangeEvents[file.path]));
-				fileChangeEvents[file.path] = [];
-				//console.log("after: fileChangeEvents[" + file.path + "]=" + typeof fileChangeEvents[file.path] + " isArray ? " + Array.isArray(fileChangeEvents[file.path]));
-			}
+			pendingChanges.push({filePath: file.path, steps: fileChangeEvent.steps});
 			
-			if( fileChangeEvents[file.path][fileChangeEvent.order] ) throw new Error("Events for order=" + fileChangeEvent.order + " already exist for file=" + file.path + "\n" + JSON.stringify(fileChangeEvents[file.path][fileChangeEvent.order], null, 2));
-			
-			fileChangeEvents[file.path][fileChangeEvent.order] = [];
-			
-			//console.log("A fileChangeEvents[" + file.path + "][" + fileChangeEvent.order + "] = " + JSON.stringify(fileChangeEvents[file.path][fileChangeEvent.order], null, 2));
-			
-			if(fileChangeEvent == undefined) throw new Error("fileChangeEvent=" + fileChangeEvent);
-			
-			// should we ?
-			//fileChangeEvents[file.path][fileChangeEvent.order].push(fileChangeEvent);
-			
-			//console.log("B fileChangeEvents[" + file.path + "][" + fileChangeEvent.order + "] = " + JSON.stringify(fileChangeEvents[file.path][fileChangeEvent.order], null, 2));
-			
-			//console.log("Sending fileChangeEvent=" + JSON.stringify(fileChangeEvent, null, 2));
-			
-			CLIENT.cmd("echo", {eventOrder: ++eventOrder, fileChange: fileChangeEvent});
-			
-			// TEST-CODE-START
-			if(EDITOR.settings.devMode) detectHoles(fileChangeEvents[file.path]); // Sanity check
-			// TEST-CODE-END
-
+			var message = UTIL.cloneObject(fileChangeEvent);
+			message.base = lastSeq; // What we had seen when we made the change
+			CLIENT.cmd("echo", {eventOrder: ++eventOrder, fileChange: message});
 		}
-		else if(saveUndoRedoHistory) {
-			saveUndoRedoHistoryEvent(fileChangeEvent);
-		}
-		
-		if(!saveUndoRedoHistory) {
-			// Prevent undo/redo action to be recorded when we get the echo
-			ignoreUndoRedoEvent[file.path].push(fileChangeEvent.order);
-		}
-		
-		var playbackDir = UTIL.joinPaths(getHomeDir(), "/playback/");
 		
 		if(isRecording) {
 			recordFileChange(file, fileChangeEvent);
 		}
-		else if(!collabMode && recordInfo && recordInfo.files && UTIL.isInFilePath(file.path, playbackDir) && recordInfo.files.hasOwnProperty(UTIL.removeDir(file.path, playbackDir))) {
+		else if(!collabMode && isPlaybackFile(file.path)) {
 			// We always want to save changes if the file belongs to a playback file in order to transform the playback
-			if( fileChangeEvents[file.path][fileChangeEvent.order] ) throw new Error("Events for order=" + fileChangeEvent.order + " already exist for file=" + file.path + "\n" + JSON.stringify(fileChangeEvents[file.path][fileChangeEvent.order], null, 2));
-			fileChangeEvents[file.path][fileChangeEvent.order] = [];
-			
-			fileChangeEvents[file.path][fileChangeEvent.order].push(fileChangeEvent);
+			if(!playbackEdits.hasOwnProperty(file.path)) playbackEdits[file.path] = [];
+			playbackEdits[file.path].push({steps: fileChangeEvent.steps});
 		}
 		
 		return true;
 	}
 	
-	function detectHoles(arr) {
-		var hole = (arr[0] == null); // Only throw an error if there is an hole in the middle
-		for (var i=0; i<arr.length; i++) {
-			if(arr[i] == null) {
-				if(!hole) console.warn("Hole detected: i=" + i + " is " + arr[i] + "\n" + JSON.stringify(arr, null, 2));
-			}
-			else hole = false;
+	/*
+		Operational transformation
+		A change is a list of steps. A step is {insert: text, index}, {remove: text, index} or {reload: true}
+	*/
+	
+	function changeSteps(ev, overwritten) {
+		if(ev.type == "reload") return [{reload: true}];
+		
+		if(ev.type == "text" || ev.type == "insert" || ev.type == "linebreak") {
+			var steps = [];
+			if(overwritten) steps.push({remove: overwritten, index: ev.index});
+			steps.push({insert: ev.text, index: ev.index});
+			return steps;
 		}
+		
+		if(ev.type == "delete" || ev.type == "deleteTextRange" || ev.type == "removeRow") return [{remove: ev.text, index: ev.index}];
+		
+		throw new Error("Unknown ev.type=" + ev.type);
 	}
 	
-	function saveUndoRedoHistoryEvent(ev) {
+	function invertSteps(steps) {
+		var inverted = [];
+		for(var i=steps.length-1; i>-1; i--) {
+			if(steps[i].reload) continue;
+			if(steps[i].insert !== undefined) inverted.push({remove: steps[i].insert, index: steps[i].index});
+			else inverted.push({insert: steps[i].remove, index: steps[i].index});
+		}
+		return inverted;
+	}
+	
+	function transform(steps, first) {
+		// Two changes made to the same text: "first" happened before "steps" according to the server.
+		// Returns [steps as they should be applied after first, first as it should be applied after steps]
+		if(steps.length == 0 || first.length == 0) return [steps, first];
 		
-		var path = ev.filePath;
+		// A reload replaces everything
+		if(steps.some(isReload)) return [steps, []];
+		if(first.some(isReload)) return [[], first];
 		
-		//console.warn("saveUndoRedoHistoryEvent: saveUndoRedoHistory=" + saveUndoRedoHistory + " ignoreUndoRedoEvent[path]=" + JSON.stringify(ignoreUndoRedoEvent[path]) + " ev.order=" + ev.order + " Adding event to undo/redo history: " + JSON.stringify(ev, null, 2));
+		if(steps.length > 1) {
+			var head = transform(steps.slice(0, 1), first);
+			var tail = transform(steps.slice(1), head[1]);
+			return [head[0].concat(tail[0]), tail[1]];
+		}
+		if(first.length > 1) {
+			var head = transform(steps, first.slice(0, 1));
+			var tail = transform(head[0], first.slice(1));
+			return [tail[0], head[1].concat(tail[1])];
+		}
 		
-		if(path == undefined) throw new Error("path=" + path + " ev=" + JSON.stringify(ev, null, 2));
+		var a = steps[0];
+		var b = first[0];
+		
+		if(a.insert !== undefined && b.insert !== undefined) {
+			// The first one ends up to the left when both inserted at the same place
+			if(a.index < b.index) return [[a], [{insert: b.insert, index: b.index + a.insert.length}]];
+			return [[{insert: a.insert, index: a.index + b.insert.length}], [b]];
+		}
+		if(a.insert !== undefined) return transformInsertRemove(a, b);
+		if(b.insert !== undefined) {
+			var swapped = transformInsertRemove(b, a);
+			return [swapped[1], swapped[0]];
+		}
+		return [removeMinus(a, b), removeMinus(b, a)];
+	}
+	
+	function isReload(step) {
+		return !!step.reload;
+	}
+	
+	function transformInsertRemove(ins, rem) {
+		// Returns [insert after remove, remove after insert]
+		var end = rem.index + rem.remove.length;
+		if(ins.index <= rem.index) return [[ins], [{remove: rem.remove, index: rem.index + ins.insert.length}]];
+		if(ins.index >= end) return [[{insert: ins.insert, index: ins.index - rem.remove.length}], [rem]];
+		// Inserted in the middle of what was removed: keep the inserted text
+		var split = ins.index - rem.index;
+		return [[{insert: ins.insert, index: rem.index}], [
+			{remove: rem.remove.slice(0, split), index: rem.index},
+			{remove: rem.remove.slice(split), index: rem.index + ins.insert.length}
+		]];
+	}
+	
+	function removeMinus(a, b) {
+		// What is left of the removal a when b has already been removed
+		var aEnd = a.index + a.remove.length;
+		var bEnd = b.index + b.remove.length;
+		var from = Math.max(a.index, b.index);
+		var to = Math.min(aEnd, bEnd);
+		var text = a.remove;
+		if(to > from) text = a.remove.slice(0, from - a.index) + a.remove.slice(to - a.index);
+		if(text.length == 0) return [];
+		var index = a.index;
+		if(a.index >= bEnd) index = a.index - b.remove.length;
+		else if(a.index > b.index) index = b.index;
+		return [{remove: text, index: index}];
+	}
+	
+	function applySteps(file, steps, moveCaret) {
+		// Changes the file. The selection follows the text. The caret follows it too, or goes to the change (moveCaret)
+		for(var i=0; i<steps.length; i++) {
+			var step = steps[i];
+			var index = file.caret.index;
+			var caret = file.createCaret(Math.min(step.index, file.text.length));
+			caret.index = step.index; // createCaret doesn't place a caret inside indentation
+			
+			if(step.insert !== undefined) {
+				if(step.insert == file.lineBreak) file.insertLineBreak(caret);
+				else file.insertText(step.insert, caret);
+				if(index >= step.index) index += step.insert.length;
+				if(moveCaret) index = step.index + step.insert.length;
+			}
+			else {
+				file.deleteTextRange(step.index, step.index + step.remove.length - 1);
+				if(index > step.index) index = Math.max(step.index, index - step.remove.length);
+				if(moveCaret) index = step.index;
+			}
+			
+			file.mutateCaret(file.caret, file.createCaret(Math.min(index, file.text.length)));
+		}
+		if(moveCaret) file.scrollToCaret();
+		EDITOR.renderNeeded();
+	}
+	
+	/*
+		Undo/redo history. Only our own changes, which are moved when others change the file
+	*/
+	
+	function saveUndoRedoStep(path, steps) {
+		if(steps.some(isReload)) {
+			delete undoRedoHistory[path]; // The positions no longer mean anything
+			return;
+		}
 		
 		if(!undoRedoHistory.hasOwnProperty(path)) {
 			undoRedoHistory[path] = [];
@@ -2613,54 +2513,159 @@ isPlaying = true;
 		}
 		
 		var history = undoRedoHistory[path];
+		history.length = history.index+1; // We don't keep history branches
+		history.push({steps: steps});
+		history.index = history.length-1;
+	}
+	
+	function transformHistory(path, steps) {
+		// Move our own changes to make room for a change made by someone else
+		var history = undoRedoHistory[path];
+		if(!history) return;
 		
-		if(ev.cId == userConnectionId) {
-			// Change made by me
-			// Am I in the middle or at the end of *my* history ?
-			var middle = false;
-			for (var i=history.index+1; i<history.length; i++) {
-				if(history[i].cId == userConnectionId) {
-					middle = true;
-					break;
-				}
+		var other = steps;
+		for(var i=history.index; i>-1; i--) {
+			var result = transform(invertSteps(history[i].steps), other);
+			history[i].steps = invertSteps(result[0]);
+			other = result[1];
+		}
+		
+		other = steps;
+		for(var i=history.index+1; i<history.length; i++) {
+			var result = transform(history[i].steps, other);
+			history[i].steps = result[0];
+			other = result[1];
+		}
+		
+		// Nothing is left of changes where all the text has been removed by others
+		for(var i=history.length-1; i>-1; i--) {
+			if(history[i].steps.length == 0) {
+				history.splice(i, 1);
+				if(i <= history.index) history.index--;
 			}
-			
-			if(middle) {
-				// We made a change in the middle of history
-				// As we have not chosen to support history branches, we will reset history
-				// But only the changes we made
-				
-				var oldHistoryLength = history.length;
-				for (var i=history.index+1, removed; i<history.length; i++) {
-					if(history[i].cId == userConnectionId) {
-						removed = history.splice(i, 1);
-						i--;
-						history.index = i;
-						//console.log("Removed history item: " + JSON.stringify(removed, null, 2));
-					}
-				}
-				//console.log("Removed " + (oldHistoryLength-history.length) + " items from undoRedoHistory because edit in the middleof history! history.index=" + history.index + " history.length=" + history.length + " path=" + path);
+		}
+	}
+	
+	function applyOtherChange(file, steps) {
+		// A change that someone else made
+		ignoreFileChange = true;
+		applySteps(file, steps, false);
+		ignoreFileChange = false;
+		transformHistory(file.path, steps);
+	}
+	
+	function serverChange(json) {
+		// Every client does this for every change, so that they all agree on the order and the positions
+		var ev = json.fileChange;
+		var mine = json.cId == userConnectionId;
+		var steps;
+		
+		if(mine) {
+			// Our pending change is already transformed
+			if(pendingChanges.length == 0) return;
+			steps = pendingChanges.shift().steps;
+		}
+		else {
+			steps = ev.steps || changeSteps(ev);
+			var base = ev.base === undefined ? lastSeq : ev.base;
+			var unseen = unseenChanges[json.cId];
+			if(!unseen) unseen = serverChanges.filter(function notTheirs(change) { return change.cId != json.cId; }).map(copyChange);
+			unseen = unseen.filter(function isUnseen(change) { return change.seq > base; });
+			unseenChanges[json.cId] = unseen;
+			for(var i=0; i<unseen.length; i++) {
+				if(unseen[i].filePath != ev.filePath) continue;
+				var result = transform(steps, unseen[i].steps);
+				steps = result[0];
+				unseen[i].steps = result[1];
 			}
 		}
-		//else console.log("Not resetting! ev.cId=" + ev.cId + " userConnectionId=" + userConnectionId + " history.index=" + history.index + " history.length=" + history.length);
 		
-		var index = history.push(ev) -1;
-		
-		if(ev.cId == userConnectionId) {
-			// Move the history index forward to this edit
-			history.index = index;
+		var change = {seq: json.echoCounter, cId: json.cId, filePath: ev.filePath, steps: steps};
+		serverChanges.push(change);
+		if(serverChanges.length > 1000) serverChanges.shift();
+		for(var cId in unseenChanges) {
+			if(cId != json.cId) unseenChanges[cId].push(copyChange(change));
+			if(unseenChanges[cId].length > 1000) unseenChanges[cId].shift();
 		}
 		
-		//console.log("history.index=" + history.index + " history.length=" + history.length);
+		if(mine) return;
 		
-		//console.log("undoRedoHistory: " + JSON.stringify(undoRedoHistory, null, 2));
-		
-		// Sanity check
-		for (var i=0; i<history.length.length; i++) {
-			if(history[i] == null) throw new Error("history i=" + i + " is " + history[i]);
+		// Our pending changes come after this one on the server
+		for(var i=0; i<pendingChanges.length; i++) {
+			if(pendingChanges[i].filePath != ev.filePath) continue;
+			var result = transform(pendingChanges[i].steps, steps);
+			pendingChanges[i].steps = result[0];
+			steps = result[1];
 		}
 		
+		var file = EDITOR.files[ev.filePath];
+		if(!file || file.noCollaboration) return;
 		
+		if(ev.type == "reload") {
+			ignoreFileChange = true;
+			file.reload(ev.text);
+			ignoreFileChange = false;
+			delete undoRedoHistory[file.path];
+		}
+		else applyOtherChange(file, steps);
+		
+		if(file == EDITOR.currentFile) EDITOR.renderNeeded();
+	}
+	
+	function copyChange(change) {
+		return {seq: change.seq, cId: change.cId, filePath: change.filePath, steps: change.steps};
+	}
+	
+	function resetServerChanges() {
+		pendingChanges = [];
+		serverChanges = [];
+		unseenChanges = {};
+	}
+	
+	function isPlaybackFile(filePath) {
+		if(!recordInfo || !recordInfo.files) return false;
+		return Object.keys(recordInfo.files).some(function isCopyOf(recordedPath) {
+			return playBackFile(recordedPath) == filePath;
+		});
+	}
+	
+	function playbackSteps(filePath, ev, backwards) {
+		// Where a recorded change goes now that the user has made changes of their own
+		var steps = ev.steps || changeSteps(ev);
+		if(backwards) steps = invertSteps(steps);
+		var edits = playbackEdits[filePath] || [];
+		for(var i=0; i<edits.length; i++) {
+			// The recorded change is ordered before the user's
+			var result = transform(edits[i].steps, steps);
+			edits[i].steps = result[0];
+			steps = result[1];
+		}
+		return steps;
+	}
+	
+	function playbackIndex(filePath, index) {
+		var edits = playbackEdits[filePath] || [];
+		for(var i=0; i<edits.length; i++) {
+			edits[i].steps.forEach(function move(step) {
+				if(step.insert !== undefined && step.index <= index) index += step.insert.length;
+				else if(step.remove !== undefined && step.index < index) index = Math.max(step.index, index - step.remove.length);
+			});
+		}
+		return index;
+	}
+	
+	function playbackChange(file, ev, backwards, moveCaret) {
+		if(ev.type == "reload") {
+			ignoreFileChange = true;
+			file.reload(ev.text);
+			ignoreFileChange = false;
+			return;
+		}
+		var steps = playbackSteps(file.path, ev, backwards);
+		ignoreFileChange = true;
+		applySteps(file, steps, moveCaret);
+		ignoreFileChange = false;
+		transformHistory(file.path, steps);
 	}
 	
 	function collabHandleEcho(json) {
@@ -2683,11 +2688,6 @@ isPlaying = true;
 		}
 		else if(eventOrderSynced && json.eventOrder > eventOrder) {
 			throw new Error("Events are out of order, we have missed " + (json.eventOrder-eventOrder) + " events! json.eventOrder=" + json.eventOrder + " eventOrder=" + eventOrder);
-		}
-		else if(json.fileChangeEventOrderCounters) {
-			for(var filePath in json.fileChangeEventOrderCounters) {
-				if( !fileChangeEventOrderCounters.hasOwnProperty(filePath) || json.cId > userConnectionId ) fileChangeEventOrderCounters[filePath] = json.fileChangeEventOrderCounters[filePath];
-			}
 		}
 		else if(json.fileOpen) {
 			var file = EDITOR.files[json.fileOpen.path];
@@ -2751,124 +2751,8 @@ isPlaying = true;
 		}
 		else if(json.fileChange) {
 			// ### File change event
-			
-			var ev = json.fileChange;
-			ev.cId = json.cId;
-			
-			if(ev.filePath == undefined) throw new Error("ev.filePath=" + ev.filePath + " ev=" + JSON.stringify(ev));
-			
-			var file = EDITOR.files[ev.filePath];
-			
-			if(file == undefined) {
-				//console.warn("Got change to a file that we do not have open: " + ev.filePath);
-				return;
-			}
-			
-			if(file.noCollaboration) {
-				//console.warn("Not updating because collaboration disabled in " + file.path);
-				return;
-			}
-			
-			if(!fileChangeEventOrderCounters.hasOwnProperty(file.path)) throw new Error("fileChangeEventOrderCounters: file.path=" + file.path + "  not in: " + JSON.stringify(fileChangeEventOrderCounters, null, 2));
-			
-			var currentOrder = fileChangeEventOrderCounters[file.path];
-			if(ev.order > currentOrder) fileChangeEventOrderCounters[file.path]++;
-			
-			//console.log("currentOrder=" + currentOrder + " ev.order=" + ev.order);
-			
-			var arr = fileChangeEvents[file.path] && fileChangeEvents[file.path][ev.order];
-			
-			if(ev.order > currentOrder+1) {
-				throw new Error("File change events are out of order, we have missed " + (ev.order-fileChangeEventOrderCounters[file.path]) + " events!");
-			}
-			else if(ev.order == currentOrder+1) {
-				//console.log("ev.order=" + ev.order + " is the latest order! currentOder=" + currentOrder + ". No need to transform");
-			}
-			else if(ev.order == currentOrder ) {
-				
-				if(arr == undefined) throw new Error("History not recorded: ev.order=" + ev.order + " ignoreFileChange=" + ignoreFileChange + " file.path=" + file.path + " in fileChangeEvents ? " + 
-				(fileChangeEvents.hasOwnProperty(file.path)) + " fileChangeEvents[" + file.path + "]=" + JSON.stringify(fileChangeEvents[file.path], null, 2) + " typeof " + (typeof fileChangeEvents[file.path]) );
-				
-				for (var previousEvent, i=arr.length-1; i>-1; i--) {
-					previousEvent = arr[i];
-					
-					//if(arr[i].cId == userConnectionId) {
-					// I just sent an event with this order
-					// In my point of view I was first
-					//console.warn("Change " + i + "/" + arr.length + " of ev.order=" + ev.order + " was made by this client.");
-					// We need to transform the event with the other event in mind
-					//transformBackwards(ev, previousEvent);
-					//}
-					if(arr[i].cId == ev.cId) {
-						throw new Error("User with cId=" + ev.cId + " sent two change events with the same order! " + JSON.stringify(arr[i]) + " vs " + JSON.stringify(ev));
-					}
-					else {
-						//alertBox("Same time!");
-						// Two different users who are not me, sent an event at the same time
-						// In my point of view, the event we have already recived came first!
-						// We have to transform from the previous event
-						//console.log("Transforming with previous event: " + JSON.stringify(previousEvent));
-						transformBackwards(ev, previousEvent);
-					}
-					
-				}
-				
-			}
-			else if(ev.order < currentOrder) {
-				//console.log(json.alias +  " is behind! ev.order=" + ev.order + " currentOrder=" + currentOrder);
-				var order = ev.order;
-				var changeEvents = fileChangeEvents[file.path];
-				if(!changeEvents) throw new Error(  "file.path=" + file.path + " not in " + JSON.stringify( Object.keys(fileChangeEvents) )  );
-				if(!Array.isArray(changeEvents)) throw new Error("Not an array: changeEvents=" + JSON.stringify(changeEvents, null, 2));
-				while(order++ < currentOrder) {
-					arr = changeEvents[order];
-					
-					if(!arr) {
-						throw new Error( "order=" + order + " not in changeEvents=" + JSON.stringify(changeEvents, null, 2) );
-					}
-					
-					for (var i=arr.length-1; i>-1; i--) {
-						transformBackwards(ev, arr[i]);
-					}
-				}
-			}
-			else {
-				throw new Error("ev.order=" + ev.order + " currentOrder=" + currentOrder);
-			}
-			
-			if(!fileChangeEvents.hasOwnProperty(file.path)) fileChangeEvents[file.path] = [];
-			
-			if( !fileChangeEvents[file.path][ev.order] ) fileChangeEvents[file.path][ev.order] = [];
-			
-			if(ev == undefined) throw new Error("ev=" + ev);
-			if(ev.order == undefined) throw new Error("ev.order=" + ev.order + " ev=" + JSON.stringify(ev, null, 2));
-			
-			fileChangeEvents[file.path][ev.order].push(ev);
-			
-			// TEST-CODE-START
-			if(EDITOR.settings.devMode) detectHoles(fileChangeEvents[file.path]); // Sanity check
-			// TEST-CODE-END
-
-			if(json.cId != userConnectionId) {
-				// ### Apply file change
-				
-				ignoreFileChange = true;
-				redo(file, ev, false);
-				ignoreFileChange = false;
-				
-				if(file == EDITOR.currentFile) EDITOR.renderNeeded();
-			}
-			
-			// Undo-redo
-			var indexOfIgnoreUndoRedo = ignoreUndoRedoEvent[file.path].indexOf(ev.order);
-			if(indexOfIgnoreUndoRedo == -1 || ev.cId != userConnectionId) {
-				saveUndoRedoHistoryEvent(ev);
-			}
-			
-			if(indexOfIgnoreUndoRedo != -1) {
-				ignoreUndoRedoEvent[file.path].splice(indexOfIgnoreUndoRedo, 1);
-			}
-			
+			if(json.fileChange.filePath == undefined) throw new Error("No filePath: " + JSON.stringify(json.fileChange));
+			serverChange(json);
 		}
 		else if(json.select && json.cId != userConnectionId) {
 			// ### Selected text
@@ -2912,11 +2796,14 @@ isPlaying = true;
 			}
 		}
 		
+		if(json.echoCounter !== undefined) lastSeq = json.echoCounter;
+		
 		return true;
 		
 		
 		
 		function updateFileContent(file, text, hash) {
+			transformHistory(file.path, textDifference(file.text, text));
 			ignoreFileChange = true;
 			file.reload(text);
 			ignoreFileChange = false;
@@ -2924,45 +2811,16 @@ isPlaying = true;
 		}
 	}
 	
-	function transformBackwards(ev, prev) {
-		
-		if(prev == undefined || ev == undefined) throw new Error("ev=" + JSON.stringify(ev) + " prev=" + JSON.stringify(prev));
-		
-		var textLength = prev.text.length;
-		
-		//console.log("Transforming backwards from prev.type=" + prev.type + " prev.index=" + prev.index + " ev.index=" + ev.index + " prev.text=" + prev.text);
-		
-		/*
-			We only need to know index and row
-		*/
-		
-		if(prev.type == "removeRow" && ev.index > prev.index) {
-			ev.index -= textLength;
-			ev.row--;
-		}
-		else if(prev.type == "text" && ev.index >= prev.index) { // Text was inserted
-			ev.index += textLength;
-			ev.row += UTIL.occurrences(prev.string, "\n");
-		}
-		else if(prev.type == "insert" && ev.index >= prev.index) { // One character was inserted
-			ev.index += 1;
-		}
-		else if(prev.type == "deleteTextRange" && ev.index > prev.index) { // Delete a bunch of text
-			ev.index -= textLength;
-			ev.row -= UTIL.occurrences(prev.string, "\n");
-		}
-		else if(prev.type == "linebreak" && ev.index > prev.index) { // A line break was inserted
-			ev.index += textLength; // Lf or CrLf
-			ev.row++;
-		}
-		else if(prev.type == "delete" && ev.index >= prev.index) { // One or more characters was deleted (can include line breaks)
-			ev.index -= textLength;
-			if(prev.text.indexOf("\n") != -1) ev.row--;
-		}
-		//else if(prev.type == "reload") { // The file was reloaded with new text
-		// No need to transform, the chnage was over-written
-		//}
-		
+	function textDifference(from, to) {
+		// Steps that turn one text into another, assuming the difference is in one place
+		var start = 0;
+		while(start < from.length && start < to.length && from.charAt(start) == to.charAt(start)) start++;
+		var end = 0;
+		while(end < from.length-start && end < to.length-start && from.charAt(from.length-1-end) == to.charAt(to.length-1-end)) end++;
+		var steps = [];
+		if(from.length-end > start) steps.push({remove: from.substring(start, from.length-end), index: start});
+		if(to.length-end > start) steps.push({insert: to.substring(start, to.length-end), index: start});
+		return steps;
 	}
 	
 	function collabRedoViaMenu() {
@@ -2979,67 +2837,16 @@ isPlaying = true;
 		if(!file) return true;
 		if(!EDITOR.input) return true; // why? Because we might be in a DOM input element!
 		
-		//console.log("collabRedo!");
-		
-		if(!undoRedoHistory.hasOwnProperty(file.path)) {
-			//console.warn("Unable to redo: " + file.path + " has no undo/redo history!");
-			return PREVENT_DEFAULT;
-		}
-		
 		var history = undoRedoHistory[file.path];
+		if(!history || history.index >= history.length-1) return PREVENT_DEFAULT;
 		
-		if(history.length == 0) {
-			//console.warn("Unable to redo: No undo/redo history to undo! history.length=" + history.length + "");
-			return PREVENT_DEFAULT;
-		}
-		
-		if(history.index == history.length-1) {
-			//console.warn("Unable to redo: undo/redo history index=" + history.index + " has reached the top");
-			return PREVENT_DEFAULT;
-		}
-		
-		if(history.index >= history.length) throw new Error("history.index=" + history.index + " history.length=" + history.length);
-		
-		// Move the history index forward before!
-		
-		// Move history index forward to a change we made
-		var oldIndex = history.index;
 		history.index++;
-		for (var i=history.index; i<history.length; i++) {
-			if(history[i].cId == userConnectionId) break;
-			history.index++;
-		}
-		//console.log("Redo: Moved history index from " + oldIndex + " to " + history.index + " history.length=" + history.length);
-		
-		if(history.index > history.length) throw new Error("history.index=" + history.index + " history.length=" + history.length);
-		
-		if(history.index >= history.length) {
-			//console.warn("Unable to redo: undo/redo history index=" + history.index + " has reached the top");
-			history.index = oldIndex; // Nothing of our own to redo
-			
-			return PREVENT_DEFAULT;
-		}
-		
-		var historyItem = history[history.index];
-		
-		if(!historyItem) throw new Error("historyItem=" + historyItem + " history.index=" + history.index + " history.length=" + history.length + " history=" + JSON.stringify(history,  null, 2));
-		
-		if(historyItem.cId != userConnectionId) throw new Error("history index should always point to a change we made! history.index=" + history.index + " historyItem=" + JSON.stringify(historyItem, null, 2));
-		
-		var change = copyObjProp(historyItem);
-		
-		if(collabMode) {
-			
-			//console.log("Transforming change=" + JSON.stringify(change));
-			for (var i=history.index+1; i<history.length; i++) {
-				if(history[i].cId != userConnectionId) transformBackwards(change, history[i]);
-			}
-			//console.log("Transformed change=" + JSON.stringify(change));
-		}
 		
 		saveUndoRedoHistory = false;
-		redo(file, change, true);
+		applySteps(file, history[history.index].steps, true);
 		saveUndoRedoHistory = true;
+		
+		if(!isPlaying) EDITOR.stat("redo");
 		
 		return PREVENT_DEFAULT;
 	}
@@ -3063,193 +2870,20 @@ isPlaying = true;
 		// Answer: To prevent undo when undoing something inside a <input> element!!
 		if(!EDITOR.input) return true; 
 		
-		if(!undoRedoHistory.hasOwnProperty(file.path)) {
-			//console.warn("collabUndo: " + file.path + " has no undo/redo history!");
-			return PREVENT_DEFAULT;
-		}
-		
 		var history = undoRedoHistory[file.path];
+		if(!history || history.index < 0) return PREVENT_DEFAULT;
 		
-		//console.log("collabUndo: history.length=" + history.length + " history.index=" + history.index + " history=" + JSON.stringify(history, null, 2));
-		
-		if(history.length == 0) {
-			//console.warn("collabUndo: No undo/redo history to undo! history.length=" + history.length + "");
-			return PREVENT_DEFAULT;
-		}
-		
-		if(history.index < 0) {
-			//console.warn("collabUndo: undo/redo history index=" + history.index + " has reached the bottom");
-			return PREVENT_DEFAULT;
-		}
-		
-		// Change the history.index afterwards!
-		
-		if(history.index >= history.length) throw new Error("Should not be able to reach the cealing: history.index=" + history.index + " history.length=" + history.length);
-		
-		var historyItem = history[history.index];
-		
-		if(historyItem == undefined) throw new Error("historyItem=" + historyItem + " history.index=" + history.index + " history.length=" + history.length);
-		
-		if(historyItem.cId != userConnectionId) throw new Error("history index should always point to a change we made! history.index=" + history.index + " historyItem=" + JSON.stringify(historyItem, null, 2));
-		
-		var change = copyObjProp(historyItem);
-		
-		if(collabMode) {
-			if(change.cId != userConnectionId) throw new Error("Change was made by someone else: history.index=" + history.index + " change=" + JSON.stringify(change, null, 2) + " history=" + JSON.stringify(history, null, 2));
-			
-			// We have to tranform the change to the correct position
-			// Always transform with change events that came after (both for undo and redo)
-			//console.log("collabUndo: Transforming change=" + JSON.stringify(change) + " from history.index=" + history.index);
-			//for (var i=history.length-1; i>=history.index; i--) {
-			for (var i=history.index+1; i<history.length; i++) {
-				//console.log("collabUndo:  i=" + i + " history.length=" + history.length);
-				if(history[i].cId != userConnectionId) {
-					transformBackwards(change, history[i]);
-					//console.log("collabUndo: Ended up with index=" + change.index + " and row=" + change.row);
-				}
-			}
-			//console.log("collabUndo: Transformed change=" + JSON.stringify(change));
-		}
-		
-		if(change == undefined) throw new Error("change=" + change + " history.index=" + history.index + " history:" + JSON.stringify(history, null, 2));
-		
-		// Move the history index back to a change that was made by me
-		var oldIndex = history.index;
+		var steps = invertSteps(history[history.index].steps);
 		history.index--;
-		for (var i=history.index; i>-1; i--) {
-			if(history[i].cId == userConnectionId) break;
-			history.index--;
-		}
-		// If no change was found: history.index=-1
-		//console.log("collabUndo: Moved history index from " + oldIndex + " to " + history.index + " change=" + JSON.stringify(history[history.index], 1) );
 		
-		/*
-			Question: Should we ignore the file change event !?
-			Answer: We want to send the change to other clients, but not add it to our own undo/redo history
-		*/ 
+		// Send the change to other clients, but don't add it to our own undo/redo history
 		saveUndoRedoHistory = false;
-		undo(file, change, true);
+		applySteps(file, steps, true);
 		saveUndoRedoHistory = true;
 		
-		return PREVENT_DEFAULT;
-	}
-	
-	function undo(file, ev, moveCaret) {
-		if(!ev.type) throw new Error("File change event without type: " + JSON.stringify(ev));
-		
-		//console.log("Undoing file change: ev.type=" + ev.type + " ev.index=" + ev.index + " ev.text=" + ev.text);
-		
-		if(ev.type == "removeRow") {
-			var caret = file.createCaret(ev.index);
-			//console.log("Re-adding row on row=" + caret.row);
-			if(caret.row != ev.row) throw new Error("caret.row=" + caret.row + " does not match ev.row=" + ev.row + "\nev:" + JSON.stringify(ev, null, 2) + "\ncaret=" + JSON.stringify(caret));
-			file.insertTextRow(ev.row);
-		}
-		else if(ev.type == "text") { // Text was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Undoing insert text (" + ev.text.length + " chars) at caret=" + JSON.stringify(caret));
-			file.deleteTextRange(caret.index, caret.index + ev.text.length - 1);
-			if(file.rowLength(caret.row) == caret.col) caret.eol = true; 
-		}
-		else if(ev.type == "insert") { // One character was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Undoing " + JSON.stringify(ev) + " at caret=" + JSON.stringify(caret));
-			file.deleteCharacter(caret);
-		}
-		else if(ev.type == "deleteTextRange") { // Deleted a bunch of text
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Undoing deleting of " + ev.text.length + " characters at index=" + ev.index);
-			file.insertText(ev.text, caret);
-		}
-		else if(ev.type == "linebreak") { // A line break was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Undoing inserting a line break at caret=" + JSON.stringify(caret));
-			file.deleteCharacter(caret);
-		}
-		else if(ev.type == "delete") { // One character was deleted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Undoing deleting character=" + UTIL.lbChars(ev.text) + " at caret=" + JSON.stringify(caret));
-			
-			if(ev.text.indexOf("\n") != -1) file.insertLineBreak(caret);
-			else if(ev.text == "\t") file.insertText(ev.text, caret); // putCharacter does not accept tabs
-			else file.putCharacter(ev.text, caret);
-			
-		}
-		else if(ev.type == "reload") { // The file was reloaded with new text
-			//console.log("Reloading text! ev.text.length=" + ev.text.length);
-			file.reload(ev.text);
-		}
-		else throw new Error("Unknown ev.type=" + ev.type);
-		
-		if(moveCaret && caret) {
-			file.caret = caret;
-			file.fixCaret();
-			file.scrollToCaret();
-		}
-		
-		EDITOR.renderNeeded();
-		
 		if(!isPlaying) EDITOR.stat("undo");
-	}
-	
-	function redo(file, ev, moveCaret) {
 		
-		if(ev == undefined) throw new Error("ev=" + ev + " file.path=" + (file && file.path) + " moveCaret=" + JSON.stringify(moveCaret));
-		
-		//console.log("Applying file change: ev.type=" + ev.type + " ev.index=" + ev.index + " ev.text=" + ev.text + " moveCaret=" + moveCaret);
-		
-		if(ev.type == "removeRow") {
-			var caret = file.createCaret(ev.index);
-			//console.log("Removing row on row=" + caret.row);
-			file.removeRow(ev.row);
-		}
-		else if(ev.type == "text") { // Text was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Inserting text at caret=" + JSON.stringify(caret));
-			file.insertText(ev.text, caret);
-		}
-		else if(ev.type == "insert") { // One character was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Putting character=" + ev.text + " at caret=" + JSON.stringify(caret));
-			file.putCharacter(ev.text, caret);
-		}
-		else if(ev.type == "deleteTextRange") { // Delete a bunch of text
-			//console.log("Deleting " + ev.text.length + " characters at index=" + ev.index);
-			file.deleteTextRange(ev.index, ev.index + ev.text.length-1);
-		}
-		else if(ev.type == "linebreak") { // A line break was inserted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Inserting a line break at caret=" + JSON.stringify(caret));
-			file.insertLineBreak(caret);
-		}
-		else if(ev.type == "delete") { // One character was deleted
-			var caret = file.createCaret(ev.index, ev.row, ev.col);
-			//console.log("Deleting character=" + ev.text + " at caret=" + JSON.stringify(caret));
-			file.deleteCharacter(caret);
-		}
-		else if(ev.type == "reload") { // The file was reloaded with new text
-			//console.log("Reloading text! ev.text.length=" + ev.text.length);
-			file.reload(ev.text);
-		}
-		else throw new Error("Unknown ev.type=" + ev.type);
-		
-		if(moveCaret && caret) {
-			file.caret = caret;
-		}
-		
-		EDITOR.renderNeeded();
-		
-		if(!isPlaying) EDITOR.stat("redo");
-		
-		return caret;
-	}
-	
-	function copyObjProp(fromObj) {
-		var obj = {};
-		for(var prop in fromObj) {
-			obj[prop] = fromObj[prop];
-		}
-		return obj;
+		return PREVENT_DEFAULT;
 	}
 	
 	function renderCollaborationCarets(ctx, buffer, file, startRow, containZeroWidthCharacters) {
@@ -3279,6 +2913,13 @@ isPlaying = true;
 	
 	// TEST-CODE-START
 	
+	function acknowledgeChanges() {
+		// Pretend the server has sent our changes back to us
+		while(pendingChanges.length > 0) {
+			collabHandleEcho({cId: userConnectionId, alias: "Me", echoCounter: lastSeq + 1, fileChange: {filePath: pendingChanges[0].filePath}});
+		}
+	}
+	
 	function testCollaboration(callback) {
 		// This function is sync, but need to be run async because the cleanup is async
 		
@@ -3289,9 +2930,7 @@ isPlaying = true;
 		var testUserConnectionId = userConnectionId + 1;
 		var testUserAlias = "Test";
 		var testEventOrder = 1;
-		var fakeEchoCounter = 1;
 		var testFile;
-		var fileChangeOrder = 0;
 		
 		function f(o) {
 			
@@ -3304,7 +2943,7 @@ isPlaying = true;
 				cId: testUserConnectionId,
 				alias: testUserAlias,
 				eventOrder: ++testEventOrder,
-				echoCounter: ++fakeEchoCounter,
+				echoCounter: lastSeq + 1,
 				fileChange: {
 					filePath: testFile.path,
 					type: o.change,
@@ -3312,7 +2951,7 @@ isPlaying = true;
 					index: o.index || caret.index,
 					row: o.row || caret.row,
 					col: o.col || caret.col,
-					order: o.order || ++fileChangeOrder,
+					base: o.base,
 				}
 			}
 			
@@ -3333,9 +2972,8 @@ isPlaying = true;
 			EDITOR.mock("typing", "abc");
 			if(file.text != "abc\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			
-			// This test fill fail if we are in collaboration mode already when running the test!
-			fileChangeOrder = 2; // 3 characters typed (abc) fileChangeOrder:0-1-2
-			if(fileChangeEventOrderCounters[file.path] != fileChangeOrder) throw new Error("Unexpeced fileChangeOrder=" + fileChangeOrder + " but got fileChangeEventOrderCounters[" + file.path + "]=" + fileChangeEventOrderCounters[file.path]);
+			// The server has received abc before the other client makes changes
+			acknowledgeChanges();
 			
 			f({change: "linebreak", index: 3, text: "\n"});
 			if(file.text != "abc\n\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
@@ -3355,6 +2993,7 @@ isPlaying = true;
 			// note: Testing for edit's at the same time need to be async, we'll test edit's at the same time in another test!
 			file.moveCaret(6);
 			EDITOR.mock("typing", "f");
+			acknowledgeChanges();
 			f({change: "insert", index: 7, text: "z"});
 			if(file.text != "abc\ndefz\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			
@@ -3362,7 +3001,6 @@ isPlaying = true;
 			
 			
 			
-			//console.log(JSON.stringify(fileChangeEvents, null, 2));
 			
 			
 			collabMode = false;
@@ -3370,8 +3008,7 @@ isPlaying = true;
 			setTimeout(function cleanup() {
 				
 				// Clean for next run
-				for(var obj in fileChangeEventOrderCounters) delete fileChangeEventOrderCounters[obj];
-				for(var obj in fileChangeEvents) delete fileChangeEvents[obj];
+				resetServerChanges();
 				
 				if(typeof callback == "function") {
 					EDITOR.closeFile(file);
@@ -3400,9 +3037,7 @@ isPlaying = true;
 		var testUserConnectionId = userConnectionId + 1;
 		var testUserAlias = "Test";
 		var testEventOrder = 1;
-		var fakeEchoCounter = 1;
 		var testFile;
-		var fileChangeOrder = 0;
 		
 		EDITOR.dashboard.hide();
 		
@@ -3417,7 +3052,7 @@ isPlaying = true;
 				cId: testUserConnectionId,
 				alias: testUserAlias,
 				eventOrder: ++testEventOrder,
-				echoCounter: ++fakeEchoCounter,
+				echoCounter: lastSeq + 1,
 				fileChange: {
 					filePath: testFile.path,
 					type: o.change,
@@ -3425,7 +3060,7 @@ isPlaying = true;
 					index: o.index || caret.index,
 					row: o.row || caret.row,
 					col: o.col || caret.col,
-					order: o.order || ++fileChangeOrder,
+					base: o.base,
 				}
 			}
 			
@@ -3469,8 +3104,6 @@ isPlaying = true;
 					
 				}, function() {
 					
-					fileChangeOrder = 2; // Will cause next change to get order=3
-					
 					f({change: "insert", index: 0, text: "å"});
 					if(file.text != "åa\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 					
@@ -3492,8 +3125,7 @@ isPlaying = true;
 					collabMode = false;
 					
 					// Clean for next run
-					for(var obj in fileChangeEventOrderCounters) delete fileChangeEventOrderCounters[obj];
-					for(var obj in fileChangeEvents) delete fileChangeEvents[obj];
+					resetServerChanges();
 					
 					if(callback) {
 						EDITOR.closeFile(file);
@@ -3659,11 +3291,7 @@ isPlaying = true;
 		var testUserConnectionId = userConnectionId + 1;
 		var testUserAlias = "Other";
 		var testEventOrder = 1;  // Clients send this with each echo
-		var fakeEchoCounter = 1; // Managed by the server, server increments for each echo
 		var testFile;
-		var fileChangeOrder = 0;
-		var myAlias = "Me";
-		
 		/*
 			The server will only send echo's to other client!
 			So we will not get the echo's we generate! ?????????????
@@ -3680,7 +3308,7 @@ isPlaying = true;
 				cId: testUserConnectionId,
 				alias: testUserAlias,
 				eventOrder: ++testEventOrder,
-				echoCounter: ++fakeEchoCounter,
+				echoCounter: lastSeq + 1,
 				fileChange: {
 					filePath: testFile.path,
 					type: o.change,
@@ -3688,33 +3316,7 @@ isPlaying = true;
 					index: o.index || caret.index,
 					row: o.row || caret.row,
 					col: o.col || caret.col,
-					order: o.order || ++fileChangeOrder,
-				}
-			}
-			
-			collabHandleEcho(json);
-		}
-		
-		function me(o) {
-			
-			if(o.index == undefined) throw new Error("Must specify index!");
-			if(o.change == undefined) throw new Error("Must specify change!");
-			
-			var caret = testFile.createCaret(o.index);
-			
-			var json = {
-				cId: userConnectionId,
-				alias: myAlias,
-				eventOrder: ++testEventOrder,
-				echoCounter: ++fakeEchoCounter,
-				fileChange: {
-					filePath: testFile.path,
-					type: o.change,
-					text: o.text || "",
-					index: o.index || caret.index,
-					row: o.row || caret.row,
-					col: o.col || caret.col,
-					order: o.order || ++fileChangeOrder,
+					base: o.base,
 				}
 			}
 			
@@ -3743,22 +3345,16 @@ isPlaying = true;
 					
 				}, function() {
 					
-					// This test fill fail if we are in collaboration mode already when running the test!
-					fileChangeOrder = 2; // 3 characters typed (abc) fileChangeOrder:0-1-2
-					if(fileChangeEventOrderCounters[file.path] != fileChangeOrder) throw new Error("Unexpeced fileChangeOrder=" + fileChangeOrder + " but got fileChangeEventOrderCounters[" + file.path + "]=" + fileChangeEventOrderCounters[file.path]);
-					
 					EDITOR.mock("typing", "m");
 					
 				}, function() {
 					
-					fileChangeOrder = 3;
 					// We should now have recived our own echo
-					var lastChange = fileChangeEvents[file.path][fileChangeOrder][0];
+					var lastChange = serverChanges[serverChanges.length-1];
 					
-					if(!lastChange || lastChange.text != "m") throw new Error("Unexpected lastChange=" + JSON.stringify(lastChange) + " fileChangeOrder=" + fileChangeOrder + " fileChangeEvents=" + JSON.stringify(Object.keys(fileChangeEvents)) + " fileChangeEvents[" + file.path + "]=" + JSON.stringify(fileChangeEvents[file.path]));
+					if(!lastChange || lastChange.steps[0].insert != "m") throw new Error("Unexpected lastChange=" + JSON.stringify(lastChange) + " serverChanges=" + JSON.stringify(serverChanges));
 					
-					fileChangeOrder = 2; // So that the following will get order=3
-					f({change: "insert", index: 3, text: "g"});
+					f({change: "insert", index: 3, text: "g", base: lastChange.seq-1}); // Made without having seen m
 					
 					// Our own change was first
 					if(file.text != "abcmg\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
@@ -3778,8 +3374,7 @@ isPlaying = true;
 					collabMode = false;
 					
 					// Clean for next run
-					for(var obj in fileChangeEventOrderCounters) delete fileChangeEventOrderCounters[obj];
-					for(var obj in fileChangeEvents) delete fileChangeEvents[obj];
+					resetServerChanges();
 					
 					if(callback) {
 						EDITOR.closeFile(file);
@@ -3824,10 +3419,8 @@ isPlaying = true;
 
 			file.select(6, 10); // world
 
-			ignoreFileChange = true; // Like when applying a change that came from the server
-			redo(file, {type: "insert", text: "!", index: 18, row: 1, col: 6}, false);
-			redo(file, {type: "insert", text: ">", index: 0, row: 0, col: 0}, false);
-			ignoreFileChange = false;
+			applyOtherChange(file, [{insert: "!", index: 18}]); // Changes that came from the server
+			applyOtherChange(file, [{insert: ">", index: 0}]);
 
 			if(file.text != ">hello world\nsecond!") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			if(file.getSelectedText() != "world") throw new Error("Unexpected: file.getSelectedText()=" + file.getSelectedText());
