@@ -3170,6 +3170,7 @@ isPlaying = true;
 			//console.log("Undoing deleting character=" + UTIL.lbChars(ev.text) + " at caret=" + JSON.stringify(caret));
 			
 			if(ev.text.indexOf("\n") != -1) file.insertLineBreak(caret);
+			else if(ev.text == "\t") file.insertText(ev.text, caret); // putCharacter does not accept tabs
 			else file.putCharacter(ev.text, caret);
 			
 		}
