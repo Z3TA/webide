@@ -2559,12 +2559,27 @@ isPlaying = true;
 	
 	function applyOtherChange(file, steps) {
 		// A change that someone else made
+		var startRow = file.startRow;
+		var startColumn = file.startColumn;
+		var endingColumn = EDITOR.view.endingColumn;
+		var caretRowInView = file.caret.row - startRow;
+		var caretWasInView = caretRowInView >= 0 && caretRowInView < EDITOR.view.visibleRows;
+
 		ignoreFileChange = true;
 		applySteps(file, steps, false);
 		ignoreFileChange = false;
 		transformHistory(file.path, steps);
+
+		// Others' changes must not scroll our view, except to keep our caret where we see it
+		if(caretWasInView) {
+			startRow = file.caret.row - caretRowInView;
+			if(file.caret.col < startColumn) startColumn = 0;
+		}
+		file.scrollTo(startColumn, Math.max(0, Math.min(startRow, file.rows.length-1)));
+		// A line break in a file we are not looking at must not change the view of the one we are
+		if(file != EDITOR.currentFile) EDITOR.view.endingColumn = endingColumn;
 	}
-	
+
 	function serverChange(json) {
 		// Every client does this for every change, so that they all agree on the order and the positions
 		var ev = json.fileChange;
@@ -3497,6 +3512,43 @@ isPlaying = true;
 
 			if(file.text != ">hello world\nsecond!") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));
 			if(file.getSelectedText() != "world") throw new Error("Unexpected: file.getSelectedText()=" + file.getSelectedText());
+
+			EDITOR.closeFile(file);
+			callback(true);
+		});
+	});
+
+	EDITOR.addTest(false, function testChangeByOtherUserKeepsCaretInView(callback) {
+		var visibleRows = EDITOR.view.visibleRows;
+		var text = "";
+		for(var i=0; i<visibleRows*3; i++) text += "line " + i + "\n";
+
+		EDITOR.openFile("testChangeByOtherUserKeepsCaretInView.txt", text, function (err, file) {
+			if(err) throw err;
+
+			var caretRow = visibleRows*2;
+			var startRow = caretRow - visibleRows + 2;
+			file.mutateCaret(file.caret, file.createCaret(undefined, caretRow, 2));
+			file.scrollTo(0, startRow);
+
+			// Others adding rows above must not push our caret out of view
+			for(var i=0; i<5; i++) applyOtherChange(file, [{insert: file.lineBreak, index: 0}]);
+			UTIL.assert(file.caret.row, caretRow + 5);
+			UTIL.assert(file.startRow, startRow + 5);
+
+			// Nor must removing them again
+			var fiveBreaks = new Array(6).join(file.lineBreak);
+			applyOtherChange(file, [{remove: fiveBreaks, index: 0}]);
+			UTIL.assert(file.caret.row, caretRow);
+			UTIL.assert(file.startRow, startRow);
+
+			// We have scrolled away from our caret: stay where we are
+			file.scrollTo(0, 0);
+			applyOtherChange(file, [{insert: file.lineBreak, index: file.text.length}]);
+			applyOtherChange(file, [{insert: file.lineBreak, index: file.text.length}]);
+			UTIL.assert(file.startRow, 0);
+			applyOtherChange(file, [{remove: "line", index: 0}]);
+			UTIL.assert(file.startRow, 0);
 
 			EDITOR.closeFile(file);
 			callback(true);
