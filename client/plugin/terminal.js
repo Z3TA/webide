@@ -894,7 +894,7 @@ return;
 					for(var j=0; j<toCol-file.rowLength(toRow); j++) {
 						spaces += " ";
 					}
-					file.moveCaret(undefined, toRow, file.rowLength(toRow)-1);
+					file.moveCaret(undefined, toRow, file.rowLength(toRow));
 					if(spaces) file.insertText(spaces);
 				}
 				
@@ -1912,6 +1912,25 @@ return;
 				if(text.indexOf("session continued") != -1) throw new Error("terminal: New terminal was reopened: " + JSON.stringify(text));
 				callback(true);
 			}, 100);
+		});
+	});
+	
+	EDITOR.addTest(false, function terminalCursorJumpPastEndOfLineKeepsTextTogether(callback) {
+		EDITOR.openFile("terminalCursorJumpTest.txt", '', function cursorJumpTestFileOpened(err, file) {
+			if(err) throw err;
+			
+			file.lineBreak = "\n";
+			
+			// What nano sends for its shortcut bar: write a label, then jump to a column further to the right
+			parseTerminal("^G Help\u001b[1;16H^O Write Out", file);
+			
+			var text = file.text;
+			EDITOR.closeFile(file.path);
+			
+			var expected = "^G Help        ^O Write Out";
+			if(text != expected) throw new Error("terminal: Expected " + JSON.stringify(expected) + " but got " + JSON.stringify(text));
+			
+			callback(true);
 		});
 	});
 	
