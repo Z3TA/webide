@@ -152,17 +152,17 @@ disable(false);
 		}
 		//else {console.warn("connectionStatus: renderConnectionStatus: CLIENT.connected=" + CLIENT.connected + " CLIENT.ping=" + CLIENT.ping + " huh???");}
 		
+		if(text == undefined) return;
+		
 		var width = Math.ceil(ctx.measureText(text).width);
 		var height = 20;
 		
-		var x = EDITOR.canvas.width - width - rightPadding;
+		var x = EDITOR.view.canvasWidth - width - rightPadding;
 		var y = 20;
 		
-		var lastX = EDITOR.canvas.width - lastWidth - rightPadding;
+		var lastX = EDITOR.view.canvasWidth - lastWidth - rightPadding;
 		
 		//console.log("connectionStatus: renderConnectionStatus: text=" + text + " x=" + x + " y=" + y + " CLIENT.connected=" + CLIENT.connected + " CLIENT.ping=" + CLIENT.ping);
-		
-		if(text == undefined) return;
 		
 		// Clear the screen from last message
 		ctx.fillStyle = EDITOR.settings.style.bgColor;
