@@ -85,6 +85,9 @@ var module_marked = require('marked');
 var module_jschardet = require("jschardet");
 var module_logmodule = require("../../../shared/log.js");
 
+// Each compile gets its own builder, as the build keeps its state in these variables
+module.exports = function createSsgBuilder() {
+
 // These paths needs to be absolute!
 var BASEPATH; // Path to files that should be processed
 var PUBFOLDER; // The bublic/publication folder 
@@ -2014,7 +2017,11 @@ if (require.main === module) {
 }
 else {
 	//console.log('SSG: Required as a module');
-	module.exports = main;
+	return main;
 }
+
+} // createSsgBuilder
+
+if(require.main === module) module.exports(); // Run from the command line
 
 

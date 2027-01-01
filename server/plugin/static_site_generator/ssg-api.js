@@ -7,9 +7,8 @@ var REMOTE_PROTOCOLS = ["ftp", "ftps", "sftp"]; // Supported remote connections
 
 var API = {};
 	
-var SSG_BUILD = require("./ssg-build.js");
+var createSsgBuilder = require("./ssg-build.js");
 
-var ABORT = false;
 
 API.compile = function compile(user, json, callback) {
 	
@@ -20,7 +19,8 @@ API.compile = function compile(user, json, callback) {
 	var pubPw = json.pubPw;
 	var pubKey = json.pubKey;
 	
-	ABORT = false;
+	var ABORT = false;
+	var SSG_BUILD = createSsgBuilder();
 	
 	var url = require("url");
 	var parse = url.parse(destination);
