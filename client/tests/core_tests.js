@@ -2035,8 +2035,7 @@
 		});
 	});
 	
-	// Run this test early or it will slow down too much 
-	EDITOR.addTest(10, false, function editBigFile2(callback) {
+	EDITOR.addTest(false, function editBigFile2(callback) {
 		var filePath = UTIL.joinPaths(EDITOR.user.homeDir, "/testfile.txt");
 		var testFile = UTIL.joinPaths(EDITOR.user.homeDir, "/editBigFileTest2.txt");
 		
@@ -2137,9 +2136,8 @@
 		callback(true);
 	});
 	
-	EDITOR.addTest(5, false, function closeDialogWithCode(callback) {
-		
-		if(EDITOR.openDialogs.length > 0) throw new Error("Can not run test closeDialogWithCode while there are open dialogs!");
+	EDITOR.addTest(false, function closeDialogWithCode(callback) {
+		// Only count our own dialogs, others can show up at any time, for example a collaboration notice
 		
 		alertBox("This dialog should be kept open", "OTHER_CODE");
 		alertBox("This dialog should be closed 1", "SPECIAL_DIALOG_CODE");
@@ -2148,16 +2146,37 @@
 		
 		EDITOR.closeAllDialogs("SPECIAL_DIALOG_CODE");
 		
-		if(EDITOR.openDialogs.length != 1) throw new Error("The dialog's didn't close!");
+		if(countDialogs("SPECIAL_DIALOG_CODE") != 0) throw new Error("The dialog's didn't close!");
+		if(countDialogs("OTHER_CODE") != 1) throw new Error("A dialog with another code was closed!");
 		
 		EDITOR.closeAllDialogs("OTHER_CODE");
 		
-		if(EDITOR.openDialogs.length != 0) throw new Error("The other dialog didn't close!");
+		if(countDialogs("OTHER_CODE") != 0) throw new Error("The other dialog didn't close!");
 		
 		callback(true);
 		
+		function countDialogs(dialogCode) {
+			return EDITOR.openDialogs.filter(function hasCode(dialog) { return dialog.code == dialogCode; }).length;
+		}
 	});
 	
+	EDITOR.addTest(false, function closedRepeatedAlertDoesNotReappear(callback) {
+		var firstDialog = alertBox("This message is shown twice", "REPEATED_DIALOG_CODE");
+		var secondDialog = alertBox("This message is shown twice", "REPEATED_DIALOG_CODE");
+		
+		EDITOR.closeAllDialogs("REPEATED_DIALOG_CODE");
+		
+		// alertBox retries on a timer, so wait before checking
+		setTimeout(function checkThatTheDialogStayedClosed() {
+			var reappeared = EDITOR.openDialogs.filter(function isRepeated(dialog) { return dialog.code == "REPEATED_DIALOG_CODE"; }).length;
+			EDITOR.closeAllDialogs("REPEATED_DIALOG_CODE", true);
+			
+			if(reappeared) return callback(new Error("The repeated alert opened again after it was closed"));
+			if(secondDialog !== firstDialog) return callback(new Error("Expected the repeated alertBox call to return the open dialog"));
+			
+			callback(true);
+		}, 500);
+	});
 
 	// This test might screw up other tests!?
 	EDITOR.addTest(100099, false, function testDoubleLogin(callback) {
@@ -2197,9 +2216,13 @@
 				CLIENT.removeEvent("clientJoin", testDoubleLoginClientJoin);
 				CLIENT.removeEvent("connectionConnected", testDoubleLoginConnectionConnected);
 				CLIENT.removeEvent("loginSuccess", testDoubleLoginLoginSuccess);
-				callback(true);
 				userValue = null;
 				pwValue = null;
+				// Logging in again can show a collaboration notice, which would be left open for the next test
+				setTimeout(function closeCollaborationNotice() {
+					EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
+					callback(true);
+				}, 500);
 			}
 		}
 		

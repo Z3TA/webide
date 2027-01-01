@@ -3000,7 +3000,7 @@ isPlaying = true;
 	
 	
 	// TEST-CODE-START
-	
+
 	function acknowledgeChanges() {
 		// Pretend the server has sent our changes back to us
 		while(pendingChanges.length > 0) {
@@ -3179,7 +3179,7 @@ isPlaying = true;
 				}, function() { // Wait until we get our own echo
 					
 					// Close any alert boxes that would prevent insert
-					if(EDITOR.openDialogs.length > 0) EDITOR.closeAllDialogs("TESTS");
+					EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
 					EDITOR.input = true; // Allow input
 					
 					if(!collabMode) throw new Error("collabMode=" + collabMode);
@@ -3429,7 +3429,7 @@ isPlaying = true;
 				function() {
 					//console.log("timeSerial step 1");
 					// Close any alert boxes that would prevent insert
-					if(EDITOR.openDialogs.length > 0) EDITOR.closeAllDialogs("TESTS");
+					EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
 					
 					EDITOR.mock("typing", "abc");
 					if(file.text != "abc\n") throw new Error("Unexpected: file.text=" + UTIL.lbChars(file.text));

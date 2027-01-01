@@ -2889,11 +2889,18 @@ whenAllFilesReloaded();
 		var destination = UTIL.joinPaths(EDITOR.user.homeDir, "wwwpub/ssg_blog_example/");
 		var publish = false;
 
+		// Build messages are logged to a file named after the selected site
+		var previouslySelectedSite = selectedSite;
+		selectedSite = {name: "testGenerateStaticSite"};
+
 		compile(source, destination, publish, function buildDone(err) {
 			if(err) throw err;
 
 			EDITOR.deleteFolder(destination, true, function(err) {
 				if(err) throw err;
+				var buildLogPath = selectedSite.name + ".build.log";
+				if(EDITOR.files.hasOwnProperty(buildLogPath)) EDITOR.closeFile(buildLogPath);
+				selectedSite = previouslySelectedSite;
 				callback(true);
 			});
 		});

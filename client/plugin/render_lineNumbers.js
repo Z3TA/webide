@@ -177,7 +177,7 @@
 
 	// TEST-CODE-START
 	
-	EDITOR.addTest(1, function lineNumbersAreNotStretched(callback) {
+	EDITOR.addTest(function lineNumbersAreNotStretched(callback) {
 		var drawImageArgs;
 		var fakeCtx = {drawImage: function recordDrawImage() { drawImageArgs = arguments; }};
 		

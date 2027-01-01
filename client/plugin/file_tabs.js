@@ -716,7 +716,7 @@ if(err) alertBox(err.message);
 	// ## Tests
 	
 	// Run this early, so it doesn't also fail if another test fails
-	EDITOR.addTest(100, function changeFileTabOrder(callback) {
+	EDITOR.addTest(function changeFileTabOrder(callback) {
 		// Close all open files
 		for(var path in EDITOR.files) {
 			EDITOR.closeFile(path);

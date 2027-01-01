@@ -1791,7 +1791,7 @@ return;
 	
 	// Need to be sync because files opened via terminal get showFile priority (which lasts for five seconds)
 	// This test might fail if you have many collab/sessions opened at once, so close all files in all sessions before running the tests
-	EDITOR.addTest(500, false, function openFileFromTerminal(callback) {
+	EDITOR.addTest(false, function openFileFromTerminal(callback) {
 		
 		ignoreUnknownTerminalErrors = true;
 

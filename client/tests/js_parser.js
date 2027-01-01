@@ -1,5 +1,5 @@
 
-EDITOR.setTestPriority(100);
+EDITOR.setTestPriority();
 
 EDITOR.addTest(function dontPanicWhenReturningVoid(callback) {
 	//console.log("Test: dontPanicWhenReturningVoid yoyo");
@@ -671,4 +671,4 @@ EDITOR.addTest(function regexInObj(callback) {
 */
 
 
-EDITOR.setTestPriority(0);
+EDITOR.setTestPriority();

@@ -12182,6 +12182,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		EDITOR.runningTests = true;
 		EDITOR.dashboard.hide(true);
+		EDITOR.resize(true); // Tests need to know how many rows are visible, even if nothing has resized the editor yet
 		_testRun = {uncaughtError: uncaughtError};
 		
 		console.log("testInfo: Running " + tests.length + " test(s) ...");
@@ -12236,12 +12237,12 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 			finished++;
 			
 			if(result === true) {
-				console.log("testInfo: Testresult: " + run.test.text + ":\tSUCCESS");
+				console.log("testInfo: Testresult: " + run.test.order + " " + run.test.text + ":\tSUCCESS");
 			}
 			else {
 				fails++;
 				var text = errorText(result);
-				console.log("testInfo: Testresult: " + run.test.text + ":\tFAIL!");
+				console.log("testInfo: Testresult: " + run.test.order + " " + run.test.text + ":\tFAIL!");
 				console.error(text);
 				testResults.push("");
 				testResults.push(run.test.text);
