@@ -1,0 +1,61 @@
+#
+# Lightweight image for running the editor with a single user (the one to publish on Docker Hub)
+# The other Dockerfile is for testing the cloud IDE features
+#
+# docker build -f Dockerfile.singleuser -t webide --build-arg EDITOR_VERSION=$(git rev-list --count HEAD) .
+# docker run --rm -p 8080:8080 -v "${PWD}:/workspace" webide
+#
+
+# Keep the Node.js major version in sync with .nvmrc
+FROM node:18-bookworm-slim AS base
+
+
+# Native modules (node-pty, nodehun) need a compiler, which we do not want in the final image
+FROM base AS dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates
+WORKDIR /opt/webide
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+
+FROM base AS bundle
+ARG EDITOR_VERSION=1
+WORKDIR /tools
+RUN npm install --no-save --ignore-scripts uglify-js@3.7.2 uglifycss@0.0.29 html-minifier@4.0.0
+ENV NODE_PATH=/tools/node_modules
+WORKDIR /build
+COPY client client
+COPY server server
+COPY shared shared
+COPY dev-scripts/makebundle.js dev-scripts/
+# A version of 0 means "running from the repository" (and makes the server run hg at startup)
+RUN sed -i "s/EDITOR.version = 0;/EDITOR.version = ${EDITOR_VERSION};/; s/devMode: true/devMode: false/; s/EDITOR.dist = \"repo\";/EDITOR.dist = \"Docker\";/" client/EDITOR.js \
+ && sed -i "s/var EDITOR_VERSION = 0;/var EDITOR_VERSION = ${EDITOR_VERSION};/" server/server.js \
+ && sed -i "s/VERSION = 0;/VERSION = ${EDITOR_VERSION};/" client/serviceWorker.js
+# The server serves index.htm at / so replace it with the bundle
+RUN node dev-scripts/makebundle.js && mv client/bundle.htm client/index.htm
+# Same things that dev-scripts/release.sh leaves out
+RUN rm -rf client/tests client/count_1w.txt client/plugin/not_used \
+ && find client/gfx/font -type f ! -name 'UbuntuMono-*' ! -name 'ubuntu.css' ! -name 'liberationMono.css' ! -name 'LiberationMono-Regular.ttf' ! -name 'LiberationMono-Bold.ttf' ! -name 'DejaVuSansMono*' -delete \
+ && find client/gfx/font -type d -empty -delete
+
+
+FROM base
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/webide
+COPY --from=dependencies /opt/webide/node_modules node_modules
+COPY --from=bundle /build/client client
+COPY --from=bundle /build/server server
+COPY --from=bundle /build/shared shared
+COPY package.json LICENSE.txt ./
+COPY etc/docker-singleuser/entrypoint.sh /usr/local/bin/webide-entrypoint
+# The user id is not known until the container starts (it's taken from the owner of /workspace)
+RUN chmod 755 /usr/local/bin/webide-entrypoint && mkdir -m 777 /home/editor /workspace \
+ && git config --system --add safe.directory /workspace
+ENV HOME=/home/editor
+# Override with: docker run -e WEBIDE_USER=name
+ENV WEBIDE_USER=admin
+EXPOSE 8080
+# server.js shuts down on SIGINT (it has no SIGTERM handler)
+STOPSIGNAL SIGINT
+ENTRYPOINT ["webide-entrypoint"]

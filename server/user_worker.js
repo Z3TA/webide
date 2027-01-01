@@ -201,7 +201,7 @@ var isRoot = process.getuid && process.getuid() === 0;
 // note: If the user is testing inside a container or VM the user is likely to be root!
 if(isRoot) {
 	log("It's strongly adviced not to run worker process as superuser!", WARN);
-	if(!getArg(["crazy", "crazy"]) != "true") throw new Error("Start the server with -crazy to run user worker as root");
+	if(getArg(["crazy", "crazy"]) !== true) throw new Error("Start the server with -crazy to run user worker as root");
 }
 
 //if(isRoot) throw new Error("Can not run worker process as superuser!");
@@ -277,6 +277,8 @@ user.identify = function identify(info) {
 		user.homeDir = "/";
 		//console.log("user.defaultWorkingDirectory=" + user.defaultWorkingDirectory + " (because VIRTUAL_ROOT=" + VIRTUAL_ROOT + "  )");
 	}
+	
+	if(info.workspaceDir) user.defaultWorkingDirectory = UTIL.trailingSlash(info.workspaceDir);
 	
 	var lastCharOfDir = user.defaultWorkingDirectory.substr(user.defaultWorkingDirectory.length-1);
 	if(lastCharOfDir != "/" && lastCharOfDir != "\\") throw new Error("user.defaultWorkingDirectory=" + user.defaultWorkingDirectory + " does not end with a slash! info=" + JSON.stringify(info));

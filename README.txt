@@ -14,6 +14,34 @@ folder (or https://webide.se/about/about.htm)
 
 
 
+Run in Docker
+=============
+
+From your terminal, go to the folder where you want the editor to be able to read from and type:
+
+```
+docker run --rm -p 127.0.0.1:8080:8080 -v "${PWD}:/workspace" -v webide-home:/home/editor <name>
+```
+
+Then open the link that is printed in the terminal (it includes the password).
+Or if you have chrome/chromium, open that link as an app:
+```
+chromium --app="http://localhost:8080/?user=admin&pw=<password from the terminal>"
+```
+
+Docker arguments explained:
+
+* `-v "${PWD}:/workspace"` The folder you want to edit
+* `-v webide-home:/home/editor` Keeps editor settings between runs (leave it out to start fresh every time)
+* `-p 127.0.0.1:8080:8080` Only your computer can connect. Use `-p 8080:8080` to allow others on your network.
+
+Optional:
+
+* `-e WEBIDE_USER="$USER"` Login name (default: admin)
+* `-e WEBIDE_PASSWORD` Takes the password from your environment variable (default: a new random password on each start)
+
+
+
 Quick start
 ===========
 Assuming you already have node.js installed. Open cmd or terminal:
@@ -307,6 +335,26 @@ If you are brave:
 1. Install Python, Mercurial and TortoiseHg if it's not already installed
 2. Install hggit: (see https://hg-git.github.io/)
 3. Generate SSH key and edit mercurial.ini
+
+
+
+Building the Docker image
+=========================
+`Dockerfile.singleuser` builds the lightweight single user image (`Dockerfile` is for testing the cloud IDE features).
+
+```
+docker build -f Dockerfile.singleuser -t <name> --build-arg EDITOR_VERSION=$(git rev-list --count HEAD) .
+```
+
+Test the image (needs Node.js 22 or later on your computer):
+```
+./dev-scripts/test-singleuser-docker.js <name>
+```
+
+Publish on Docker Hub for both Intel/AMD and ARM computers:
+```
+docker buildx build -f Dockerfile.singleuser --platform linux/amd64,linux/arm64 --build-arg EDITOR_VERSION=$(git rev-list --count HEAD) -t <dockerhub-user>/<name> --push .
+```
 
 
 

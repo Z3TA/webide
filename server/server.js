@@ -166,6 +166,8 @@ var NO_NETNS = !!(getArg(["nonetns", "nonetns"]) || false);
 
 var VIRTUAL_ROOT = !!(getArg(["virtualroot", "virtualroot"]) || false); // Translate all paths like if the home dir was the root folder
 
+var WORKSPACE_DIR = getArg(["workspace"]); // Open this folder at login instead of the home dir (single user mode)
+
 var PIPE_COUNTER = 0; // Remove file sockets
 
 var VNC_CHANNEL = {}; // displayId: {proxy: http-proxy, name: username}
@@ -1679,7 +1681,7 @@ function main() {
 		
 	}
 	
-	if(info.uid == 0 && process.platform=="linux") {
+	if(info.uid == 0 && process.platform=="linux" && !(INSIDE_DOCKER && USERNAME)) {
 		// Hardening for when running as a cloud IDE
 		// note: People testing the editor might run it in a container or VPS, that's why we don't exit if this script fails
 		module_child_process.exec("bash linux_harderning_after_reboot.sh", function(error, stdout, stderr) {
@@ -3254,6 +3256,7 @@ function sockJsConnection(connection) {
 									name: userConnectionName, 
 									rootPath: (VIRTUAL_ROOT && rootPath), 
 									homeDir: homeDir, 
+									workspaceDir: USERNAME && WORKSPACE_DIR,
 									id: uid, 
 									ip: HTTP_IP,
 									version: EDITOR_VERSION,
