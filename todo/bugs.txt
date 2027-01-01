@@ -718,12 +718,6 @@ if( file.fileExtension=="" ||
 
 ---
 
-When both find and find-in-files are open and you click on the "use regexp" label on find-in-files, the "use regexp" checkbox on "find" is checked
-(expected the "use regexp" on find-in-files to be checked)
-
-
----
-
 Problems parsing (in php file, text is on top) :
 
 class ACFAddOptionsPage {

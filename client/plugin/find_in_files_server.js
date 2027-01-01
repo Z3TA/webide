@@ -525,14 +525,14 @@ if(typeof searchFolder != "string") throw new Error("searchFolder=" + searchFold
 		
 		inputFind = document.createElement("input");
 		inputFind.setAttribute("type", "text");
-		inputFind.setAttribute("id", "inputFind");
+		inputFind.setAttribute("id", "inputFindInFiles");
 		inputFind.setAttribute("class", "inputtext");
 		inputFind.setAttribute("size", size);
 		inputFind.value = defaultSearchTerm;
 		
 		var inputReplace = document.createElement("input");
 		inputReplace.setAttribute("type", "text");
-		inputReplace.setAttribute("id", "inputReplace");
+		inputReplace.setAttribute("id", "inputReplaceInFiles");
 		inputReplace.setAttribute("class", "inputtext replace");
 		inputReplace.setAttribute("size", size);
 		
@@ -552,11 +552,11 @@ if(typeof searchFolder != "string") throw new Error("searchFolder=" + searchFold
 		
 		
 		var labelFind = document.createElement("label");
-		labelFind.setAttribute("for", "inputFind");
+		labelFind.setAttribute("for", "inputFindInFiles");
 		labelFind.appendChild(document.createTextNode("Find:")); // Language settings!?
 		
 		var labelReplace = document.createElement("label");
-		labelReplace.setAttribute("for", "inputReplace");
+		labelReplace.setAttribute("for", "inputReplaceInFiles");
 		labelReplace.appendChild(document.createTextNode("Replace with:")); // Language settings!?
 		
 		var labelInDir = document.createElement("label");
@@ -614,10 +614,10 @@ if(typeof searchFolder != "string") throw new Error("searchFolder=" + searchFold
 		
 		regexOption = document.createElement("input");
 		regexOption.setAttribute("type", "checkbox");
-		regexOption.setAttribute("id", "regexOption");
+		regexOption.setAttribute("id", "regexOptionInFiles");
 		regexOption.setAttribute("class", "option regex");
 		var labelRegexOption = document.createElement("label");
-		labelRegexOption.setAttribute("for", "regexOption");
+		labelRegexOption.setAttribute("for", "regexOptionInFiles");
 		labelRegexOption.appendChild(regexOption);
 		labelRegexOption.appendChild(document.createTextNode("Use regex")); // Language settings!?
 		
@@ -940,5 +940,47 @@ savedAs: false,
 			if(oldStyleDisplay != "block") EDITOR.resizeNeeded();
 		}
 	}
-	
+
+	// TEST-CODE-START
+
+	EDITOR.addTest(function testFindWidgetLabelsPointAtTheirOwnInputs(callback) {
+		// Both find widgets can be open at the same time. A click on a label goes to the first element with the id in label's "for" attribute
+		EDITOR.openFile("findWidgetLabels.txt", "foo", function opened(err, file) {
+			if(err) throw err;
+
+			var keyF = 70;
+			var keyEscape = 27;
+
+			EDITOR.mock("keydown", {charCode: keyF, ctrlKey: true});
+			findInFiles(file);
+
+			var widgetIds = ["findReplace", "findInFile"];
+			var wrongLabels = [];
+			widgetIds.forEach(findWrongLabels);
+
+			hide_find_in_files();
+			EDITOR.mock("keydown", {charCode: keyEscape});
+			EDITOR.closeFile(file.path);
+
+			if(wrongLabels.length > 0) throw new Error("Labels pointing outside of their own widget: " + wrongLabels.join(", "));
+
+			callback(true);
+
+			function findWrongLabels(widgetId) {
+				var widget = document.getElementById(widgetId);
+				if(!widget) throw new Error("Widget not open: " + widgetId);
+
+				var labels = widget.getElementsByTagName("label");
+				if(labels.length == 0) throw new Error("No labels found in " + widgetId);
+
+				for (var i=0; i<labels.length; i++) {
+					var inputId = labels[i].getAttribute("for");
+					if(!widget.contains(document.getElementById(inputId))) wrongLabels.push(widgetId + " label for=" + inputId);
+				}
+			}
+		});
+	});
+
+	// TEST-CODE-END
+
 })();
