@@ -43,6 +43,9 @@ When fixing a bug you should first write a test that reproduces and detects it!
 You can run one or more tests without a web browser using the headless-client
 The tests should be in client/tests/ folder.
 
+When you are done testing, remove the test order (we don't want to have tests set with an order below 1000) 
+so if your tests really need to run in order put EDITOR.setTestPriority(DDDDDD) before the tests with an arbitary number above 1000
+and keep the the order of your tests 1,2,3 etc and set EDITOR.setTestPriority(); after the tests. That way your tests run in order but not below 1000.
 
 When creating new file/scripts it should be easy to tell from the file-name what the file does.
 Same goes for variable names and function names when writing new code, it should be easy to tell from the name what it does.

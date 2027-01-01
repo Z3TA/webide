@@ -3114,6 +3114,9 @@ isPlaying = true;
 		if(typeof callback != "function") return false;
 	}
 	
+
+	EDITOR.setTestPriority(2400);
+
 	EDITOR.addTest(7, false, testCollaboration);
 	
 	
@@ -3585,6 +3588,8 @@ isPlaying = true;
 		});
 	});
 	
+	EDITOR.setTestPriority();
+
 	// TEST-CODE-END
 	
 	
