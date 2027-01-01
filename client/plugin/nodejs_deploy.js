@@ -675,7 +675,7 @@
 	});
 	
 
-	EDITOR.addTest(function runSqliteInProd(testCallback) {
+	EDITOR.addTest(false, function runSqliteInProd(testCallback) { // Not in parallel: npm install is slow and might time out while other tests run
 		// The problem was that cwd was in another directory where we did not have write access...
 
 		var dir = UTIL.joinPaths(EDITOR.user.homeDir, "nodejs/sqlite/");
