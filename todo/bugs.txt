@@ -111,19 +111,9 @@ the messages seem to hide when there is a new message in the terminal!
 
 ---
 
-When chaning node.js version it's not sorted.
-SHould split each semver and sort breaking, then feature, minor fix breaking:feature.minor
-
----
-
 When you change the mouse/caret position in the terminal emulator, for example when you want to copy something,
 new terminal messages are spitted out at the caret position! 
 Would be great if new stuff always shows at the bottom, and only auto scroll to the bottom we are already scrolled to the bottom
-
----
-
-Node.js change version versions are not in order, and it doesn't seem to update npm (only node)
-
 
 ---
 

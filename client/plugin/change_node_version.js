@@ -122,6 +122,8 @@ if( UTIL.getPathDelimiter(dir) != "/") return; // EDITOR.readFromDisk will compl
 			//alertBox("Changed Node.js version to: version=" + version);
 
 					if(manual) {
+						remindAboutOpenTerminals(version);
+						
 						getNvmrcVersion(EDITOR.workingDirectory, function(err, rcVersion, folder) {
 							if(!rcVersion) return;
 
@@ -142,6 +144,15 @@ if( UTIL.getPathDelimiter(dir) != "/") return; // EDITOR.readFromDisk will compl
 		});
 	}
 
+	function remindAboutOpenTerminals(version) {
+		// Bash remembers where it found node and npm, so open terminals might keep using the old ones
+		CLIENT.cmd("terminal.list", {}, function terminalsListed(err, terminalIdList) {
+			if(err) return console.warn("change_node_version: Unable to list terminals: " + err.message);
+			
+			if(terminalIdList.length > 0) alertBox("Changed to Node.js " + version + ".<br>Run <b>hash -r</b> in open terminals, or they might keep using the old node and npm.");
+		});
+	}
+	
 	function checkAvailableNodeVersions() {
 		// note: This function is called every time the user re-login
 		removeWindowMenus();
@@ -158,38 +169,7 @@ if( UTIL.getPathDelimiter(dir) != "/") return; // EDITOR.readFromDisk will compl
 			
 			//console.log("node_version: (before sort) versions=" + JSON.stringify(versions, null, 2));
 
-			var reVersion = /(\d+)\.(\d+)\.(\d+)/;
-			versions.sort(function(a, b) {
-				/*
-					if we return a negative number, it will sort a before b
-					if we return a posetive number, it will sort a after b
-				*/
-
-				var Amatch = a.match(reVersion);
-				var Bmatch = b.match(reVersion);
-
-				var nA_major = parseInt(Amatch[1]);
-				var nB_major = parseInt(Bmatch[1]);
-
-				var nA_minor = parseInt(Amatch[2]);
-				var nB_minor = parseInt(Bmatch[2]);
-
-				var nA_patch = parseInt(Amatch[2]);
-				var nB_patch = parseInt(Bmatch[2]);
-
-				
-				if(nA_major < nB_major) return 1;
-				if(nA_major > nB_major) return -1;
-
-				if(nA_minor < nB_minor) return 1;
-				if(nA_minor > nB_minor) return -1;
-
-				if(nA_patch < nB_patch) return 1;
-				if(nA_patch > nB_patch) return -1;
-
-				
-				return 0;
-			});
+			versions.sort(compareVersionsNewestFirst);
 
 			//console.log("node_version: (after sort) versions=" + JSON.stringify(versions, null, 2));
 
@@ -231,5 +211,51 @@ switchToVersion(version, true);
 			
 		});
 	}
+	
+	function compareVersionsNewestFirst(a, b) {
+		/*
+			if we return a negative number, it will sort a before b
+			if we return a posetive number, it will sort a after b
+		*/
+		
+		var reVersion = /(\d+)\.(\d+)\.(\d+)/;
+		var Amatch = a.match(reVersion);
+		var Bmatch = b.match(reVersion);
+		
+		var nA_major = parseInt(Amatch[1]);
+		var nB_major = parseInt(Bmatch[1]);
+		
+		var nA_minor = parseInt(Amatch[2]);
+		var nB_minor = parseInt(Bmatch[2]);
+		
+		var nA_patch = parseInt(Amatch[3]);
+		var nB_patch = parseInt(Bmatch[3]);
+		
+		if(nA_major < nB_major) return 1;
+		if(nA_major > nB_major) return -1;
+		
+		if(nA_minor < nB_minor) return 1;
+		if(nA_minor > nB_minor) return -1;
+		
+		if(nA_patch < nB_patch) return 1;
+		if(nA_patch > nB_patch) return -1;
+		
+		return 0;
+	}
+	
+	// TEST-CODE-START
+	
+	EDITOR.addTest(function sortNodeVersionsNewestFirst(callback) {
+		var versions = ["18.2.1", "9.11.2", "18.2.10", "18.10.0", "18.2.9", "20.0.0"];
+		var expected = ["20.0.0", "18.10.0", "18.2.10", "18.2.9", "18.2.1", "9.11.2"];
+		
+		versions.sort(compareVersionsNewestFirst);
+		
+		if(versions.join() != expected.join()) throw new Error("Expected " + expected.join() + " but got " + versions.join());
+		
+		callback(true);
+	});
+	
+	// TEST-CODE-END
 	
 })();
