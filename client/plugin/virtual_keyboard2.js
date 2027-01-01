@@ -1701,6 +1701,12 @@ fun: function space(click) {
 		//input.setAttribute("placeholder", "Double Click here to trigger the test!");
 		input.setAttribute("id", "testVirtualKeyboardInput");
 		
+		// Opera Mobile only focuses an input when the user taps it, then the keyboard has nowhere to type
+		if(document.activeElement != input) {
+			footer.removeChild(input);
+			return callback(true);
+		}
+		
 		
 		//input.addEventListener("dblclick", function enterText() {
 		

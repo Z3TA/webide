@@ -176,7 +176,7 @@ if( UTIL.getPathDelimiter(dir) != "/") return; // EDITOR.readFromDisk will compl
 			
 			versions.forEach(function(version) {
 				var fNameVersion = version.replace(/\./g, "_");
-				winMenus[version] = EDITOR.windowMenu.add(version, ["Node.js", S("change_version")], UTIL.nameFunction(useVersion, "use_nodejs_v" + fNameVersion, 0));
+				winMenus[version] = EDITOR.windowMenu.add(version, ["Node.js", S("change_version")], UTIL.nameFunction(useVersion, "use_nodejs_v" + fNameVersion));
 				
 				function useVersion() {
 switchToVersion(version, true);

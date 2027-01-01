@@ -36,7 +36,7 @@
 		
 
 		// Try to avoid eval or new Function
-		var func = UTIL.nameFunction(customRender, name, 7);
+		var func = UTIL.nameFunction(customRender, name);
 		//var func = new Function("render" + name, "return function " + name + "(ctx, buffer, file, startRow, containSpecialWidthCharacters, bufferStartRow, bufferEndRow){ render" + name + "(ctx, buffer, file, startRow, containSpecialWidthCharacters, bufferStartRow, bufferEndRow) };")(customRender);
 		
 		xMatcher.push(func);

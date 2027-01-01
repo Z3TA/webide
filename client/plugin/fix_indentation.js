@@ -531,21 +531,22 @@
 			
 			var data = 'if(1==2) {\nconsole.log("hi");\n}\n';
 
-			if(typeof ClipboardEvent == "undefined") {
-				// IE
-				EDITOR.onPaste({
+			var pasteEvent = typeof ClipboardEvent != "undefined" && new ClipboardEvent('paste', {
+				dataType: 'text/plain',
+				data: data
+			});
+			
+			// IE has no ClipboardEvent, and Opera Mobile's does not keep the data
+			if(!pasteEvent || !pasteEvent.clipboardData || pasteEvent.clipboardData.getData('text/plain') != data) {
+				pasteEvent = {
 					clipboardData: {
-						getData: function() {return data}
+						getData: function getPastedData() {return data}
 					},
-					preventDefault: function() {}
-				});
+					preventDefault: function preventNothing() {}
+				};
 			}
-			else {
-				EDITOR.onPaste(new ClipboardEvent('paste', {
-					dataType: 'text/plain',
-					data: data
-				}));
-			}
+			
+			EDITOR.onPaste(pasteEvent);
 
 			// Chrome browser wont let us parse, thus failing the test ...
 			if(file.text.indexOf("console.log") == -1) {

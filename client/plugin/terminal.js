@@ -50,6 +50,7 @@ todo: Run vttest
 	var ignoreUnknownTerminalErrors = false; // Set to true when running tests
 	var startupTerminalsReopened = false; // Tests need to wait for this
 	var startedByThisClient = {}; // termid: true (these do not need to be reopened)
+	var recentlyClosed = {}; // termid: timer (the shell might still send output, which should not reopen the file)
 
 
 	EDITOR.plugin({
@@ -373,6 +374,7 @@ return;
 		}
 		
 		//console.log("terminal: terminal.open terminalId=" + terminalId);
+		delete recentlyClosed[terminalId]; // The id is being reused
 		CLIENT.cmd("terminal.open", {cwd: cwd, cols: cols, rows: rows, id: terminalId, env: EDITOR.env}, function terminalOpened(err, term) {
 			if(err) {
 				//console.log("terminal: terminal.open err.message=" + err.message);
@@ -391,6 +393,7 @@ return;
 					}
 					if(!terminalId) terminalId = i+1;
 					terminalName = termPrefix + terminalId;
+					delete recentlyClosed[terminalId];
 					return CLIENT.cmd("terminal.open", {cwd: cwd, cols: cols, rows: rows, id: terminalId}, terminalOpened);
 				}
 				else if(startTerminalCallback) startTerminalCallback(err);
@@ -1401,6 +1404,8 @@ return;
 	
 	function terminalMessage(term) {
 		
+		if(recentlyClosed[term.id]) return;
+		
 		var file = EDITOR.files[termPrefix + term.id];
 		var buffer = BUFFER[term.id];
 		
@@ -1434,6 +1439,8 @@ return;
 			openTerminalFile(name, function terminalFileOpened(err, f) {
 				//console.log("terminal: terminalMessage: terminalFileOpened! buffer.length=" + buffer.length);
 				if(err) return alertBox("Unable to open terminal from file name=" + name + " error=" + err.message, err.code);
+				
+				if(recentlyClosed[term.id]) return; // Closed again while it was being opened
 				
 				if(!EDITOR.files.hasOwnProperty(termPrefix + term.id)) throw new Error("terminal: termPrefix=" + termPrefix + " + term.id=" + term.id + " file failed to open!");
 				
@@ -1770,13 +1777,24 @@ return;
 		}
 
 		var matchTerminalId = file.path.match(reTerm);
-		if(matchTerminalId != null) delete BUFFER[matchTerminalId[1]]
+		if(matchTerminalId != null) {
+			delete BUFFER[matchTerminalId[1]];
+			ignoreOutputFromClosedTerminal(matchTerminalId[1]);
+		}
 
 
 		// Terminal event are removed in the fileShow event, 
 		// but if the terminal is the only file open, we will not get a fileshow event!
 	
 		if(terminalFiles.length == 0 && Object.keys(EDITOR.files).length <= 1) removeTerminalEvents();
+	}
+	
+	function ignoreOutputFromClosedTerminal(id) {
+		clearTimeout(recentlyClosed[id]);
+		// Only for a while, another client can later start a terminal with the same id
+		recentlyClosed[id] = setTimeout(function stopIgnoring() {
+			delete recentlyClosed[id];
+		}, 3000);
 	}
 	
 	function exitAllTerminals(reason) {
@@ -1894,6 +1912,26 @@ return;
 		});
 	});
 	
+	EDITOR.addTest(false, function closedTerminalIsNotReopenedByLateOutput(callback) {
+		if(!startupTerminalsReopened) return setTimeout(closedTerminalIsNotReopenedByLateOutput, 100, callback);
+
+		startTerminal(function terminalStarted(err, file) {
+			if(err) throw err;
+
+			var id = file.path.match(reTerm)[1];
+			EDITOR.closeFile(file.path);
+			EDITOR.showFileReset(); // Or the files opened by the next test will not be shown
+
+			// Output that the shell sent before it was killed arrives after the file is closed
+			terminalMessage({id: id, data: "late output"});
+
+			var reopened = EDITOR.files.hasOwnProperty(file.path) || EDITOR.openFileQueue.indexOf(file.path) != -1;
+			if(reopened) throw new Error("terminal: " + file.path + " was reopened after it was closed");
+
+			callback(true);
+		});
+	});
+
 	EDITOR.addTest(false, function terminalStartedBeforeReopenIsNotContinued(callback) {
 		if(!startupTerminalsReopened) return setTimeout(terminalStartedBeforeReopenIsNotContinued, 100, callback);
 		

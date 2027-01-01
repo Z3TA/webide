@@ -61,6 +61,97 @@
 		});
 	});
 
+	EDITOR.addTest(function nameFunctionWrapperPassesOnAllArguments(callback) {
+		var received;
+		function original(a, b, c) {
+			received = [a, b, c].join();
+		}
+
+		// Make UTIL.nameFunction create a wrapper, like it does in browsers that can't rename a function (it always does in Opera Mobile)
+		if(!OPERA_MOBILE) Object.defineProperty(original, "name", {value: "original", configurable: false});
+
+		var wrapper = UTIL.nameFunction(original, "wrappedWithNewName", 3);
+		wrapper("x", "y", "z");
+
+		UTIL.assert(UTIL.getFunctionName(wrapper), "wrappedWithNewName");
+		UTIL.assert(received, "x,y,z");
+
+		callback(true);
+	});
+
+	EDITOR.addTest(false, function createdWindowKeepsWhatTheCallerAddsToIt(callback) {
+		// The WYSIWYG preview adds event listeners and overrides console.log on the window it gets
+		var folder = UTIL.joinPaths(EDITOR.user.homeDir, "/testfolder/createwindow/");
+
+		EDITOR.createPath(folder, function folderCreated(err) {
+			if(err) throw err;
+			EDITOR.saveToDisk(folder + "page.htm", "<body><p>Page in a new window</p></body>", fileSaved);
+		});
+
+		function fileSaved(err) {
+			if(err) throw err;
+			CLIENT.cmd("serve", {folder: folder}, served);
+		}
+
+		function served(err, json) {
+			if(err) throw err;
+			var url = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(json.url, document.location) + "page.htm";
+			EDITOR.createWindow({url: url}, windowCreated);
+		}
+
+		function windowCreated(err, theWindow) {
+			if(err) throw err;
+
+			theWindow.addedByCaller = true;
+
+			setTimeout(function checkAfterPageHasLoaded() {
+				var kept = theWindow.addedByCaller;
+				var html = theWindow.document.body.innerHTML;
+				theWindow.close();
+
+				UTIL.assert(html.indexOf("Page in a new window") != -1, true);
+				UTIL.assert(kept, true);
+
+				callback(true);
+			}, 2000);
+		}
+	});
+
+	EDITOR.addTest(function parseErrorMessageWithoutColumnNumbers(callback) {
+		// Opera Mobile
+		var s = UTIL.parseErrorMessage("<anonymous function: log>([arguments not available])@http://localhost/WysiwygEditor.js:1967\n<anonymous function>([arguments not available])@http://localhost/abc/page.htm:4");
+
+		UTIL.assert(s && s.stack.length, 2);
+		UTIL.assert(s.stack[1].source, "http://localhost/abc/page.htm");
+		UTIL.assert(s.stack[1].line, 4);
+
+		callback(true);
+	});
+
+	EDITOR.addTest(function keyEventWithoutKeyCodes(callback) {
+		// Opera Mobile sends this keyup after the user has typed in its own input field
+		UTIL.assert(UTIL.code({type: "keyup", bubbles: true, charCode: 0, which: 0, keyCode: 0}), null);
+		
+		callback(true);
+	});
+	
+	EDITOR.addTest(false, function hashWorksWithoutSubtleCrypto(callback) { // Not in parallel: hides crypto.subtle
+		if(typeof window.crypto != "object") return callback(true); // The simple hash is already used
+		
+		// Browsers only have crypto.subtle on https and localhost
+		Object.defineProperty(window.crypto, "subtle", {value: undefined, configurable: true});
+		var result;
+		UTIL.hash("hello", function hashed(err, hash) {
+			result = {err: err, hash: hash};
+		});
+		delete window.crypto.subtle;
+		
+		UTIL.assert(result.err, null);
+		UTIL.assert(result.hash, UTIL.hash("hello")); // The simple hash
+		
+		callback(true);
+	});
+	
 	EDITOR.addTest(function test_getDirectoryFromPath(callback) {
 
 		UTIL.assert(UTIL.getDirectoryFromPath("/foo/bar"), "/foo/");
@@ -85,23 +176,19 @@
 		
 		// UTIL.hash() should return the same hash as the server hash API!
 
+		// Without crypto.subtle (eg. Opera Mobile, or plain http) we get a simple hash, see UTIL.hash
+		if(typeof window.crypto != "object" || !window.crypto.subtle || !("TextEncoder" in window)) return callback(true);
+		
 		var testText = "";
 		var testRow = "ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖabcdefghijklmnopqrstuvwxyzåäö0123456789\n";
 		for (var i=0; i<1000; i++) testText = testText + i + ". " + testRow;
 		var correctHash = "91f8cbc3be52354a9387d2e32348e529c71d2b8aa77656f63d7815d3959a9de0"; // sha256
 
 		UTIL.hash(testText, function(err, hash) {
-			if(err && err.code == "SSL_NEEDED") {
-				return callback(true);
-			}
-			else if(err) {
-				throw err;
-			}
-			else {
+			if(err) throw err;
+			
 			UTIL.assert(hash, correctHash);
-
 			callback(true);
-			}
 		});
 	});
 
@@ -1825,7 +1912,7 @@
 		});
 	});
 	
-	EDITOR.addTest(true, function writeLines(callback) {
+	EDITOR.addTest(false, function writeLines(callback) { // Not in parallel: has timed out when other tests ran alongside it
 		var testFolder = UTIL.joinPaths(EDITOR.user.homeDir, "/bigFileWriteLines/");
 		var originalFilePath = UTIL.joinPaths(testFolder, "/writeLinesTest");
 		var testFiles = [];

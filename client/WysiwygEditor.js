@@ -1951,7 +1951,13 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 		// Capture errors on the content-editable so that they do not go by unoticed
 		previewWin.window.addEventListener("error", captureError);
 		
-			
+		// Opera Mobile does not fire the error event, only window.onerror, which does not get the Error object
+		if(OPERA_MOBILE) previewWin.window.onerror = function captureOnError(message, filename, lineno) {
+			var text = message.replace(/^Uncaught exception: (\w*Error: )?/, "");
+			// Run it in the editor window, errors thrown inside onerror are not reported
+			setTimeout(captureError, 0, {message: text, filename: filename, lineno: lineno, error: {message: text, stack: "@" + filename + ":" + lineno}});
+		};
+		
 		if(previewWin.loadedByWebideYo === true) attachEvents();
 		else previewWin.addEventListener("load", function windowLoaded() {
 			attachEvents();

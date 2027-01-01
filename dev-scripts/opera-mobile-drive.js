@@ -16,6 +16,10 @@
 
 	Console messages can not be read (Opera sends no console events). Script errors show up in the editor's error dialog, see screenshot.
 
+	Opera's settings are kept in PROFILE_DIRECTORY. The editor opens windows (previews) without a click,
+	to allow that, add this line under [User Prefs] in opera.ini there, while Opera is not running:
+		Ignore Unrequested Popups=0
+
 	Protocol documentation: https://operasoftware.github.io/scope-interface/
 */
 
@@ -25,6 +29,7 @@ var spawn = require("child_process").spawn;
 var readline = require("readline");
 
 var OPERA_BINARY = "/Applications/Opera Mobile Emulator.app/Contents/Resources/Opera Mobile.app/Contents/MacOS/Opera Mobile";
+var PROFILE_DIRECTORY = process.env.HOME + "/Library/Application Support/Opera Mobile claude-test";
 var DEBUG_PORT = 7001;
 var REPLY_TIMEOUT = 120000; // Opera does not answer while a script is busy, eg. during slow tests
 var WINDOW_SIZE = "480x800";
@@ -63,7 +68,7 @@ function startOpera() {
 		fail("Unable to listen on port " + DEBUG_PORT + ": " + err.message);
 	});
 	server.listen(DEBUG_PORT, "127.0.0.1", function launchOpera() {
-		operaProcess = spawn(OPERA_BINARY, ["-profile-name", "claude-test", "-autotestmode", "-debugproxy", "127.0.0.1:" + DEBUG_PORT, "-windowsize", WINDOW_SIZE, startUrl], {stdio: "ignore"});
+		operaProcess = spawn(OPERA_BINARY, ["-profile-name", "claude-test", "-pd", PROFILE_DIRECTORY, "-autotestmode", "-debugproxy", "127.0.0.1:" + DEBUG_PORT, "-windowsize", WINDOW_SIZE, startUrl], {stdio: "ignore"});
 		operaProcess.on("exit", function onOperaExit() {
 			fail("Opera Mobile exited");
 		});
@@ -217,16 +222,19 @@ function enableServices() {
 	}
 }
 
+var mainWindowId = null; // The window of the start url, pages can open other windows
+
 // The runtime changes every time a page is loaded, so look it up before each use
 function findTopRuntime(callback) {
 	sendCommand("ecmascript", ECMASCRIPT_LIST_RUNTIMES, [[], 1], function onRuntimes(err, payload) {
 		if(err) return callback(err);
 		// [[runtimeID, htmlFramePath, windowID, objectID, uri], ...]
 		var topRuntimes = (payload[0] || []).filter(function isTopPage(runtime) {
-			return runtime[1] == "_top";
+			return runtime[1] == "_top" && (mainWindowId === null || runtime[2] == mainWindowId);
 		});
 		if(topRuntimes.length == 0) return callback(new Error("No page is loaded"));
 		var runtime = topRuntimes[topRuntimes.length - 1];
+		mainWindowId = runtime[2];
 		callback(null, {id: runtime[0], windowId: runtime[2]});
 	});
 }

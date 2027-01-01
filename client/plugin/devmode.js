@@ -274,11 +274,31 @@ alert("Debug mode enabled!");
 		
 	}
 	
-	function runTests() {
+	function testsDidNotStart(err) {
+		if(err.code != "NOT_CLOUD_IDE") return alertBox(err.message);
+		
+		// The check protects the user's computer from test files, which is no problem eg. in a Docker container
+		var runAnyway = "I know what I'm doing, run them anyway";
+		var cancel = "Cancel";
+		confirmBox(err.message, [cancel, runAnyway], function answered(answer) {
+			if(answer != runAnyway) return;
+			// The dialog is still open while we are in here
+			setTimeout(function runAfterDialogHasClosed() {
+				runTests({anyWorkingDirectory: true});
+			}, 0);
+		});
+	}
+	
+	function runTests(options) {
 		EDITOR.ctxMenu.hide();
 		
-		EDITOR.runTests({allInSync: true}); // Runs all tests
-		}
+		// The menu calls this with a file, so only take over the option we set ourselves
+		var anyWorkingDirectory = !!(options && options.anyWorkingDirectory);
+		
+		EDITOR.runTests({allInSync: true, anyWorkingDirectory: anyWorkingDirectory}, function testsRan(err) { // Runs all tests
+			if(err) testsDidNotStart(err);
+		});
+	}
 	
 	function runOneTest() {
 		EDITOR.runTests({onlyOne: true}); // Only runs one test (the one with highest prio)

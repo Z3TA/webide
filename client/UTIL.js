@@ -662,8 +662,8 @@ if(protocolIndex != -1) slashes = slashes - 2;
 		return ret;
 	},
 
-	nameFunction: function createFunctionWidthName(fun, name, parameterCount) {
-		// Returns a new function, which calls fun, but has the name specified in second argument
+	nameFunction: function createFunctionWidthName(fun, name) {
+		// Returns a function that does what fun does, but has the name specified in second argument
 		if(typeof fun != "function") throw new Error("First argument to UTIL.nameFunction should be a function!");
 		if(typeof name != "string" || name.length == 0) throw new Error("Second argument to UTIL.nameFunction should be a name");
 		
@@ -687,18 +687,10 @@ if(protocolIndex != -1) slashes = slashes - 2;
 		return fun;
 	
 		function newFunction() {
-			if(parameterCount == undefined) parameterCount = 1;
-			else if(typeof parameterCount != "number") throw new Error("Third argument to UTIL.nameFunction should be the number of parameters to pass to fun");
+			console.log("UTIL.nameFunction: Creating function with name=" + name + " fun=" + fun.toString());
 
-			// parameters are just a plain string, like: a, b, c
-			var parameters = "p0";
-			for (var i=0; i<parameterCount; i++) {
-				parameters = parameters + ", p" + i;
-			}
-
-			console.log("UTIL.nameFunction: Creating function with name=" + name + " parameters=" + parameters + " fun=" + fun.toString());
-
-			return new Function("run_" + name, "return function " + name + "(" + parameters + "){ run_" + name + "(" + parameters + ") };")(fun);
+			// Pass on all arguments, as the caller might not know how many there will be
+			return new Function("run_" + name, "return function " + name + "(){ return run_" + name + ".apply(this, arguments) };")(fun);
 		}
 
 
@@ -1034,9 +1026,13 @@ rowstr = rowstr.slice(0, lastColonSpace);
 			consoleLogCapturer@http://127.0.0.1:8080/WysiwygEditor.js:1791:4
 			@http://127.0.0.1:8080/gme8e1qgab/inlineConsoleLog.htm:4:1
 			
+			Opera Mobile has the same format, but without column numbers:
+			
+			<anonymous function>([arguments not available])@http://127.0.0.1/gme8e1qgab/inlineConsoleLog.htm:4
+			
 		*/
 		
-		else if( errorString.match(/@.*:\d+:\d+$/) ) {
+		else if( errorString.match(/@.*:\d+$/) ) {
 			
 			//console.log("parseErrorMessage: Matched Firefox error");
 			
@@ -1079,7 +1075,8 @@ rowstr = rowstr.slice(0, lastColonSpace);
 				if(rowstr.length > 0) {
 					lastColonSpace = rowstr.lastIndexOf(": ");
 					
-					if(lastColonSpace == -1) {
+					// Opera Mobile can have ": " in the function name, eg. <anonymous function: log>([arguments not available])
+					if(lastColonSpace == -1 || rowstr.match(/\(\[arguments[^\]]*\]\)$/)) {
 						fun = rowstr;
 					}
 					else {
@@ -2642,7 +2639,8 @@ else {
 			algorithm = "SHA-256";
 		}
 
-		if( typeof window.crypto != "object" || !("TextEncoder" in window) ) {
+		// crypto.subtle is missing in old browsers, and on plain http (except localhost)
+		if( typeof window.crypto != "object" || !window.crypto.subtle || !("TextEncoder" in window) ) {
 			var hash = simpleHash(str);
 			if(typeof callback == "function") return callback(null, hash);
 			else return hash;
@@ -2651,12 +2649,6 @@ else {
 		var enc = new TextEncoder();
 		// TypeError: Failed to execute 'digest' on 'SubtleCrypto': The provided value is not of type '(ArrayBuffer or ArrayBufferView)
 		var buff = enc.encode(str);
-
-		if(window.crypto.subtle == undefined) {
-			var error = new Error("window.crypto.subtle only works with httpS protocol! (SSL/TSL)");
-			error.code = "SSL_NEEDED";
-			return callback(error);
-		}
 
 		window.crypto.subtle.digest(algorithm, buff).then(function(hashBuffer) {
 			var hashArray = Array.from(new Uint8Array(hashBuffer)); 
@@ -2857,6 +2849,7 @@ else {
 		if(keyEvent.data) return fromString(keyEvent.data);
 		if(keyEvent.inputType == "insertFromPaste") return null;
 		if(keyEvent.inputType) return fromString(keyEvent.inputType);
+		if(keyEvent.keyCode === 0) return null; // The browser does not say which key, eg. Opera Mobile's own input field
 
 		UTIL.objInfo(keyEvent);
 		throw new Error("Unable to get charCode from keyEvent=" + UTIL.objInfo(keyEvent, true));

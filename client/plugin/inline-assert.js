@@ -190,6 +190,9 @@
 
 	EDITOR.addTest(false, function assertVariables(callback) { // Might need to be sync ? yes
 		// include declared variables as well when doing assertions
+		
+		if(OPERA_MOBILE) return callback(true); // Opera Mobile can't evaluate arrow functions or let
+		
 		EDITOR.openFile("testInlineAssert.js", 'const foo = _ => 1;\nlet bar = 2;\n// assert: foo() + bar = 2\n', function terminalTestFileOpened(err, file) {
 
 			// Give the eval function time to run

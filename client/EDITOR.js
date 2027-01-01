@@ -4312,7 +4312,7 @@ throw new Error("Second or third argument to EDITOR.on: callback=" + callback + 
 			removeEvent();
 		}
 		
-		var fEv = UTIL.nameFunction(cb, fName, 15);
+		var fEv = UTIL.nameFunction(cb, fName);
 		
 		EDITOR.on(eventName, fEv);
 		
@@ -9246,6 +9246,12 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				
 			}
 			
+			// Opera Mobile drops event listeners and properties added before the page has arrived, so wait for it
+			if(OPERA_MOBILE && url != "about:blank") {
+				EDITOR.openWindows.push(theWindow); // Right away, the next window gets its name from the count
+				return waitForPageThenCallBack(0);
+			}
+
 			// IE sometimes does not recognise theWindow.addEventListener as a function... why ?
 			// Nor does Opera...
 			if(typeof theWindow.addEventListener == "function") {
@@ -9269,6 +9275,29 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 					}
 
 				}, 250);
+			}
+
+			function waitForPageThenCallBack(waitedMs) {
+				var loaded = false;
+				try {
+					loaded = theWindow.location.href != "about:blank" && theWindow.document.readyState == "complete";
+				}
+				catch(err) {
+					loaded = true; // A page on another origin, we are not allowed to look at it
+				}
+
+				if(!loaded && !theWindow.closed && waitedMs < 20000) {
+					return setTimeout(waitForPageThenCallBack, 50, waitedMs + 50);
+				}
+
+				if(!loaded) {
+					callback(new Error("The new window did not load url=" + url));
+					return;
+				}
+
+				theWindow.loadedByWebideYo = true;
+				if(!callerHandlesErrors) theWindow.addEventListener("error", createdWindowError, false);
+				callback(null, theWindow);
 			}
 
 			function createdWindowError(errorEvent) {
@@ -9401,6 +9430,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				maxTests:  Run at most this many tests (default: maxTests in the query string)
 				maxWait:   Milliseconds before a test that has not called back is failed (default: maxWait in the query string or 20000)
 				maxFails:  Stop after this many tests have failed, or "all" to run all tests (default: maxFails in the query string or 1)
+				anyWorkingDirectory: Run all tests even if the working directory is not in wwwpub/ (the tests create files!)
 			
 			callback(err, finished, fails, testResults)
 				err is set if the tests could not start, err.code is then one of:
@@ -9415,7 +9445,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		if(options == undefined) options = {};
 		
 		// Catch mistakes like binding EDITOR.runTests directly to a key (it would get the file, combo etc as arguments)
-		var allowedOptions = ["onlyOne", "allInSync", "testName", "testPrio", "maxTests", "maxWait", "maxFails"];
+		var allowedOptions = ["onlyOne", "allInSync", "testName", "testPrio", "maxTests", "maxWait", "maxFails", "anyWorkingDirectory"];
 		if(typeof options != "object") throw new Error("EDITOR.runTests: options needs to be an object! options=" + options);
 		for(var key in options) {
 			if(options.hasOwnProperty(key) && allowedOptions.indexOf(key) == -1) {
@@ -10369,7 +10399,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				return new Error("Error found on row=" + row + " but the file only has file.rows.length=" + file.rows.length);
 			}
 			var indentationCharacters = file.rows[row].indentationLength;
-			var col = colno - indentationCharacters;
+			var col = colno ? colno - indentationCharacters : 0; // Not all browsers tell the column
 
 			if(level == 1) file.scrollToLine(lineno); // Only scroll there if it's an error
 
@@ -12149,7 +12179,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		//console.log("The following tests fill run:"); for(var i=0; i<tests.length; i++) {console.log(tests[i].text + " order=" + tests[i].order);}
 
 		// Check everything before changing anything
-		if(!onlyOne && EDITOR.workingDirectory.indexOf("/wwwpub/") == -1) {
+		if(!onlyOne && !options.anyWorkingDirectory && EDITOR.workingDirectory.indexOf("/wwwpub/") == -1) {
 			return refuse("NOT_CLOUD_IDE", "Make sure you are running the editor as a cloud IDE before running tests! (Working directory (" + EDITOR.workingDirectory + ") needs to be wwwpub/)");
 		}
 		if(EDITOR.openDialogs.length > 0) {

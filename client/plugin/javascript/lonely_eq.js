@@ -179,8 +179,12 @@
 			
 			var rowsWithCircle = [];
 			EDITOR.preRenderFunctions.push(collectCircles); // Last, to see the result of the others
-			EDITOR.renderNeeded();
-			EDITOR.render();
+			// Page through the file, as only a few rows might fit on the screen
+			for(var startRow=0; startRow<file.rows.length; startRow+=Math.max(1, EDITOR.view.visibleRows)) {
+				file.scrollTo(0, startRow);
+				EDITOR.renderNeeded();
+				EDITOR.render();
+			}
 			EDITOR.preRenderFunctions.splice(EDITOR.preRenderFunctions.indexOf(collectCircles), 1);
 			
 			UTIL.assert(rowsWithCircle.join(","), [linesWithoutWarning.length, linesWithoutWarning.length+1, linesWithoutWarning.length+2].join(","));
@@ -188,11 +192,12 @@
 			EDITOR.closeFile(file);
 			callback(true);
 			
-			function collectCircles(buffer) {
+			function collectCircles(buffer, file, bufferStartRow) {
 				for(var row=0; row<buffer.length; row++) {
 					for(var col=0; col<buffer[row].length; col++) {
 						if(buffer[row].circle[col]) {
-							rowsWithCircle.push(row);
+							// The same row can be on more than one page
+							if(rowsWithCircle.indexOf(bufferStartRow + row) == -1) rowsWithCircle.push(bufferStartRow + row);
 							break;
 						}
 					}
@@ -203,8 +208,8 @@
 	});
 	
 	EDITOR.addTest(function testLonelyEqNoWarningOnCaretRowWhenScrolled(callback) {
-		var startRow = 10;
-		var caretRow = 12;
+		var startRow = 1; // Both rows need to be visible also when the view only fits a few
+		var caretRow = 2;
 		var otherRow = startRow + caretRow; // Has the same position on the screen as caretRow has in the file
 		
 		var lines = [];
@@ -269,11 +274,11 @@
 			EDITOR.closeFile(file);
 			callback(true);
 			
-			function collectCircles(buffer) {
+			function collectCircles(buffer, file, bufferStartRow) {
 				for(var row=0; row<buffer.length; row++) {
 					for(var col=0; col<buffer[row].length; col++) {
 						if(buffer[row].circle[col]) {
-							rowsWithCircle.push(row);
+							rowsWithCircle.push(bufferStartRow + row); // The view is scrolled if it only fits a few rows
 							break;
 						}
 					}

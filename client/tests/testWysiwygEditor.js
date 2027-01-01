@@ -364,10 +364,10 @@
 		launchServe({sourcePage: fileHtml, compiledPage: fileHtml, testFile: "inlineConsoleLog.htm"}, function(err, preview, cleanup) {
 			if(err) throw err;
 			
-			console.log("EDITOR.info: " + JSON.stringify(EDITOR.info));
+			console.log("EDITOR.info.length=" + EDITOR.info.length);
 			
 			setTimeout(function checkEditorInfo() {
-				console.log("EDITOR.info: " + JSON.stringify(EDITOR.info));
+				console.log("EDITOR.info.length=" + EDITOR.info.length);
 				if(EDITOR.info.length == 0) throw new Error("Expected something in EDITOR.info! Not EDITOR.info.length=" + EDITOR.info.length);
 				
 				var foundMessage = false;
@@ -388,7 +388,7 @@
 				cleanup();
 				
 				callback(true);
-			}, 1000);
+			}, OPERA_MOBILE ? 3000 : 1000); // Opera Mobile is slow at creating the message bubble
 			
 		});
 	});
@@ -402,10 +402,10 @@
 		launchServe({sourcePage: fileHtml, compiledPage: fileHtml, testFile: "inlineErrorMessages.htm"}, function(err, preview, cleanup) {
 			if(err) throw err;
 			
-			console.log("EDITOR.info: " + JSON.stringify(EDITOR.info));
+			console.log("EDITOR.info.length=" + EDITOR.info.length);
 			
 			setTimeout(function checkEditorInfo() {
-				console.log("EDITOR.info: " + JSON.stringify(EDITOR.info));
+				console.log("EDITOR.info.length=" + EDITOR.info.length);
 				if(EDITOR.info.length == 0) throw new Error("Expected EDITOR.info.length=" +EDITOR.info.length + " to be at least 1. EDITOR.info=" + EDITOR.info);
 				
 				var foundMessage = false;
@@ -426,7 +426,7 @@
 				cleanup();
 				
 				callback(true);
-			}, 300);
+			}, OPERA_MOBILE ? 3000 : 300); // Opera Mobile is slow at creating the message bubble
 			
 		});
 	});
@@ -552,10 +552,19 @@
 		var someScript = "window.onload=function() {\ndocument.getElementById('paragraph').innerText = '" + initialText + "';\n};\n";
 		var testFolder = UTIL.joinPaths(EDITOR.user.homeDir, "/testfolder/wysiwyg/");
 		
-		EDITOR.createPath(testFolder, function folderCreated(err, path) {
-			if(err) throw err;
-			EDITOR.saveToDisk(testFolder + someScriptFileName, someScript, scriptFileCreated);
-		});
+		// The file is left open (and reopened by reopen_files) if the test failed earlier, saving it would then be refused
+		var wait = 0;
+		if(EDITOR.files.hasOwnProperty(testFolder + someScriptFileName)) {
+			EDITOR.closeFile(testFolder + someScriptFileName);
+			wait = 200; // The editor does not allow reopening a file right after closing it
+		}
+		
+		setTimeout(function createTestScript() {
+			EDITOR.createPath(testFolder, function folderCreated(err, path) {
+				if(err) throw err;
+				EDITOR.saveToDisk(testFolder + someScriptFileName, someScript, scriptFileCreated);
+			});
+		}, wait);
 		
 		function scriptFileCreated(err) {
 			if(err) throw err;
