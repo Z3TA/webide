@@ -21,12 +21,6 @@ client/File.js (file operations like file.insertText can be called on specific f
 client/plugin/** (all plugins goes in this folder)
 client/tests/** (most of the time tests are in their respective plugin file between TEST-CODE-START and TEST-CODE-END comments, but if there are many tests, place the test file in this folder)
 
-## Helper files
-headless-client/index.js (good for smoke test and used for running tests without having to open the app in a web browser)
-headless-client/drive.js (type, click and see what the editor shows, no server needed. When asked to reproduce something, try it here first, without a web browser. See headless-client/README.md)
-headless-client/repro/ (example scripts for reproducing, not a test suite; leave useful ones there for later sessions)
-headless-client/fuzz.js (random editing with one or more users to find bugs)
-
 All other files and folders can basically be ignored.
 When running grep you want to most of the time ignore all files except the ones listed above (under Backend and Frontend)!
 
