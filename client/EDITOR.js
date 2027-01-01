@@ -8490,6 +8490,9 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		
 		if(_testPriority) _testPriorityCounter++;
 
+		// If the plugin first calls EDITOR.setTestPriority(100) and then EDITOR.addTest(5) the order will be 105
+		if(typeof order == "number" && _testPriority) order = _testPriority + order;
+
 		var defaultTestOrder = _testPriority || 1000;
 		var defaultParallel = true;
 		
