@@ -196,6 +196,13 @@ function doYourThing() {
 	}
 
 	function runTests() {
+	// Collaboration mode sends file changes to the other clients, and shows dialogs when they come and go.
+	// Only checked here, so that it is still possible to run tests in a browser while others are logged in
+	var CLIENT = interfaceContext.CLIENT;
+	if(CLIENT.connectedClientIds.length > 1) {
+		console.error("Tests did not start: " + CLIENT.connectedClientIds.length + " clients are logged in as " + EDITOR.user.name + " (connection ids " + CLIENT.connectedClientIds.join(", ") + ", this is " + CLIENT.connectionId + "). Close the other browser tabs/clients logged in as the same user and run the tests again.");
+		process.exit(1);
+	}
 	closeOpenDialogs();
 	runTestsAttempts++;
 	// testName, testPrio, maxTests and maxWait are taken from the query string (-q)

@@ -18,6 +18,8 @@ By default it connects to the server and runs the tests:
 
 Some plugins check the QUERY_STRING for feature flags
 
+The tests refuse to run if another client (browser tab, headless client) is logged in as the same user.
+
 ## Run performance tests
 
     node --expose-gc headless-client/index.js -q "user=ltest1&pw=123&perf=1&testName=perf_suite&maxWait=1800000"
