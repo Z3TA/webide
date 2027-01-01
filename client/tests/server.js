@@ -362,7 +362,7 @@
 			CLIENT.cmd("serve", json, function(err, json) {
 				if(err) throw err
 				
-				var url = document.location.protocol + "//" + json.url;
+				var url = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(json.url, document.location);
 				
 				if(!url) throw new Error("url expected!");
 				

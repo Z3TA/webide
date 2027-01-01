@@ -227,7 +227,7 @@ EDITOR.discoveryBar.remove(discoveryBarIcon);
 			
 			//console.log("web_preview: json.url=" + json.url);
 			
-			var urlPath = json.url;
+			var urlPath = UTIL.useLocalhostInServeUrl(json.url, window.location);
 			
 			// HTTP serve gives the URL without protocol !?
 			var reHttp = /^http(s?):/i;
@@ -262,5 +262,24 @@ EDITOR.discoveryBar.remove(discoveryBarIcon);
 
 		});
 	}
-	
+
+	// TEST-CODE-START
+
+	EDITOR.addTest(false, function previewStaysOnLocalhostWhenEditorIsOnLocalhost(callback) {
+		var serveUrl = "53.webide-test.webtigerteam.com/abc123/";
+
+		expectUrl({hostname: "localhost", host: "localhost"}, "localhost/abc123/");
+		expectUrl({hostname: "127.0.0.1", host: "127.0.0.1:8080"}, "127.0.0.1:8080/abc123/");
+		expectUrl({hostname: "d80.johan.webide.se", host: "d80.johan.webide.se"}, serveUrl);
+
+		callback(true);
+
+		function expectUrl(editorLocation, expected) {
+			var url = UTIL.useLocalhostInServeUrl(serveUrl, editorLocation);
+			if(url != expected) throw new Error("web_preview: Expected " + expected + " but got " + url + " when the editor is on " + editorLocation.host);
+		}
+	});
+
+	// TEST-CODE-END
+
 })();

@@ -31,7 +31,7 @@
 			CLIENT.cmd("serve", serveJson, function(err, serveRespJson) {
 				if(err) throw err
 				
-				var serveUrl = document.location.protocol + "//" + serveRespJson.url;
+				var serveUrl = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(serveRespJson.url, document.location);
 				
 				var fileUrl = serveUrl + testFile;
 				
@@ -102,7 +102,7 @@
 			CLIENT.cmd("serve", serveJson, function(err, serveRespJson) {
 				if(err) throw err
 				
-				var serveUrl = document.location.protocol + "//" + serveRespJson.url;
+				var serveUrl = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(serveRespJson.url, document.location);
 				
 				var fileUrl = serveUrl + testFile;
 				
@@ -205,7 +205,7 @@
 			CLIENT.cmd("serve", serveJson, function(err, serveRespJson) {
 				if(err) throw err
 				
-				var serveUrl = document.location.protocol + "//" + serveRespJson.url;
+				var serveUrl = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(serveRespJson.url, document.location);
 				
 				var fileUrl = serveUrl + testFile;
 				
@@ -637,7 +637,7 @@
 			CLIENT.cmd("serve", {folder: opt.testFolder}, function testFolderServed (err, serveRespJson) {
 				if(err) return callback(err);
 				
-				var serveUrl = document.location.protocol + "//" + serveRespJson.url;
+				var serveUrl = document.location.protocol + "//" + UTIL.useLocalhostInServeUrl(serveRespJson.url, document.location);
 				var fileUrl = serveUrl + opt.testFile;
 				
 				EDITOR.openFile(opt.testFolder + opt.testFile, opt.sourcePage, function(err, sourceFile) {

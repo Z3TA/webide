@@ -2386,6 +2386,13 @@ else {
 		return host;
 	},
 	
+	useLocalhostInServeUrl: function useLocalhostInServeUrl(serveUrl, editorLocation) {
+		
+		// The server builds the url from its public domain. Stay on localhost when the editor is opened on localhost
+		if(editorLocation.hostname != "localhost" && editorLocation.hostname != "127.0.0.1") return serveUrl;
+		return serveUrl.replace(/^(https?:\/\/)?[^\/]+/i, "$1" + editorLocation.host);
+	},
+	
 	getLocation: function getLocation(url) {
 		
 		if(url == undefined) throw new Error("url=" + url);
