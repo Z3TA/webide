@@ -46,6 +46,10 @@ function tidyStack(row) {
 }
 
 
+// Rows in the stack for the console functions and Node.js internals, we want to know who called them.
+// Older versions of Node.js write "Console.console.log"
+var CONSOLE_STACK_ROW = /at (Console\.)?console\.(log|warn|error|timeEnd) \(|node:internal\//;
+
 function log(msg, lvl, noTrace) {
 	
 	if(lvl == undefined) lvl = _info;
@@ -73,10 +77,7 @@ function log(msg, lvl, noTrace) {
 		//CONSOLE_LOG_ORIGINAL("stack.length=" + stack.length + " " + JSON.stringify(stack, null, 2));
 
 		for(var stackRow = 2; stackRow < stack.length && stackRow < noTrace+2; stackRow++) {
-			if(stack[stackRow].indexOf("at Console.console.log") != -1 ||
-			stack[stackRow].indexOf("at Console.console.warn") != -1 ||
-			stack[stackRow].indexOf("at Console.console.error") != -1 ||
-			stack[stackRow].indexOf("at Console.timeEnd") != -1) continue;
+			if(CONSOLE_STACK_ROW.test(stack[stackRow])) continue;
 			where = where + tidyStack(stack[stackRow]) + " <- ";
 		}
 
@@ -96,11 +97,9 @@ function log(msg, lvl, noTrace) {
 
 		//CONSOLE_LOG_ORIGINAL("log debug stack=" + JSON.stringify(stack.toString().split("    at"), null, 2));
 
-		var row = stack[2];
-		if(row.indexOf("at Console.console.log") != -1 || 
-		row.indexOf("at Console.console.warn") != -1 ||
-		row.indexOf("at Console.console.error") != -1 ||
-		row.indexOf("at Console.timeEnd") != -1) row = stack[3];
+		var rowNr = 2;
+		while(rowNr < stack.length-1 && CONSOLE_STACK_ROW.test(stack[rowNr])) rowNr++;
+		var row = stack[rowNr];
 		//CONSOLE_LOG_ORIGINAL("row=" + row);
 			
 		where = tidyStack(row);
