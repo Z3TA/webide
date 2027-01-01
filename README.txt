@@ -537,6 +537,43 @@ The editor will detect if it's in a "cloud" editor by checking if wwwroot exist,
 
 
 
+### Test container with httpS/SSL
+
+`get-ssl-domain.js` runs on your computer and saves the domain, certificate and key in `secrets/`.
+The test container reads them from the mounted repo when it starts, and nginx serves the domain over https.
+
+**Remember to copy over the secrets folder!** Git ignores it, so a new git worktree or clone doesn't have it:
+
+```
+cp -Rp ~/repo/webide/secrets/. ~/work/coding-agent-session/secrets/
+```
+
+Or make a new certificate (on a 10.0.0.x LAN):
+
+```
+node get-ssl-domain.js --provider=letsencryptdns --config=secrets/ssl-config.letsencryptdns.json
+```
+
+Then start the container:
+
+```
+docker run -itd --privileged --name cloudide-test \
+  -e WEBIDE_DOMAIN=53.webide-test.webtigerteam.com \
+  -e WEBIDE_SSL_CONFIG=/srv/webide/secrets/ssl-config.letsencryptdns.json \
+  -v ~/work/coding-agent-session:/srv/webide -v /srv/webide/node_modules \
+  -p 80:80 -p 443:443 cloudide
+```
+
+* `WEBIDE_SSL_CONFIG` is the path inside the container (default: `/srv/webide/secrets/ssl-config.json`)
+* `WEBIDE_DOMAIN` must be the `domain` in that file
+
+If the file is missing, expired or for another domain, the container only serves http, and port 443
+resets the connection. `docker logs cloudide-test` then says why.
+The certificate is installed when the container starts, so after renewing it run `docker restart cloudide-test`
+
+You can inspect the container using `docker logs -f cloudide-test`
+
+
 <a id="cloudIDE"></a>
 Running as a cloud editor
 =========================
