@@ -41,6 +41,7 @@ When fixing a bug you should first write a test that reproduces and detects it!
   6. (optionally if the user is asleep ->) Run the performance tests to make sure you did not introduce performance regressions.
 
 You can run one or more tests without a web browser using the headless-client
+To test in an old browser, drive Opera Mobile Emulator (macOS) with dev-scripts/opera-mobile-drive.js (usage in the file header).
 The tests should be in client/tests/ folder.
 
 When you are done testing, remove the test order (we don't want to have tests set with an order below 1000) 
