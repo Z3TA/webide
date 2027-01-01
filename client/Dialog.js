@@ -360,9 +360,10 @@ Dialog.prototype.incrementRepeatCounter = function incrementRepeatCounter() {
 function alertBox(msg, code, icon, recursionCount) {
 	var dialog = new Dialog(msg, {icon: icon, code: code});
 	
-	//if(dialog.repeat) return dialog.repeat;
-	
 	if(!dialog.div) {
+		// The same message is already open, retrying would open it again once it is closed
+		if(dialog.repeat) return dialog.repeat;
+		
 		return setTimeout(function wait() {
 			// Wait until the body element is available
 			
