@@ -24,6 +24,7 @@ client/tests/** (most of the time tests are in their respective plugin file betw
 All other files and folders can basically be ignored.
 When running grep you want to most of the time ignore all files except the ones listed above (under Backend and Frontend)!
 
+Before starting the backend server, check if one is already running on localhost port 80 and use that one!
 
 (optionally if the user is asleep -> ) Before you make changes to the client codebase check if there is a recent perflog for the commit you are on. Run dev-scripts/perflog-compare.js. If one does not exist run the performance tests to get a baseline.
 
