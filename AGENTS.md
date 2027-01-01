@@ -53,7 +53,10 @@ Same goes for variable names and function names when writing new code, it should
 When making commits, explain WHY you did the change rather than what you did
 Keep commit messages small, only one line. Do not add "Co-Authored-By" or "Claude-Session" (we can already see that in Author)
 
-If you where asked to work on the backlog in todo/ folder, you can remove the entry once you have reproduced it and fixed it.
+## If you where asked to work on the backlog in todo/ folder
+Once you have reproduced something, before you implement the fix, tell the user which bug(s) you intend to fix so the user knows what you are working on.
+You can remove the entry once you have reproduced it and fixed it.
+
 
 If you do work on the front-end, especially the render and prerender functions, you should test the performance before and after your fix, using your browser tool.
 (only run the full performance suite if the user has told you that they will go to bed/sleep)
