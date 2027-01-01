@@ -434,7 +434,7 @@
 	// Run this test early so that it doesn't fail randomly
 	EDITOR.addTest(2999, false, function previewAutocomplete(callback) { // 7
 		
-		var var1 = "ocument.act";
+		var var1 = "ocument.activeE"; // Newer Chromium also has document.activeViewTransition
 		var var2 = 'document.getElementById("foobar").innerH';
 		var fileHtml = '<head></head><body>\n<div id="foobar">Test previewAutocomplete</div>\n<script>\nd' + var1 + '\n' + var2 + '\n</script>\n</body>';
 		
