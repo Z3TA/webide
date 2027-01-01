@@ -48,6 +48,8 @@ todo: Run vttest
 	var vimTip = true;
 	var resizeOnShow = false;
 	var ignoreUnknownTerminalErrors = false; // Set to true when running tests
+	var startupTerminalsReopened = false; // Tests need to wait for this
+	var startedByThisClient = {}; // termid: true (these do not need to be reopened)
 
 
 	EDITOR.plugin({
@@ -98,25 +100,9 @@ return;
 							else throw err;
 						}
 						
-						//console.log("terminal: terminalIdList=" + JSON.stringify(terminalIdList));
-
-						var terminalFilesOpened = 0;
-						for (var i=0; i<terminalIdList.length; i++) {
-							openTerminalFile(termPrefix + terminalIdList[i], terminalFileOpened)
-						}
-
-						if(terminalIdList.length == 0) terminalFileOpened(null);
-
-						function terminalFileOpened(err) {
-							if(err) throw err;
-
-							if(++terminalFilesOpened == terminalIdList.length) {
-
-								parseTerminalBuffer();
-								waitForReopen = false;
-							}
-						}
-
+						reopenTerminalSessions(terminalIdList);
+						startupTerminalsReopened = true;
+						
 					});
 				
 				}, 2000);
@@ -153,6 +139,35 @@ return;
 			
 		}
 	});
+	
+	function reopenTerminalSessions(terminalIdList) {
+		//console.log("terminal: terminalIdList=" + JSON.stringify(terminalIdList));
+		
+		// A terminal might have been started while we waited to get the list
+		var oldTerminalIdList = terminalIdList.filter(isFromEarlierSession);
+		var terminalFilesOpened = 0;
+		
+		if(oldTerminalIdList.length == 0) return doneReopening();
+		
+		for (var i=0; i<oldTerminalIdList.length; i++) {
+			openTerminalFile(termPrefix + oldTerminalIdList[i], terminalFileOpened)
+		}
+		
+		function isFromEarlierSession(terminalId) {
+			return !startedByThisClient[terminalId];
+		}
+		
+		function terminalFileOpened(err) {
+			if(err) throw err;
+			
+			if(++terminalFilesOpened == oldTerminalIdList.length) doneReopening();
+		}
+		
+		function doneReopening() {
+			parseTerminalBuffer();
+			waitForReopen = false;
+		}
+	}
 	
 	function getNetnsIP(login) {
 		
@@ -383,6 +398,8 @@ return;
 			}
 			
 			//console.log("terminal: terminal.open success! term=" + JSON.stringify(term));
+			
+			startedByThisClient[terminalId] = true;
 			
 			// We might get terminal data before we get the open callback!
 			openTerminalFile(terminalName, startTerminalCallback);
@@ -1854,6 +1871,49 @@ return;
 		});
 	});
 	
+	
+	EDITOR.addTest(false, function closingTerminalEndsShellWhenThereWasNothingToReopen(callback) {
+		if(!startupTerminalsReopened) return setTimeout(closingTerminalEndsShellWhenThereWasNothingToReopen, 100, callback);
+		
+		// Same state as when the editor starts and there are no terminals on the server
+		waitForReopen = true;
+		reopenTerminalSessions([]);
+		
+		startTerminal(function terminalStarted(err, file) {
+			if(err) throw err;
+			
+			var id = file.path.match(reTerm)[1];
+			EDITOR.closeFile(file.path);
+			EDITOR.showFileReset(); // Or the files opened by the next test will not be shown
+			
+			CLIENT.cmd("terminal.list", {}, function terminalsListed(err, terminalIdList) {
+				if(err) throw err;
+				if(terminalIdList.indexOf(id) != -1) throw new Error("terminal: Shell " + id + " is still running after closing " + file.path);
+				callback(true);
+			});
+		});
+	});
+	
+	EDITOR.addTest(false, function terminalStartedBeforeReopenIsNotContinued(callback) {
+		if(!startupTerminalsReopened) return setTimeout(terminalStartedBeforeReopenIsNotContinued, 100, callback);
+		
+		startTerminal(function terminalStarted(err, file) {
+			if(err) throw err;
+			
+			// The list of terminals arrives later, not while the file is still being opened
+			setTimeout(function listArrives() {
+				// The server also lists terminals that were started while we waited to reopen the old ones
+				reopenTerminalSessions([file.path.match(reTerm)[1]]);
+				
+				var text = file.text;
+				EDITOR.closeFile(file.path);
+				EDITOR.showFileReset(); // Or the files opened by the next test will not be shown
+				
+				if(text.indexOf("session continued") != -1) throw new Error("terminal: New terminal was reopened: " + JSON.stringify(text));
+				callback(true);
+			}, 100);
+		});
+	});
 	
 	// TEST-CODE-END
 	
