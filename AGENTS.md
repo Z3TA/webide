@@ -24,7 +24,7 @@ client/tests/** (most of the time tests are in their respective plugin file betw
 All other files and folders can basically be ignored.
 When running grep you want to most of the time ignore all files except the ones listed above (under Backend and Frontend)!
 
-Before starting the backend server, check if one is already running on localhost port 80 and use that one!
+Before starting the backend server, check if one is already running on localhost port 80 and use that one! It should be serving this worktree so edits are live there.
 
 (optionally if the user is asleep -> ) Before you make changes to the client codebase check if there is a recent perflog for the commit you are on. Run dev-scripts/perflog-compare.js. If one does not exist run the performance tests to get a baseline.
 
@@ -53,3 +53,7 @@ Same goes for variable names and function names when writing new code, it should
 When making commits, explain WHY you did the change rather than what you did
 Keep commit messages small, only one line. Do not add "Co-Authored-By" or "Claude-Session" (we can already see that in Author)
 
+If you where asked to work on the backlog in todo/ folder, you can remove the entry once you have reproduced it and fixed it.
+
+If you do work on the front-end, especially the render and prerender functions, you should test the performance before and after your fix, using your browser tool.
+(only run the full performance suite if the user has told you that they will go to bed/sleep)
