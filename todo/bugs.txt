@@ -82,11 +82,6 @@ expected on character=> to be a { ...
 
 ---
 
-if in string gives false posetive red circle:
-callback(new Error("Could not figure out if it's a file or a directory: oldPath=" + oldPath));
-
----
-
 When in collaboration mode. A new client enters but has an old version of a file,
 others get the message "new client has made changes to X",
 then the new client reloads the file from disk,
@@ -423,13 +418,6 @@ line numbers are off!! (in high res screen, fractal scaling)
 
 ---
 
-false positive red circle warning when "if" if inside string!
-
-var error = new Error("Unable to check if folder=" + folderName + " exist in pathToParentFolder=" + pathToParentFolder + "\n" + err.message);
-
-
----
-
 annoying: Unable to scroll up/down in textarea using mouse scrollwheel (when leaving feedback)
 
 ---
@@ -646,11 +634,6 @@ Last server msg: {
 }
 
 
-
----
-
-false posetive warning about single = in if statement
-//console.warn("Checking if word=" + word + " matches function name=" + functionName + "");
 
 ---
 
@@ -1432,10 +1415,6 @@ Uncaught Error: path=null
 
 When scrolling up in a big file: Uncaught Error: y=-3 < 0
 
-Single equal sign in if() statement false posetive:
-					console.log("Unable to determine which or if the url belongs to any SSG-site: url=" + url); 
-
-
 Annoying that when you click inside the preview/WYSIWYG it scrolls down
 
 Test to see what happens if a user delete all his files and folders ...
@@ -1476,21 +1455,6 @@ Key binding for xxx ... can not be ..
 
 ---
 
-One equal in if-statement false-positive:
-
-if(confirm(file.text.charCodeAt(i) + "=" + file.text.charAt(i) + " at index " + i + " in " + file.path + 
-			" ... Do you want to try converting the document to UTF8 encoding?\nIf you save without converting first, all non-supported characters will be lost!")) {
-				if(file.savedAs) EDITOR.readFromDisk(file.path, false, "binary", fileRead);
-				else {
-					var byteArr = stringToBytes(file.text);
-					var buffer = byteArr.map(function(b) {return String.fromCharCode(b);}).join("");
-					var text = decodeBytes(buffer, "cp1252"); // or cp1251
-					file.reload(text);
-				}
-			}
-
----
-
 In Firefox when hitting Alt+Z (to zoom) a z gets inserted !
 
 When using console.log in Node.js apps, the messages sometimes doesn't show inline, and sometimes show at another console.log
@@ -1510,9 +1474,6 @@ When removing lines using backspace, function locations doesn't seem to be updat
 Doesn't reopen big files when closing/reloading the editor!
 
 Ctrl + or minus tries to insert a key while zooming when running as A2HS app in Chrome
-
-False posetive (red circle);
-if(value == undefined) throw new Error("value=" + value + " can not be undefined if key=" + key + " is a key string");
 
 When opening a file, you get results from cache, but it's annoying when a file has been moved or deleted. Update cache !?
 
@@ -1676,8 +1637,6 @@ able to scroll function list, auto scroll when typing and moving inside function
 
 bug in mercurial if hgrc contains [auth] with username put no password!?
 
-Warning about single = inside if statement doesn't ignore regExp! ex: if(wysiwygEditor.ignoreTransform.inserted[i].text.match(/src=/i))
-
 Main window closed when printing ... and the printer printed a few hundred pages of byte code ...
 
 When connecting to a sftp, then disconnecting and disconnecting to another (newly created) sftp connection, it doesn't connect !? Make a time-out and notify the user!
@@ -1698,11 +1657,6 @@ function foo()
 Auto complete in .htm document inside <script> tag eaither gives a html tag or it doesn't spell out when hitting tab.
 
 Auto completing inside <script> tag adds a script tag ... witch creates an error
-
-red circle in regexp:
-if(!queryData.match(/^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$/)) {
-clientError("Data must be base64 encoded!");
-}
 
 Move dialogs when resizing!
 
@@ -1727,8 +1681,6 @@ colors keep getting off in svg (xml-parser) files.
 Save-as didn't update file.fileExtension !! saved as svg (wasn't parsed)
 
 Annoying when disconnecting from FTP, default working directory. What to set as default working director ??
-
-Annoying red circle in if-statement with regexp and single =
 
 selecting a text then shift and mouse clicking pops one character on the right side
 
@@ -1836,10 +1788,6 @@ Sanitizing the WYSIWYG does bad things ...
 If you had the WYSIWYG open and doing a preview, it sanitizes when switching back!
 
 When making a /* block comment inside a function with sub functions, when closing the blog comment, you get an error message about missing functions
-
-
-Warns about single = in if ... ignore regexp!
-if (lines[t].search(/TTL=[0-9]+/i) > 0) {
 
 
 File was marked as saved, but did not have the latest content because it was changed by another program.
