@@ -2672,6 +2672,7 @@ function sockJsConnection(connection) {
 	var clientSessionId = "";
 	var checkingUser = false;
 	var connectionAuthorized = false;
+	var socketIsClosed = false;
 	
 	var nat_client_secret;
 	var nat_websocket_id;
@@ -2787,12 +2788,17 @@ function sockJsConnection(connection) {
 		
 		log("Closed client connection (protocol=" + protocol + ") from " + IP);
 		
+		socketIsClosed = true;
+		
 		// Keep stuff (user worker,etc) running for some time so that the user can reconnect and continue terminal emulator session etc...
 		
 		if(!USER_CONNECTIONS.hasOwnProperty(userConnectionName)) {
 			log("userConnectionName=" + userConnectionName + " not in USER_CONNECTIONS=" + JSON.stringify( Object.keys(USER_CONNECTIONS) ) + "", WARN);
 			return;
 		}
+		
+		// Closed before the login finished: it was never added, and removing index -1 would remove another client
+		if(userConnectionId == -1) return;
 		
 		USER_CONNECTIONS[userConnectionName].connectedClientIds.splice( USER_CONNECTIONS[userConnectionName].connectedClientIds.indexOf(userConnectionId), 1 );
 		USER_CONNECTIONS[userConnectionName].sessionId.splice(USER_CONNECTIONS[userConnectionName].sessionId.indexOf(clientSessionId), 1);
@@ -3195,6 +3201,14 @@ function sockJsConnection(connection) {
 						
 						function acceptUser() {
 							log("acceptUser! username=" + username, DEBUG);
+							
+							// A closed socket gets no more close events, so it would stay logged in forever
+							if(socketIsClosed) {
+								log("Connection from " + IP + " closed before " + username + " was logged in", DEBUG);
+								// The cleanup timer was stopped when the login started
+								if(!USER_CONNECTIONS.hasOwnProperty(userConnectionName)) USER_CLEANUP_TIMEOUT[userConnectionName] = setTimeout(userCleanup, 5*60*60*1000);
+								return;
+							}
 							
 							if(loginLog) {
 								loginLog.write(new Date().toISOString() + "\t" + username + "\t" + IP + "\n");

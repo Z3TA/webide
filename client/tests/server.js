@@ -671,6 +671,45 @@
 		if(dialogCodes.indexOf("REMOTE_CONNECTION_CLOSE") != -1) EDITOR.closeAllDialogs("REMOTE_CONNECTION_CLOSE");
 	}
 
-	EDITOR.setTestPriority(0);
+	EDITOR.addTest(false, function closingDuringLoginLeavesNoGhostClient(callback) {
+		/*
+			A connection that closed while the server was still logging it in was added to the list of logged in clients anyway,
+			and another (still connected) client was removed from the list
+		*/
+		var clientsBefore = CLIENT.connectedClientIds.join(",");
+		
+		// Close at different moments, as we don't know how long the server takes to log in
+		var closeDelays = [10, 100, 300, 600, 1200];
+		var waitForServer = 6000;
+		var GS = String.fromCharCode(29); // Separates the parts of a message to the server
+		
+		EDITOR.localStorage.getItem(["editorServerUser", "editorServerPw"], function gotLogin(err, login) {
+			if(err) return callback(err);
+			
+			for(var i=0; i<closeDelays.length; i++) logInAndClose(closeDelays[i], login.editorServerUser, login.editorServerPw);
+			
+			setTimeout(checkClients, waitForServer);
+		});
+		
+		function logInAndClose(closeDelay, username, password) {
+			var socket = new SockJS(CLIENT.url);
+			socket.onopen = function logIn() {
+				var identify = {username: username, password: password, sessionId: "closeDuringLogin" + closeDelay + "_" + Date.now(), editorVersion: EDITOR.version};
+				socket.send(1 + GS + "identify" + GS + JSON.stringify(identify));
+				setTimeout(function closeSocket() { socket.close(); }, closeDelay);
+			};
+		}
+		
+		function checkClients() {
+			var clientsAfter = CLIENT.connectedClientIds.join(",");
+			EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
+			
+			if(clientsAfter != clientsBefore) return callback(new Error("Expected the logged in clients to be " + clientsBefore + " but they are " + clientsAfter));
+			
+			callback(true);
+		}
+	});
+	
+		EDITOR.setTestPriority(0);
 
 })();
