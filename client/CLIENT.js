@@ -50,6 +50,7 @@ var CLIENT = {}; // Client object is global
 	CLIENT.ping = -1;
 	CLIENT.pingInterval = 15000; // How long time to wait until sendng next ping
 	CLIENT.pingTimeout = 10000;
+	CLIENT.pingRetryInterval = 1000; // Used after a ping has failed or timed out
 	CLIENT.cmdTimeout = CLIENT.pingTimeout * 6;
 	CLIENT.inFlight = 0;
 	CLIENT.lastMsgFromServer = null; // Used for debugging
@@ -697,22 +698,40 @@ reconnectTimeoutTime += 10000;
 
 		if(EDITOR.offlineMode) return stopPing();
 
+		// There should only be one of each timer
+		clearTimeout(nextPingTimer);
+		clearTimeout(pingTimeout);
+
 		var start = timer();
 		//console.log("CLIENT: ping! send: sendingPings=" + sendingPings + " start=" + start);
 		var send = ++pingCounter;
-		CLIENT.cmd("ping", {data: send}, function(pingErr, resp) {
-			
-			clearTimeout(pingTimeout);
-			
+
+		// Start the timer before sending, as the callback is called right away if we are not connected
+		pingTimeout = setTimeout(function pingTimedOut() {
+			CLIENT.ping = Infinity;
+			EDITOR.offline = true;
+			CLIENT.fireEvent("pingTimeout");
+
+			// The answer might never come, and requests are refused until a ping succeeds
+			scheduleNextPing(CLIENT.pingRetryInterval);
+		}, CLIENT.pingTimeout);
+
+		CLIENT.cmd("ping", {data: send}, function pingAnswered(pingErr, resp) {
+			// We might have given up on this ping and already sent a new one
+			var isLatestPing = (send == pingCounter);
+			if(isLatestPing) clearTimeout(pingTimeout);
+
 			if(pingErr) {
 				//console.log("CLIENT: ping! pingErr.code=" + pingErr.code);
+				if(!isLatestPing) return;
+
 				CLIENT.ping = Infinity;
 				EDITOR.offline = true;
-				
+
 				EDITOR.fireEvent("connectionStatus", [{online: false, offline: true}]);
 
 				// Don't stop the ping due to pingErr, because we don't know when to start the ping again
-				
+				scheduleNextPing(CLIENT.pingRetryInterval);
 			}
 			else {
 				var end = timer();
@@ -720,31 +739,28 @@ reconnectTimeoutTime += 10000;
 				//var ping = Math.round((end-start)*10) / 10;
 				if(CLIENT.ping != ping) CLIENT.fireEvent("pingChange", {oldPing: CLIENT.ping, newPing: ping});
 				CLIENT.ping = ping;
-				
+
 				EDITOR.offline = false;
 
 				EDITOR.fireEvent("connectionStatus", [{online: true, offline: false}]);
 
 				//console.log("CLIENT: ping! Response: resp=" + resp + " ping=" + CLIENT.ping);
-				
-				if(resp != send) var error = new Error("Sent ping " + send + " but got pong resp=" + JSON.stringify(resp) + " pingCounter=" + pingCounter + "");
-				
-				// Don't throw before we have set the next timeout!
+
+				// Schedule the next ping before we might throw
+				if(isLatestPing) scheduleNextPing(CLIENT.pingInterval);
+
+				if(resp != send) throw new Error("Sent ping " + send + " but got pong resp=" + JSON.stringify(resp) + " pingCounter=" + pingCounter + "");
 			}
-			
-			
-			nextPingTimer = setTimeout(sendPing, CLIENT.pingInterval);
-			
-			if(error) throw error;
-			
 		});
-		var pingTimeout = setTimeout(function() {
-			CLIENT.ping = Infinity;
-			EDITOR.offline = true;
-			CLIENT.fireEvent("pingTimeout");
-		}, CLIENT.pingTimeout);
 	}
-	
+
+	function scheduleNextPing(delay) {
+		if(!sendingPings) return; // Pings have been stopped
+
+		clearTimeout(nextPingTimer);
+		nextPingTimer = setTimeout(sendPing, delay);
+	}
+
 	//console.log("CLIENT: End of CLIENT.js");
 	
 })();
