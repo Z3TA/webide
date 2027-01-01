@@ -310,7 +310,7 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			//console.warn("Creating a new window newWindow=" + newWindow + "...");
 			
 			// We need to create the window right away to prevent it being blocked ...
-			EDITOR.createWindow({url: url}, windowCreated);
+			EDITOR.createWindow({url: url, callerHandlesErrors: true}, windowCreated);
 		}
 		else windowCreated(null, newWindow);
 		
@@ -1833,7 +1833,8 @@ alertBox(wysiwygEditor.sourceFile.path + " contains SSG scripts which is not yet
 			
 			//console.log("Waiting for new window with url=" + wysiwygEditor.url + " to be created ...");
 			EDITOR.createWindow({
-				url: wysiwygEditor.url, 
+				url: wysiwygEditor.url,
+				callerHandlesErrors: true,
 				width: oldPreviewWindowSize.x,
 				height: oldPreviewWindowSize.y,
 				left: oldPreviewWindowPosition.x,

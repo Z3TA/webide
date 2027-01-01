@@ -9091,6 +9091,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 		var top = options.top;
 		var left = options.left;
 		var waitUntilLoaded = options.waitUntilLoaded || false;
+		var callerHandlesErrors = options.callerHandlesErrors || false; // eg. the WYSIWYG preview shows them to the user
 		
 		if(!url) throw new Error("Provide an url option argument to EDITOR.createWindow to avoid using window.location redirects! " +
 		"We can not capture events on window.location redirect's until it has loaded, so you might miss some early events, like errors.");
@@ -9255,7 +9256,7 @@ return Math.ceil(Math.floor(renderWidth*10) / Math.floor(EDITOR.settings.gridWid
 				// Errors in the new window do not reach window.onerror in this window.
 				// Attached before the page has loaded. The window keeps its listeners when it goes from about:blank to the url,
 				// but they are lost if the page is reloaded or navigates somewhere else.
-				theWindow.addEventListener("error", createdWindowError, false);
+				if(!callerHandlesErrors) theWindow.addEventListener("error", createdWindowError, false);
 			}
 			else {
 				// IE is sometimes unable to call addEventListener...
