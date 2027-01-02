@@ -6334,6 +6334,7 @@ element.activate = function() {EDITOR.discoveryBar.activate(element)};
 				
 				}, 100);
 			*/
+			menu.style.display="block"; // It has no size the first time (display: none in index.htm) and would end up below the screen
 			var offsetHeight = parseInt(menu.offsetHeight); // height of the element including vertical padding and borders
 			var offsetWidth = parseInt(menu.offsetWidth);
 			
@@ -6384,8 +6385,6 @@ posX = EDITOR.width - offsetWidth;
 				fullScreenMenuMaybe();
 			}
 			
-			menu.style.display="block";
-
 			menu.classList.add("visible");
 			
 			

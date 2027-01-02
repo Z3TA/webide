@@ -51,7 +51,6 @@
 	var programmersAbbr = ["onerror", "png", "gfx", "onclick", "onload", "src", "@media", "nowrap", "charset", "lang", "rx", "ry", "cx", "cy", "rgba", "url", "xmlns", "xlink", "&raquo", "&laquo", "&nbsp", "stringify", "str", "num", "refactor", "refactoring", "substr", "substring", "undefined", "href", "async", "chroot"];
 	var regexIgnore = [/^\d+(em|px)$/, /^#?([A-Fa-f0-9]{1,6})$/, /^\d+.{1,6}/];
 	
-var suggestWord = null; // Used to prevent double lookups
 
 	var progressBar = document.createElement("progress");
 	progressBar.setAttribute("title", "spellcheck");
@@ -112,42 +111,32 @@ if(!(file instanceof File)) return ALLOW_DEFAULT;
 		
 if( UTIL.containsEmoji(word) ) return ALLOW_DEFAULT;
 
-		if(suggestWord == word) return; // Prevent double lookups when double clicking
-		
-		suggestWord = word;
+		// Reserve the place in the menu, so that the other items do not move when we get the answer
+		var placeholder = EDITOR.ctxMenu.addItem({text: "Checking spelling ...", temp: true, separator: true, order: 2});
+		placeholder.classList.add("disabled");
 		
 		CLIENT.cmd("spellcheck.check", {word: word}, function(err, spell) {
-			if(err) {
-// These errors can be annoying and are not that important, so lets swallow them
-console.error(err);
-				//alertBox(err.message);
+			
+			// These errors can be annoying and are not that important, so lets swallow them
+			if(err) console.error(err);
+			
+			if(!placeholder.parentNode) return; // The menu has been closed, or opened again somewhere else
+			
+			if(err || !spell.suggestion) {
+				EDITOR.ctxMenu.update(placeholder, false, "No spelling suggestion");
 				return;
 			}
 			
-			if(suggestWord != word) {
-				// The user has clicked again somewhere else. If we add another temp context menu item the Editor will complain
-				return;
-			}
+			EDITOR.ctxMenu.remove(placeholder);
 			
-			suggestWord = null;
-			
-			if(spell.suggestion) {
-				
-				var li = EDITOR.ctxMenu.addItem({text: spell.suggestion, temp: true, callback: insertSpellSuggestion, separator: true, order: 2});
-				//alertBox(li.getAttribute("position"));
-				/*
-					var caption = document.createElement("span");
-					caption.classList.add("inlineCaption");
-					caption.innerText = "sugg: "
-					//li.insertBefore(caption, li.firstChild);
-					li.replaceChild(caption, li.firstChild);
-				*/
-				li.title = "Spellcheck suggestion";
-				li.classList.add("notransform");
-			}
-
+			// The separator is still there with order 2
+			var li = EDITOR.ctxMenu.addItem({text: spell.suggestion, temp: true, callback: insertSpellSuggestion, order: 1});
+			li.title = "Spellcheck suggestion";
+			li.classList.add("notransform");
 			
 			function insertSpellSuggestion() {
+				EDITOR.ctxMenu.hide();
+				
 				var start = caret.index - caretAt.left.length;
 				var end = caret.index + caretAt.right.length - 1;
 				
@@ -613,5 +602,66 @@ if(caret.eol) return true;
 		
 		//console.timeEnd("spell-check " + word);
 	}
+	
+	// TEST-CODE-START
+	
+	EDITOR.addTest(false, function spellSuggestionDoesNotMoveContextMenuItems(callback) {
+		var clientCmd = CLIENT.cmd;
+		var answer;
+		
+		EDITOR.openFile("spellSuggestionInContextMenu.txt", "abcd", function fileOpened(err, file) {
+			if(err) throw err;
+			
+			CLIENT.cmd = function catchSpellcheck(cmd, options, callback) {
+				if(cmd == "spellcheck.check") answer = callback;
+				else clientCmd.apply(CLIENT, arguments);
+			};
+			
+			var tempMenu = document.getElementById("contextmenuTemp");
+			
+			function items() {
+				return Array.prototype.slice.call(tempMenu.getElementsByTagName("LI"), 0);
+			}
+			
+			function rightClickOnWord() {
+				while(tempMenu.firstChild) EDITOR.ctxMenu.remove(tempMenu.firstChild);
+				spellcheckWordOnCaret(file, {}, file.createCaret(1), {id: "editorCanvas"});
+				EDITOR.ctxMenu.addTemp("Other item", function spellcheckTestOtherItem() {});
+			}
+			
+			function positionOfOtherItem() {
+				return items().indexOf(document.getElementById("ctxMenu_spellcheckTestOtherItem"));
+			}
+			
+			rightClickOnWord();
+			var positionBefore = positionOfOtherItem();
+			answer(null, {word: "abcd", correct: false, suggestion: "abed"});
+			var positionAfterSuggestion = positionOfOtherItem();
+			var suggestion = document.getElementById("ctxMenu_insertSpellSuggestion");
+			
+			rightClickOnWord();
+			answer(null, {word: "abcd", correct: true, suggestion: null});
+			var positionWithoutSuggestion = positionOfOtherItem();
+			
+			// An answer that arrives after the menu was closed should not add anything
+			rightClickOnWord();
+			while(tempMenu.firstChild) EDITOR.ctxMenu.remove(tempMenu.firstChild);
+			answer(null, {word: "abcd", correct: false, suggestion: "abed"});
+			var itemsInClosedMenu = items().length;
+			while(tempMenu.firstChild) EDITOR.ctxMenu.remove(tempMenu.firstChild);
+			
+			CLIENT.cmd = clientCmd;
+			EDITOR.closeFile(file.path, true);
+			
+			if(!suggestion) throw new Error("The suggestion is not in the menu");
+			if(positionAfterSuggestion != positionBefore) throw new Error("The suggestion moved the other item from " + positionBefore + " to " + positionAfterSuggestion);
+			if(positionWithoutSuggestion != positionBefore) throw new Error("The other item moved from " + positionBefore + " to " + positionWithoutSuggestion + " when there was no suggestion");
+			if(itemsInClosedMenu != 0) throw new Error("The suggestion was added to a closed menu");
+			
+			callback(true);
+		});
+	});
+	
+	// TEST-CODE-END
 	
 })();

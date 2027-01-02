@@ -1486,6 +1486,10 @@ div.gotoFile li:hover {
 	outline: none;
 }
 
+.contextmenu li.item.disabled {
+	opacity: 0.5;
+}
+
 .contextmenu li .bullet {
 	display: inline-block;
 	vertical-align: middle;
