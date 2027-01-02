@@ -6,15 +6,11 @@
 	node headless-client/run-repros.js find- jsx          # Only those with "find-" or "jsx" in the name
 	node headless-client/run-repros.js --verbose jsx      # Also print the output of the scripts
 
-	A script for a bug that has not been fixed has this line, with a part of the message it fails with:
-		# Reproduced when: display: row 4
+	BUG       the bug is still there
+	FIXED     it is not, so the script (and the entry in todo/bugs.txt) can be removed
+	BROKEN    something else failed, so we don't know. See the end of the description in script.js
 
-	Results:
-		BUG       it fails in the way it says: the bug is still there
-		PASSED    no failure: the bug is fixed (or the script no longer finds it)
-		OTHER     it fails, but not with that message: look at it
-
-	Exit code 1 if there is an OTHER, or a script without "Reproduced when" that fails.
+	Exit code 1 if something is BROKEN
 
 */
 
@@ -24,48 +20,41 @@ var child_process = require("child_process");
 
 var REPRO_DIR = path.join(__dirname, "repro");
 var MAX_PARALLEL = Math.max(1, Math.min(4, require("os").cpus().length - 1));
+var RESULTS = {0: "FIXED", 3: "BUG"}; // Exit codes of drive.js
 
 var args = process.argv.slice(2);
-var verbose = args.indexOf("--verbose") != -1;
+var isVerbose = args.indexOf("--verbose") != -1;
 var filters = args.filter(function isFilter(arg) { return arg.indexOf("--") != 0; });
-
-var scripts = fs.readdirSync(REPRO_DIR).filter(function isWanted(name) {
+var names = fs.readdirSync(REPRO_DIR).filter(function isWanted(name) {
 	return /\.txt$/.test(name) && (filters.length == 0 || filters.some(function matches(filter) { return name.indexOf(filter) != -1; }));
 }).sort();
-
-var results = [];
+var counts = {BUG: 0, FIXED: 0, BROKEN: 0};
 var running = 0;
-var next = 0;
 
 function runNext() {
-	if(next >= scripts.length) {
-		if(running == 0) summary();
+	if(names.length == 0) {
+		if(running == 0) finish();
 		return;
 	}
-	var name = scripts[next++];
-	var source = fs.readFileSync(path.join(REPRO_DIR, name), "utf8");
-	var header = source.match(/^# Reproduced when: (.*)$/m);
-	var expected = header && header[1].trim();
+	var name = names.shift();
 	running++;
 	child_process.execFile(process.execPath, [path.join(__dirname, "drive.js"), path.join(REPRO_DIR, name)], {maxBuffer: 50 * 1024 * 1024}, function finished(err, stdout, stderr) {
-		var output = stdout + stderr;
-		var result = "PASSED";
-		if(err) result = expected && output.indexOf(expected) != -1 ? "BUG" : "OTHER";
-		results.push({name: name, result: result});
-		var failure = output.slice(Math.max(0, output.indexOf("FAILED"))).split("\n").slice(0, 3).join(" | ").slice(0, 250);
-		process.stdout.write(result + (result == "BUG" ? "   " : result == "OTHER" ? " " : "") + "  " + name + (result == "OTHER" ? "  " + failure : "") + "\n");
-		if(verbose) process.stdout.write(output + "\n");
+		var result = RESULTS[err ? err.code : 0] || "BROKEN";
+		counts[result]++;
+		var output = (stdout + stderr).trim();
+		print((result + "      ").slice(0, 8) + name + (isVerbose || result == "BROKEN" ? "\n          " + output.split("\n").slice(0, isVerbose ? undefined : 5).join("\n          ") : ""));
 		running--;
 		runNext();
 	});
 }
 
-function summary() {
-	["BUG", "PASSED", "OTHER"].forEach(function count(result) {
-		process.stdout.write(result + ": " + results.filter(function same(r) { return r.result == result; }).length + "  ");
-	});
-	process.stdout.write("\n");
-	process.exit(results.some(function isOther(r) { return r.result == "OTHER"; }) ? 1 : 0);
+function finish() {
+	print("\nBUG: " + counts.BUG + "  FIXED: " + counts.FIXED + "  BROKEN: " + counts.BROKEN);
+	process.exit(counts.BROKEN > 0 ? 1 : 0);
+}
+
+function print(text) {
+	process.stdout.write(text + "\n");
 }
 
 for (var i=0; i<MAX_PARALLEL; i++) runNext();

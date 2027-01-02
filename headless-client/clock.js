@@ -1,74 +1,75 @@
 /*
 
-	A virtual clock: setTimeout, setInterval and Date of an editor that only move when advance() is called.
-	This makes runs repeatable: the same actions give the same result every time.
+	The clock of a session (see session.js): setTimeout, setInterval and Date, for the editors, the server, the disk and
+	the network. Time only passes when session.js says so, which makes runs repeatable.
 
 */
 
 var START_TIME = 1700000000000;
 
-module.exports = function createClock(onError) {
-	// onError(err) is called when a timer callback throws (like in a browser, the other timers keep running)
+module.exports = function createClock() {
 	var time = START_TIME;
-	var timers = [];
+	var timers = []; // {id, fun, args, time, interval}
 	var idCounter = 0;
 
-	function add(fun, delay, args, repeat) {
-		if(typeof fun != "function") throw new Error("Timer callback is not a function: " + fun);
+	function add(fun, delay, args, isInterval) {
+		if(typeof fun != "function") throw new TypeError("Timer callback is not a function: " + fun);
 		delay = Math.max(1, Number(delay) || 0);
-		var timer = {id: ++idCounter, fun: fun, args: args, time: time + delay, interval: repeat ? delay : 0};
+		var timer = {id: ++idCounter, fun: fun, args: args, time: time + delay, interval: isInterval ? delay : 0};
 		timers.push(timer);
 		return timer.id;
 	}
 
-	function remove(id) {
-		for (var i=0; i<timers.length; i++) {
-			if(timers[i].id === id) return timers.splice(i, 1);
-		}
-	}
-
-	function nextTimer(until) {
+	function findNext() {
 		var next = null;
 		for (var i=0; i<timers.length; i++) {
-			var timer = timers[i];
-			if(timer.time > until) continue;
-			if(next === null || timer.time < next.time || (timer.time == next.time && timer.id < next.id)) next = timer;
+			if(next === null || timers[i].time < next.time || (timers[i].time == next.time && timers[i].id < next.id)) next = timers[i];
 		}
 		return next;
+	}
+
+	function clear(id) {
+		// Node programs give the object they got from setTimeout
+		if(id && typeof id == "object") id = id.id;
+		for (var i=0; i<timers.length; i++) {
+			if(timers[i].id === id) return void timers.splice(i, 1);
+		}
 	}
 
 	return {
 		now: function now() {
 			return time;
 		},
-		advance: function advance(ms) {
-			// Runs all timers that are due within ms milliseconds, in order
-			var until = time + ms;
-			var timer;
-			var count = 0;
-			while((timer = nextTimer(until)) !== null) {
-				if(++count > 100000) throw new Error("More than 100000 timers ran while advancing the clock " + ms + "ms. Is there a setTimeout loop?");
-				time = timer.time;
-				if(timer.interval) timer.time += timer.interval;
-				else remove(timer.id);
-				try {
-					timer.fun.apply(null, timer.args);
-				}
-				catch(err) {
-					onError(err);
-				}
-			}
-			time = until;
+		setTimeout: function setVirtualTimeout(fun, delay) {
+			return add(fun, delay, Array.prototype.slice.call(arguments, 2), false);
 		},
-		timers: {
-			setTimeout: function setVirtualTimeout(fun, delay) {
-				return add(fun, delay, Array.prototype.slice.call(arguments, 2), false);
-			},
-			setInterval: function setVirtualInterval(fun, delay) {
-				return add(fun, delay, Array.prototype.slice.call(arguments, 2), true);
-			},
-			clearTimeout: remove,
-			clearInterval: remove
+		setInterval: function setVirtualInterval(fun, delay) {
+			return add(fun, delay, Array.prototype.slice.call(arguments, 2), true);
+		},
+		clearTimeout: clear,
+		clearInterval: clear,
+		runNextTimer: function runNextTimer(until) {
+			// Runs one timer, if there is one before until. Returns false when there isn't, and then the time is until
+			var timer = findNext();
+			if(timer === null || timer.time > until) {
+				time = Math.max(time, until);
+				return false;
+			}
+			time = Math.max(time, timer.time);
+			if(timer.interval) timer.time = time + timer.interval;
+			else clear(timer.id);
+			timer.fun.apply(null, timer.args);
+			return true;
+		},
+		makeDate: function makeDate(RealDate) {
+			// A Date for programs that use this clock
+			return class Date extends RealDate {
+				constructor() {
+					if(arguments.length == 0) super(time);
+					else super(...arguments);
+				}
+				static now() { return time; }
+			};
 		}
 	};
 };

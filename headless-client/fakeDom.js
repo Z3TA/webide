@@ -542,7 +542,9 @@ function defineTextInputProperties(el) {
 		enumerable: true
 	});
 
+	el.disabled = false;
 	if(isInput) {
+		el.checked = false; // (Not undefined, some code checks === false)
 		Object.defineProperty(el, "type", {
 			get: function () {
 				return el.hasAttribute("type") ? String(el.getAttribute("type")).toLowerCase() : "text";

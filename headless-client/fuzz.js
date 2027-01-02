@@ -1,7 +1,7 @@
 /*
 
 	Random editing by one or more clients, with random network delays, looking for errors, clients that
-	end up with different text, stale rendering and broken undo. The same seed always does the same thing.
+	end up with different text, stale rendering and broken undo (see checks.js). The same seed always does the same thing.
 
 	node headless-client/fuzz.js --profile typing --seed 1 --runs 100 --out /tmp/fuzz
 	node headless-client/fuzz.js --list
@@ -11,22 +11,18 @@
 
 */
 
-if(!process.execArgv.includes("--experimental-vm-modules")) {
-	var child_process = require('child_process');
-	var args = ["--experimental-vm-modules", "--no-warnings"].concat(process.execArgv).concat(process.argv.slice(1));
-	var result = child_process.spawnSync(process.execPath, args, {stdio: "inherit"});
-	process.exit(result.status === null ? 1 : result.status);
-}
-
 var fs = require("fs");
 var path = require("path");
-var createRunner = require("./script.js");
+var script = require("./script.js");
+var startHangDetector = require("./hangDetector.js");
 var getArg = require("../shared/getArg.js");
+
+var detector = startHangDetector();
 
 var write = process.stdout.write.bind(process.stdout);
 console.log = console.warn = console.error = function quiet() {};
 
-var FILE = "/home/ltest1/fuzz.txt";
+var FILE = "~/fuzz.txt";
 var CONTENT = "abc def\n\tindented line\n{\n\tnested {\n\t}\n}\nlast";
 
 var JAVASCRIPT = "function foo(a, b) {\n\tvar x = 1;\n\tif(x) {\n\t\tbar(\"text\");\n\t}\n}\n\nfunction bar(s) {\n\t/* comment */\n\tvar y = 2;\n}\n";
@@ -43,27 +39,28 @@ var SVG = "<svg viewBox=\"0 0 10 10\">\n\t<g fill=\"red\">\n\t\t<path d=\"M0 0\"
 */
 var PROFILES = {
 	// Only moves the caret and selects, in files with and without automatic indentation
-	selection: {clients: ["ada"], weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selection characters"], everyStep: true},
-	selectionHtml: {clients: ["ada"], file: "/home/ltest1/fuzz.htm", content: "<table>\n\t<tr>\n\t\t<td>Row1</td>\n\t\t<td>Row 2!!</td>\n\t</tr>\n</table>\n\n<p>end</p>", weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selection characters"], everyStep: true},
+	selection: {clients: ["ada"], weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selected"], everyStep: true},
+	selectionHtml: {clients: ["ada"], file: "~/fuzz.htm", content: "<table>\n\t<tr>\n\t\t<td>Row1</td>\n\t\t<td>Row 2!!</td>\n\t</tr>\n</table>\n\n<p>end</p>", weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selected"], everyStep: true},
 	// Editing code: what the parsers know about the file has to be updated correctly
-	javascript: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
-	javascriptPaste: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 5, enter: 2, drag: 4, clipboard: 6, undo: 4, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
+	javascript: {clients: ["ada"], file: "~/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	javascriptPaste: {clients: ["ada"], file: "~/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 5, enter: 2, drag: 4, clipboard: 6, undo: 4, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
 	// Large files are not parsed again after each character
-	javascriptLarge: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT + new Array(120).join("function filler() {\n\tvar x = \"some text\"; // Comment\n\treturn x + 1000000;\n}\n"), tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
-	html: {clients: ["ada"], file: "/home/ltest1/fuzz.htm", content: HTML, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
-	svg: {clients: ["ada"], file: "/home/ltest1/fuzz.svg", content: SVG, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
+	javascriptLarge: {clients: ["ada"], file: "~/fuzz.js", content: JAVASCRIPT + new Array(120).join("function filler() {\n\tvar x = \"some text\"; // Comment\n\treturn x + 1000000;\n}\n"), tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	html: {clients: ["ada"], file: "~/fuzz.htm", content: HTML, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	svg: {clients: ["ada"], file: "~/fuzz.svg", content: SVG, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
 	single: {clients: ["ada"], weights: {type: 10, enter: 3, backspace: 4, "delete": 2, arrows: 6, select: 3, click: 3, drag: 2, clipboard: 3, undo: 3}, checks: ["sane", "rendered"]},
-	singleUndo: {clients: ["ada"], weights: {type: 10, enter: 3, backspace: 4, "delete": 2, arrows: 4, select: 3, click: 3, clipboard: 3}, checks: ["sane"], final: ["check undoredo ada"]},
+	singleUndo: {clients: ["ada"], weights: {type: 10, enter: 3, backspace: 4, "delete": 2, arrows: 4, select: 3, click: 3, clipboard: 3}, checks: ["sane"], final: ["ada expect undoable"]},
 	unicode: {clients: ["ada"], unicode: true, weights: {type: 10, enter: 2, backspace: 4, "delete": 3, arrows: 6, select: 3, click: 4, clipboard: 3, undo: 2}, checks: ["sane", "rendered"]},
 	typing: {clients: ["ada", "bob"], network: true, weights: {type: 10, click: 3, arrows: 2}, checks: ["converged", "sane"]},
 	lines: {clients: ["ada", "bob"], network: true, weights: {type: 10, enter: 4, backspace: 3, "delete": 2, click: 3, arrows: 2}, checks: ["converged", "sane"]},
 	collab: {clients: ["ada", "bob"], network: true, weights: {type: 10, enter: 3, backspace: 3, "delete": 2, arrows: 3, select: 2, click: 3, drag: 2, clipboard: 3, undo: 3}, checks: ["converged", "sane", "rendered"]},
+	linesCrlf: {clients: ["ada", "bob"], network: true, content: CONTENT.replace(/\n/g, "\r\n"), weights: {type: 10, enter: 4, backspace: 3, "delete": 2, click: 3, arrows: 2}, checks: ["converged", "sane"]},
 	three: {clients: ["ada", "bob", "carl"], network: true, weights: {type: 10, enter: 2, backspace: 2, click: 3}, checks: ["converged", "sane"]},
 	// "Turns": each change is delivered before the next one, so only one client at a time changes the file
 	turns: {clients: ["ada", "bob"], weights: {type: 10, enter: 3, backspace: 3, "delete": 2, arrows: 3, click: 3}, checks: ["converged", "sane", "rendered"]},
 	turnsSelect: {clients: ["ada", "bob"], weights: {type: 10, enter: 3, backspace: 2, arrows: 3, select: 3, click: 3, drag: 3, clipboard: 4}, checks: ["converged", "sane", "rendered"]},
-	ownundoTurns: {clients: ["ada", "bob"], weights: {type: 10, enter: 2, click: 4}, checks: ["converged"], final: ["check ownundo ada \"A-Z\""]},
-	ownundo: {clients: ["ada", "bob"], network: true, weights: {type: 10, enter: 2, click: 4}, checks: ["converged"], final: ["check ownundo ada \"A-Z\""]},
+	ownundoTurns: {clients: ["ada", "bob"], weights: {type: 10, enter: 2, click: 4}, checks: ["converged"], final: ["ada expect ownundoable A-Z"]},
+	ownundo: {clients: ["ada", "bob"], network: true, weights: {type: 10, enter: 2, click: 4}, checks: ["converged"], final: ["ada expect ownundoable A-Z"]},
 	undoInSync: {clients: ["ada", "bob"], weights: {type: 10, enter: 2, backspace: 2, click: 3, undo: 5}, checks: ["converged", "sane"]},
 	join: {clients: ["ada", "bob"], join: true, weights: {type: 10, enter: 2, backspace: 2, click: 3}, checks: ["converged", "sane"]},
 	reconnect: {clients: ["ada", "bob"], disconnect: true, weights: {type: 10, enter: 2, backspace: 2, click: 3}, checks: ["converged", "sane"]}
@@ -131,7 +128,7 @@ function generate(profileName, seed) {
 	}
 
 	var steps = 8 + random.int(40);
-	if(profile.network) body.push("net manual");
+	if(profile.network) body.push("net hold");
 	var joined = false;
 	for (var step=0; step<steps; step++) {
 		var client = random.pick(clients);
@@ -140,66 +137,73 @@ function generate(profileName, seed) {
 
 		if(profile.join && !joined && random() < 0.08) {
 			joined = true;
-			body.push("join carl", "dismiss", "carl open " + FILE, "check converged");
+			body.push("auto", "join carl", "dismiss", "carl open " + FILE, "expect converged");
 			clients.push("carl");
 		}
 		if(profile.disconnect && random() < 0.06) {
-			body.push(random.pick(clients) + " disconnect", "advance 10000", "net flush", "dismiss");
+			body.push(random.pick(clients) + " disconnect", "advance 10000", "settle", "dismiss");
 		}
-		if(profile.everyStep || random() < 0.08) {
-			profile.checks.forEach(function addCheck(check) { body.push("check " + check); });
-			if(!profile.everyStep) body.push("dismiss");
-		}
+		if(profile.everyStep || random() < 0.08) check();
 	}
-	profile.checks.forEach(function addCheck(check) { body.push("check " + check); });
+	check();
+	if(profile.network && profile.final) body.push("auto");
 	(profile.final || []).forEach(function addFinal(line) { body.push(line); });
+
+	function check() {
+		if(profile.network) body.push("auto");
+		if(!profile.everyStep) body.push("dismiss");
+		profile.checks.forEach(function addCheck(name) { body.push("expect " + name); });
+		if(profile.network) body.push("net hold");
+	}
 
 	if(profile.clients.length == 1 && !profile.join) {
 		// Written like a person would write it for one client
 		header.shift();
-		body = body.map(function removeName(line) { return line.replace(/^ada /, "").replace(/^(check undoredo) ada$/, "$1"); });
+		body = body.map(function removeName(line) { return line.replace(/^ada /, ""); });
 	}
 	return {header: header, body: body};
 }
 
 function signature(failure) {
-	var message = failure.message.split("\n")[0];
-	message = message.replace(/"(?:[^"\\]|\\.)*"/g, "S").replace(/\/home\/\S+/g, "F").replace(/\d+/g, "N").replace(/\{[\s\S]*$/, "{…}").slice(0, 160);
-	var frame = (failure.stack || "").split("\n").map(function get(line) {
-		var match = line.match(/at (\S+) \(?(client\/[^:]+)/);
+	// The same kind of failure has the same signature
+	if(/^expect /.test(failure.text)) return failure.text.split(" ").slice(0, 2).join(" ") + ": " + failure.message.split("\n")[0].split(" is ")[0].replace(/"(?:[^"\\]|\\.)*"/g, "S").replace(/\d+/g, "N").slice(0, 100);
+	var message = failure.message.split("\n")[0].replace(/"(?:[^"\\]|\\.)*"/g, "S").replace(/~\/\S+/g, "F").replace(/\d+/g, "N").replace(/\{[\s\S]*$/, "{…}").slice(0, 160);
+	var frame = (failure.stack || "").split("\n").map(function find(line) {
+		var match = line.match(/at (\S+) \(?((?:client|server)\/[^:]+)/);
 		return match ? match[1] + "@" + match[2] : null;
 	}).filter(Boolean)[0];
-	if(failure.kind == "check") return message.split(":").slice(0, /^(insane|parsed)/.test(message) ? 2 : 1).join(":").replace(/ is .*/, "");
 	return message + (frame ? " | " + frame : "");
 }
 
-function execute(script, callback) {
-	var runner = createRunner({print: function ignore() {}});
-	runner.run(script.header.concat(script.body), function done(err, failure) {
-		if(err) failure = {kind: "error", message: "fuzzer/driver problem: " + err.message, stack: err.stack, command: ""};
-		setImmediate(function next() { callback(failure); });
+function execute(commands, callback) {
+	// callback(failure) or callback(null)
+	var source = commands.header.concat(commands.body).join("\n");
+	script.run(source, {print: function ignore() {}, onBusy: detector.stillAlive, onStatement: function onStatement(statement) {
+		detector.watch(statement.text + "\n\n" + source, 20);
+	}}, function done(result) {
+		setImmediate(function next() { callback(result.status == "OK" ? null : result); });
 	});
 }
 
-function shrink(script, wanted, callback) {
+function shrink(commands, wanted, callback) {
 	// Remove chunks of commands while the same failure still happens (delta debugging)
-	var body = script.body;
+	var body = commands.body;
 	var chunk = Math.ceil(body.length / 2);
 	var index = 0;
 	var removedSomething = false;
 	var attempts = 0;
 
 	(function tryNext() {
-		if(attempts > 600) return callback({header: script.header, body: body});
+		if(attempts > 600) return callback({header: commands.header, body: body});
 		if(index >= body.length) {
-			if(chunk == 1 && !removedSomething) return callback({header: script.header, body: body});
+			if(chunk == 1 && !removedSomething) return callback({header: commands.header, body: body});
 			if(chunk > 1) chunk = Math.ceil(chunk / 2);
 			index = 0;
 			removedSomething = false;
 		}
 		var candidate = body.slice(0, index).concat(body.slice(index + chunk));
 		attempts++;
-		execute({header: script.header, body: candidate}, function ran(failure) {
+		execute({header: commands.header, body: candidate}, function ran(failure) {
 			if(failure && signature(failure) == wanted) {
 				body = candidate;
 				removedSomething = true;
@@ -237,8 +241,8 @@ function main() {
 			process.exit(0);
 		}
 		var seed = firstSeed + done++;
-		var script = generate(profileName, seed);
-		execute(script, function ran(failure) {
+		var commands = generate(profileName, seed);
+		execute(commands, function ran(failure) {
 			if(!failure) return next();
 			failed++;
 			var sig = signature(failure);
@@ -249,7 +253,7 @@ function main() {
 			var file = path.join(out, profileName + "-" + seed + ".txt");
 			found[sig] = {count: 1, file: file};
 			write("seed " + seed + ": " + sig + "\n");
-			shrink(script, sig, function shrunk(small) {
+			shrink(commands, sig, function shrunk(small) {
 				execute(small, function again(last) {
 					var comment = ["# " + profileName + " seed " + seed, "# " + sig].concat(((last || failure).message).split("\n").map(function c(l) { return "# " + l; }));
 					var stack = ((last || failure).stack || "").split("\n").filter(function inEditor(l) { return l.indexOf("client/") != -1; }).slice(0, 6).map(function c(l) { return "# " + l.trim(); });
@@ -260,10 +264,5 @@ function main() {
 		});
 	})();
 }
-
-process.on("uncaughtException", function uncaught(err) {
-	write("Uncaught in the fuzzer: " + (err && err.stack || err) + "\n");
-	process.exit(1);
-});
 
 main();
