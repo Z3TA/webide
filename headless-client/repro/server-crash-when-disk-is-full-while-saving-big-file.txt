@@ -1,0 +1,10 @@
+# The disk gets full while a big file is saved: the error handler in writeLines (server_api.js) has the wrong variable name, which crashes the user worker
+# Reproduced when: err is not defined
+backend virtual
+generate /home/ltest1/big.txt 60000 "row %d with some text\n"
+open /home/ltest1/big.txt
+press "OK"
+type "EDIT "
+disk error /home/ltest1/big.txt.tmp ENOSPC
+key ctrl+s
+advance 3000

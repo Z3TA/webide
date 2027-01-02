@@ -1,0 +1,19 @@
+# Typing in "open file" on a slow disk (eg. a network drive) starts several searches at the same time, and the file is in the list once for each of them
+# Reproduced when: gave 4 expected 1
+backend virtual
+file /home/ltest1/abc.txt "x"
+file /home/ltest1/foo/CLIENT.js "x"
+disk delay /home/ltest1/ 300
+key ctrl+p
+net latency 50
+type "C"
+advance 100
+type "L"
+advance 100
+type "I"
+advance 100
+type "E"
+advance 100
+type "N"
+advance 60000
+check js 'document.getElementById("gotoList").childNodes.length' 1

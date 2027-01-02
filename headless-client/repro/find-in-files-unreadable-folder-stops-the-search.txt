@@ -1,0 +1,9 @@
+# "Find in files" where one of the folders can't be read: the search stops with an error, and what it would find in the other folders is never shown
+# Reproduced when: expected "two.js"
+backend virtual
+file /home/ltest1/secret/one.js "var foo;"
+file /home/ltest1/sub/two.js "var bar;"
+disk error /home/ltest1/secret/ EACCES
+eval 'window.found = ""; CLIENT.on("foundInFile", function foundInFile(result) { found += result.file.replace(/.*\//, ""); }); CLIENT.cmd("findReplaceInFiles", {searchPath: "/home/ltest1/", searchString: "var", fileFilter: ".js$", searchSubfolders: true}, function() {}); 1'
+advance 3000
+check js 'found' "two.js"

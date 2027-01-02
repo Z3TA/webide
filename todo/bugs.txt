@@ -38,6 +38,47 @@ BUGS (and issues)
 
 ---
 
+"Find in files" with a regular expression that can match an empty string (x*) is an endless loop in the user worker, that fills the memory
+Repro: headless-client/repro/server-hang-when-find-in-files-regexp-matches-nothing.txt
+
+---
+
+"Find in files" with a bad regular expression: the check in findReplaceInFiles (server_api.js) tests fileFilter instead of searchString,
+so the error is thrown later, which crashes the user worker
+Repro: headless-client/repro/server-crash-when-find-in-files-regexp-is-invalid.txt
+
+---
+
+"Replace in files" with nothing in "Replace with" (to remove a text) finds the text but doesn't replace it
+Repro: headless-client/repro/replace-in-files-with-empty-text-does-nothing.txt
+
+---
+
+"Find in files" where one of the folders can't be read: the search stops with an error, and what it would find in the other folders is never shown
+Repro: headless-client/repro/find-in-files-unreadable-folder-stops-the-search.txt
+
+---
+
+"Find in files": the last character is missing in the result when the text is on the last line of a file that does not end with a line break
+Repro: headless-client/repro/find-in-files-last-line-misses-last-character.txt
+
+---
+
+The disk gets full while a big file is saved: the error handler in writeLines (server_api.js) has the wrong variable name, which crashes the user worker
+Repro: headless-client/repro/server-crash-when-disk-is-full-while-saving-big-file.txt
+
+---
+
+Typing in "open file" on a slow disk (eg. a network drive) starts several searches at the same time, and the file is in the list once for each of them
+Repro: headless-client/repro/goto-file-slow-disk-lists-the-same-file-many-times.txt
+
+---
+
+Find only searches the part of a big file that is loaded in the editor: it says there is no match, without a word about the rest of the file
+Repro: headless-client/repro/find-does-not-search-whole-big-file.txt
+
+---
+
 When opening a new terminal you can no longer click on file tabs,
 you must first click on the new terminal tab, after that it works to click on other tabs...
 

@@ -1,0 +1,11 @@
+# "Find in files" with a regular expression that can match an empty string (x*) is an endless loop in the user worker, that fills the memory
+# Reproduced when: HANG: the editor was still busy
+backend virtual
+file /home/ltest1/one.js "var foo;"
+file /home/ltest1/a.js ""
+open /home/ltest1/a.js
+key ctrl+shift+f
+fill inputFindInFiles "x*"
+eval 'document.getElementById("regexOptionInFiles").checked = true; 1'
+press "Search in files"
+advance 3000

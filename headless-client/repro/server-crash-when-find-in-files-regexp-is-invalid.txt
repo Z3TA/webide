@@ -1,0 +1,7 @@
+# "Find in files" with a bad regular expression: the check in findReplaceInFiles (server_api.js) tests fileFilter instead of searchString,
+# so the error is thrown later, which crashes the user worker
+# Reproduced when: The user worker process crashed: SyntaxError: Invalid regular expression
+backend virtual
+file /home/ltest1/one.js "var foo;"
+eval 'CLIENT.cmd("findReplaceInFiles", {searchPath: "/home/ltest1/", searchString: "foo(", fileFilter: ".js$"}, function(err, resp) { window.answer = err ? err.message : resp; }); 1'
+advance 3000
