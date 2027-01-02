@@ -13,6 +13,10 @@
 	delivers when told to. With session.auto = true (default) each action is followed by settle(), which
 	delivers everything and advances the clock. With auto = false messages stay queued until deliver()/flush().
 
+	With {backend: {isVirtual: true}} the commands are run by the real server/user_worker.js, inside this process with a
+	virtual disk (see virtualBackend.js). With {backend: {heapMb: 200}} it's a process of its own (see realBackend.js), and
+	settle() then also waits for it to answer, in real time.
+
 */
 
 var path = require("path");
@@ -21,6 +25,8 @@ var fs = require("fs");
 var createEditor = require("./editorVm.js");
 var createFakeServer = require("./fakeServer.js");
 var createClock = require("./clock.js");
+var createRealBackend = require("./realBackend.js");
+var createVirtualBackend = require("./virtualBackend.js");
 var screen = require("./screen.js");
 
 var ROOT = path.join(__dirname, "..");
@@ -66,13 +72,22 @@ function createSession(options, callback) {
 
 	var clients = {};
 	var order = [];
-	var server = createFakeServer({files: options.files});
+	var latency = 0;
 	var clock = createClock(function timerError(err) {
 		session.errors.push({client: null, where: "timer", message: String(err && err.message || err), stack: String(err && err.stack || "")});
 	});
 
+	var backend = null;
+	if(options.backend) backend = options.backend.isVirtual ? createVirtualBackend({files: options.files, clock: clock}) : createRealBackend({files: options.files, heapMb: options.backend.heapMb});
+	var server = createFakeServer({files: options.files, now: function now() { return clock.now(); }, backend: backend});
+	var realBackend = backend && !backend.isVirtual ? backend : null;
+
 	var session = {
-		auto: true,
+		auto: true, // false: messages are delivered by hand, or after the latency while the clock advances
+		setLatency: function setLatency(ms) {
+			latency = ms;
+			session.auto = ms == 0;
+		},
 		server: server,
 		clock: clock,
 		errors: [], // {client, where, message, stack}
@@ -85,12 +100,21 @@ function createSession(options, callback) {
 			return order.map(function get(name) { return clients[name]; });
 		},
 		addClient: addClient,
+		reloadClient: reloadClient,
+		waitForBackend: waitForBackend,
 		deliver: deliver,
 		flush: flush,
 		settle: settle,
 		pending: pending,
 		advance: function advance(ms) {
-			clock.advance(ms);
+			if(!latency && (!backend || !session.auto)) return clock.advance(ms);
+			// The real backend doesn't know about the virtual clock. Let it answer in between, or it would look very slow
+			var step = latency ? 10 : 50;
+			for (var left=ms; left>0; left-=step) {
+				clock.advance(Math.min(step, left));
+				if(latency) deliverOld();
+				else flush();
+			}
 		}
 	};
 
@@ -102,7 +126,7 @@ function createSession(options, callback) {
 		addClient(names[index++], addNext);
 	})();
 
-	function addClient(name, ready) {
+	function addClient(name, ready, localStorage) {
 		// A new editor that logs in to the same account (like opening another browser tab)
 		if(clients[name]) throw new Error("There is already a client named " + name);
 
@@ -115,6 +139,7 @@ function createSession(options, callback) {
 		function guard(where, fun) {
 			if(typeof fun != "function") return fun;
 			return function guarded() {
+				if(client.closed) return; // The page is gone, and its timers too
 				try {
 					return fun.apply(this, arguments);
 				}
@@ -135,6 +160,7 @@ function createSession(options, callback) {
 		var editor = createEditor({
 			queryString: "user=ltest1&pw=123" + (options.query ? "&" + options.query : ""),
 			deviceAlias: name,
+			localStorage: localStorage,
 			skipModules: !options.modules,
 			console: {log: logger("log"), warn: logger("warn"), error: logger("error"), time: function time() {}, timeEnd: function timeEnd() {}},
 			timers: {
@@ -218,20 +244,62 @@ function createSession(options, callback) {
 		var events = client.editor.globalEvents;
 
 		function fire(type, event) {
+			// Calls the listeners of the element (event.target) and its parents, then those of the window
 			var prevented = false;
+			var stopped = false;
 			event.type = type;
 			event.preventDefault = function preventDefault() { prevented = true; };
-			event.stopPropagation = function stopPropagation() {};
-			var listeners = (events[type] || []).slice();
-			for (var i=0; i<listeners.length; i++) {
+			event.stopPropagation = event.stopImmediatePropagation = function stopPropagation() { stopped = true; };
+
+			function call(fun, element) {
 				try {
-					if(listeners[i](event) === false) prevented = true;
+					if(fun.call(element, event) === false) prevented = true;
 				}
 				catch(err) {
 					report(type, err);
 				}
 			}
+
+			// (The canvas has no listeners for these events)
+			for (var el = event.target; el && el !== EDITOR.canvas && !stopped; el = el.parentNode) {
+				(el.eventListeners && el.eventListeners[type] || []).slice().forEach(function callListener(fun) { call(fun, el); });
+				if(typeof el["on" + type] == "function") call(el["on" + type], el);
+			}
+			if(!stopped) (events[type] || []).slice().forEach(function callGlobal(fun) { call(fun, context); });
 			return !prevented;
+		}
+
+		function isTextInput(el) {
+			return !!el && (el.tagName == "TEXTAREA" || el.tagName == "INPUT" && ["button", "submit", "checkbox", "radio", "file"].indexOf(el.type) == -1);
+		}
+
+		function focusedElement() {
+			// Keys go to the input field that has the focus. The editor might think that it has the focus at the same time (that is a bug)
+			var el = context.document.activeElement;
+			if(isTextInput(el) && client.editor.globalElements.body.contains(el) || isTextInput(el) && isShown(el)) return el;
+			return EDITOR.input ? EDITOR.canvas : el || EDITOR.canvas;
+		}
+
+		function isShown(el) {
+			// The regions (header, footer, etc) are not attached to the body in the fake DOM
+			var elements = client.editor.globalElements;
+			for (var parent = el; parent; parent = parent.parentNode) {
+				if(parent.style && parent.style.display == "none") return false;
+				if([elements.header, elements.leftColumn, elements.rightColumn, elements.footer, elements.body, elements.content].indexOf(parent) != -1) return true;
+			}
+			return false;
+		}
+
+		function editInput(el, char, key) {
+			// What the browser does with a key in an input field
+			var start = el.selectionStart;
+			var end = el.selectionEnd;
+			var value = el.value;
+			if(key == "backspace" && start == end) start = Math.max(0, start-1);
+			if(key == "delete" && start == end) end++;
+			el.value = value.slice(0, start) + (char || "") + value.slice(end);
+			el.selectionStart = el.selectionEnd = start + (char || "").length;
+			fire("input", {target: el, data: char || null, inputType: key == "backspace" ? "deleteContentBackward" : key == "delete" ? "deleteContentForward" : "insertText"});
 		}
 
 		function action(description, fun) {
@@ -250,7 +318,7 @@ function createSession(options, callback) {
 		function keyEvent(key, charCode, keyCode) {
 			return {
 				charCode: charCode, keyCode: keyCode, which: keyCode || charCode, ctrlKey: key.ctrlKey, shiftKey: key.shiftKey,
-				altKey: key.altKey, metaKey: key.metaKey, target: EDITOR.input ? EDITOR.canvas : context.document.activeElement || EDITOR.canvas
+				altKey: key.altKey, metaKey: key.metaKey, target: focusedElement()
 			};
 		}
 
@@ -288,13 +356,15 @@ function createSession(options, callback) {
 		}
 
 		function focusEditor() {
+			// An input field loses the focus when something else is clicked
+			if(isTextInput(context.document.activeElement)) context.document.activeElement = EDITOR.canvas;
 			// A dialog has the focus until it's closed
 			if(EDITOR.openDialogs.length == 0) EDITOR.input = true;
 		}
 
 		client.open = function open(filePath, content) {
 			return action(["open", filePath, content], function openFile() {
-				if(content !== undefined) server.files[filePath] = content;
+				if(content !== undefined) server.writeFile(filePath, content);
 				var done = false;
 				EDITOR.openFile(filePath, undefined, function opened(err) {
 					if(err) report("open " + filePath, err);
@@ -314,7 +384,10 @@ function createSession(options, callback) {
 					if(char == "\t") return pressKey(parseKey("tab"));
 					var code = char.charCodeAt(0);
 					var key = {ctrlKey: false, shiftKey: char != char.toLowerCase(), altKey: false, metaKey: false};
-					fire("keypress", keyEvent(key, code, 0));
+					var event = keyEvent(key, code, 0);
+					if(fire("keypress", event) && isTextInput(event.target)) editInput(event.target, char);
+					// Listeners for keyup look at the value, eg. to start searching
+					if(isTextInput(event.target)) fire("keyup", keyEvent(key, 0, char.toUpperCase().charCodeAt(0)));
 				});
 			});
 		};
@@ -331,8 +404,14 @@ function createSession(options, callback) {
 		function pressKey(key) {
 			pressModifiers(key, "keydown");
 			var target = key.ctrlKey || key.metaKey || key.altKey;
+			var focused = focusedElement();
 			var allowDefault = fire("keydown", keyEvent(key, 0, key.keyCode));
-			if(allowDefault && key.printable && !target) fire("keypress", keyEvent(key, key.charCode, 0));
+			if(allowDefault && key.printable && !target) {
+				var typed = fire("keypress", keyEvent(key, key.charCode, 0));
+				if(typed && key.keyCode == 13 && isTextInput(focused) && focused.tagName == "INPUT") submitForm(focused);
+				if(typed && isTextInput(focused) && (key.keyCode != 13 || focused.tagName == "TEXTAREA")) editInput(focused, key.keyCode == 13 ? "\n" : String.fromCharCode(key.charCode));
+			}
+			else if(allowDefault && !target && isTextInput(focused) && (key.keyCode == 8 || key.keyCode == 46)) editInput(focused, "", key.keyCode == 8 ? "backspace" : "delete");
 			fire("keyup", keyEvent(key, 0, key.keyCode));
 			MODIFIER_KEYS.forEach(function release(modifier) {
 				if(key[modifier[0]]) fire("keyup", keyEvent({ctrlKey: false, shiftKey: false, altKey: false, metaKey: false}, 0, modifier[1]));
@@ -394,21 +473,63 @@ function createSession(options, callback) {
 			});
 		};
 
+		client.wheel = function wheel(steps) {
+			// Mouse wheel over the text. Positive: down
+			return action(["wheel", steps], function turnWheel() {
+				var pos = {x: 300, y: 200};
+				for (var i=0; i<Math.abs(steps); i++) {
+					var event = mouseEvent(pos.x, pos.y, 0, {});
+					event.deltaY = steps > 0 ? 53 : -53;
+					event.wheelDelta = event.wheelDeltaY = -event.deltaY;
+					event.wheelDeltaX = event.deltaX = 0;
+					event.detail = 0;
+					fire("mousewheel", event);
+					clock.advance(100);
+				}
+			});
+		};
+
+		client.scroll = function scroll(row, col) {
+			// Scrolls so that row and col is in the upper left corner
+			return action(["scroll", row, col], function scrollTo() {
+				EDITOR.currentFile.scrollTo(col, row);
+				EDITOR.renderNeeded();
+			});
+		};
+
+		client.resize = function resize(width, height) {
+			return action(["resize", width, height], function resizeWindow() {
+				context.window.innerWidth = context.innerWidth = width;
+				context.window.innerHeight = context.innerHeight = height;
+				fire("resize", {});
+				clock.advance(1000);
+			});
+		};
+
 		client.dialogs = function dialogs() {
 			return EDITOR.openDialogs;
 		};
 
+		function submitForm(el) {
+			// What the browser does when a submit button is clicked, or enter is pressed in an input field
+			for (var form = el.parentNode; form; form = form.parentNode) {
+				if(form.tagName == "FORM") return fire("submit", {target: form});
+			}
+		}
+
 		function clickElement(el) {
-			var event = {type: "click", target: el, button: 0, screenX: 1, screenY: 1, preventDefault: function preventDefault() {}, stopPropagation: function stopPropagation() {}};
+			var prevented = false;
+			var event = {type: "click", target: el, button: 0, screenX: 1, screenY: 1, preventDefault: function preventDefault() { prevented = true; }, stopPropagation: function stopPropagation() {}};
 			var listeners = (el.eventListeners && el.eventListeners.click || []).slice();
 			listeners.forEach(function call(fun) {
 				try { fun.call(el, event); }
 				catch(err) { report("click " + screen.label(el), err); }
 			});
 			if(typeof el.onclick == "function") {
-				try { el.onclick(event); }
+				try { if(el.onclick(event) === false) prevented = true; }
 				catch(err) { report("click " + screen.label(el), err); }
 			}
+			if(!prevented && el.type == "submit") submitForm(el);
 		}
 
 		client.press = function press(text) {
@@ -418,7 +539,7 @@ function createSession(options, callback) {
 				var elements = client.editor.globalElements;
 				roots = roots.concat([elements.header, elements.leftColumn, elements.rightColumn, elements.footer, elements.body]);
 				for (var i=0; i<roots.length; i++) {
-					var found = screen.findAll(roots[i], function match(el) { return screen.isClickable(el) && screen.label(el) == text; }, []);
+					var found = screen.findAll(roots[i], function match(el) { return screen.isClickable(el) && (screen.label(el) == text || screen.ownText(el) == text); }, []);
 					if(found.length) {
 						clickElement(found[0]);
 						clock.advance(200);
@@ -427,6 +548,17 @@ function createSession(options, callback) {
 				}
 				throw new Error("Nothing to press with the label " + JSON.stringify(text));
 			});
+		};
+
+		client.menuEntries = function menuEntries() {
+			// The labels of all entries in the window menu, also in menus that are not open
+			var labels = [];
+			(function search(el) {
+				if(el.nodeType != 1) return;
+				if(el.tagName == "A" && screen.label(el)) labels.push(screen.label(el));
+				(el.childNodes || []).forEach(search);
+			})(client.editor.globalElements.header);
+			return labels;
 		};
 
 		client.menu = function menu(text) {
@@ -442,10 +574,11 @@ function createSession(options, callback) {
 					}
 					(el.childNodes || []).forEach(search);
 				})(client.editor.globalElements.header);
-				if(!found) throw new Error("No window menu entry " + JSON.stringify(text));
+				if(!found) throw new Error("No window menu entry " + JSON.stringify(text) + ", there are: " + client.menuEntries().join(", "));
 				clickElement(found);
 				clock.advance(200);
-				focusEditor();
+				// (What was opened might have taken the focus, eg. "Save as")
+				if(!isTextInput(context.document.activeElement)) focusEditor();
 			});
 		};
 
@@ -460,10 +593,35 @@ function createSession(options, callback) {
 					}, []);
 					if(found.length) {
 						found[0].value = value;
+						fire("input", {target: found[0], data: null, inputType: "insertFromPaste"});
+						fire("change", {target: found[0]});
 						return true;
 					}
 				}
 				throw new Error("No input with id or class " + selector);
+			});
+		};
+
+		function findInput(selector) {
+			var elements = client.editor.globalElements;
+			var roots = EDITOR.openDialogs.map(function div(dialog) { return dialog.div; }).concat([elements.header, elements.leftColumn, elements.rightColumn, elements.footer, elements.body]);
+			for (var i=0; i<roots.length; i++) {
+				var found = screen.findAll(roots[i], function match(el) {
+					return (el.tagName == "INPUT" || el.tagName == "TEXTAREA") && (el.getAttribute("id") == selector || el.className.split(" ").indexOf(selector) != -1);
+				}, []);
+				if(found.length) return found[0];
+			}
+			throw new Error("No input with id or class " + selector);
+		}
+
+		client.focus = function focus(selector) {
+			// Clicks in an input field: what is typed after this goes there, until something else is clicked
+			return action(["focus", selector], function focusInput() {
+				var el = findInput(selector);
+				context.document.activeElement = el;
+				EDITOR.input = false;
+				if(typeof el.onfocus == "function") el.onfocus({type: "focus", target: el});
+				(el.eventListeners.focus || []).slice().forEach(function call(fun) { fun.call(el, {type: "focus", target: el}); });
 			});
 		};
 
@@ -508,6 +666,43 @@ function createSession(options, callback) {
 		};
 	}
 
+	function reloadClient(name, ready) {
+		// Like F5 in the browser: a new editor that logs in again. localStorage and what is saved on the server is kept
+		var client = clients[name];
+		session.trace.push({client: name, action: ["reload"]});
+		["beforeunload", "unload"].forEach(function leavePage(type) {
+			(client.editor.globalEvents[type] || []).slice().forEach(function call(fun) {
+				try { fun({type: type}); }
+				catch(err) { session.errors.push({client: name, where: type, message: String(err && err.message || err), stack: String(err && err.stack || "")}); }
+			});
+		});
+		flush();
+		client.closed = true;
+		client.connections.forEach(function close(conn) {
+			conn.socket.onclose = null;
+			if(conn.socket.readyState != 3) server.disconnect(conn);
+		});
+		delete clients[name];
+		order.splice(order.indexOf(name), 1);
+		addClient(name, ready, client.context.localStorage.items);
+	}
+
+	function backendCrashed(err) {
+		session.errors.push({client: null, where: "backend", message: err.message, stack: ""});
+	}
+
+	function waitForBackend(ms) {
+		// Lets the real backend work for some time (real time, not the virtual clock), eg. for output from a process
+		if(!realBackend) throw new Error("There is nothing to wait for without \"backend real\"");
+		var until = Date.now() + ms;
+		while(Date.now() < until) {
+			realBackend.wait(Math.max(1, Math.min(100, until - Date.now())));
+			if(session.onBusy) session.onBusy();
+			flush();
+			clock.advance(20);
+		}
+	}
+
 	function connectionsOf(name) {
 		var list = name ? [clients[name]] : session.clients();
 		var all = [];
@@ -537,15 +732,57 @@ function createSession(options, callback) {
 		return delivered;
 	}
 
+	function deliverOld() {
+		// Delivers the messages that have been on their way for as long as the latency
+		connectionsOf().forEach(function each(entry) {
+			while(server.deliverToServer(entry.conn, latency)) {}
+			if(realBackend) waitForAnswers();
+			else server.receiveFromBackend(backendCrashed);
+			while(server.deliverToClient(entry.conn, deliverError(entry.client), latency)) {}
+		});
+	}
+
+	function waitForAnswers() {
+		// What the real backend needs is not part of the latency (except for commands that take long)
+		var until = Date.now() + 1000;
+		server.receiveFromBackend(backendCrashed);
+		while(realBackend.pending().length > 0 && Date.now() < until) {
+			realBackend.wait(100);
+			server.receiveFromBackend(backendCrashed);
+			if(session.onBusy) session.onBusy();
+		}
+		realBackend.forgetPending(); // Slow commands are still answered later
+	}
+
 	function flush() {
 		// Delivers everything, including the messages sent while delivering
+		var started = Date.now();
+		var diskWaits = 0;
+		var maxWait = options.backend && options.backend.maxWait || 10000;
 		for (var round=0; round<10000; round++) {
 			var delivered = 0;
 			connectionsOf().forEach(function each(entry) {
 				if(server.deliverToServer(entry.conn)) delivered++;
 				if(server.deliverToClient(entry.conn, deliverError(entry.client))) delivered++;
 			});
-			if(delivered == 0) return;
+			delivered += server.receiveFromBackend(backendCrashed);
+			if(delivered == 0) {
+				if(!backend || backend.pending().length == 0) return;
+				if(backend.isVirtual) {
+					// The disk needs some time, except when the script wants to do something while it's slow
+					if(backend.disk.hasDelays() || ++diskWaits > 500) return;
+					clock.advance(1);
+					continue;
+				}
+				if(Date.now() - started > maxWait) {
+					session.errors.push({client: null, where: "backend", message: "The user worker did not answer within " + maxWait + " ms: " + backend.pending().join(", "), stack: ""});
+					backend.forgetPending();
+					return;
+				}
+				round = 0;
+				realBackend.wait(100);
+				if(session.onBusy) session.onBusy();
+			}
 		}
 		throw new Error("The network did not become quiet. Are the clients sending messages back and forth forever?");
 	}

@@ -29,11 +29,29 @@ console.log = console.warn = console.error = function quiet() {};
 var FILE = "/home/ltest1/fuzz.txt";
 var CONTENT = "abc def\n\tindented line\n{\n\tnested {\n\t}\n}\nlast";
 
+var JAVASCRIPT = "function foo(a, b) {\n\tvar x = 1;\n\tif(x) {\n\t\tbar(\"text\");\n\t}\n}\n\nfunction bar(s) {\n\t/* comment */\n\tvar y = 2;\n}\n";
+var JAVASCRIPT_TOKENS = ["{", "}", "(", ")", "\"", "'", "/*", "*/", "//", "a", "xyz", " ", "var z = 3;", "function inner() {", "=", "[", "]", ";", "if(q) "];
+var HTML = "<html>\n<body>\n\t<div class=\"a\">\n\t\t<p>Hello</p>\n\t</div>\n\t<script>\n\t\tfunction foo() {\n\t\t\treturn 1;\n\t\t}\n\t</script>\n</body>\n</html>\n";
+var HTML_TOKENS = ["<", ">", "/", "<div>", "</div>", "<!--", "-->", "\"", "a", "text", " ", "=", "<br>", "&"];
+var SVG = "<svg viewBox=\"0 0 10 10\">\n\t<g fill=\"red\">\n\t\t<path d=\"M0 0\"/>\n\t\t<text>abc</text>\n\t</g>\n</svg>\n";
+
 /*
 	Each client types characters of its own, so that we can tell who wrote what.
 	weights: how often an action is picked
+	everyStep: run the checks after each action, so that the failure is where it happens
+	file, content, tokens: another file than FILE, and what to type in it
 */
 var PROFILES = {
+	// Only moves the caret and selects, in files with and without automatic indentation
+	selection: {clients: ["ada"], weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selection characters"], everyStep: true},
+	selectionHtml: {clients: ["ada"], file: "/home/ltest1/fuzz.htm", content: "<table>\n\t<tr>\n\t\t<td>Row1</td>\n\t\t<td>Row 2!!</td>\n\t</tr>\n</table>\n\n<p>end</p>", weights: {arrows: 6, select: 10, click: 4, shiftClick: 4, drag: 3}, checks: ["sane", "selection characters"], everyStep: true},
+	// Editing code: what the parsers know about the file has to be updated correctly
+	javascript: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	javascriptPaste: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT, tokens: JAVASCRIPT_TOKENS, weights: {type: 5, enter: 2, drag: 4, clipboard: 6, undo: 4, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
+	// Large files are not parsed again after each character
+	javascriptLarge: {clients: ["ada"], file: "/home/ltest1/fuzz.js", content: JAVASCRIPT + new Array(120).join("function filler() {\n\tvar x = \"some text\"; // Comment\n\treturn x + 1000000;\n}\n"), tokens: JAVASCRIPT_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	html: {clients: ["ada"], file: "/home/ltest1/fuzz.htm", content: HTML, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed"], everyStep: true},
+	svg: {clients: ["ada"], file: "/home/ltest1/fuzz.svg", content: SVG, tokens: HTML_TOKENS, weights: {type: 10, enter: 4, backspace: 4, "delete": 2, arrows: 6, click: 5}, checks: ["sane", "parsed", "rendered"], everyStep: true},
 	single: {clients: ["ada"], weights: {type: 10, enter: 3, backspace: 4, "delete": 2, arrows: 6, select: 3, click: 3, drag: 2, clipboard: 3, undo: 3}, checks: ["sane", "rendered"]},
 	singleUndo: {clients: ["ada"], weights: {type: 10, enter: 3, backspace: 4, "delete": 2, arrows: 4, select: 3, click: 3, clipboard: 3}, checks: ["sane"], final: ["check undoredo ada"]},
 	unicode: {clients: ["ada"], unicode: true, weights: {type: 10, enter: 2, backspace: 4, "delete": 3, arrows: 6, select: 3, click: 4, clipboard: 3, undo: 2}, checks: ["sane", "rendered"]},
@@ -72,7 +90,8 @@ function generate(profileName, seed) {
 	var profile = PROFILES[profileName];
 	var random = randomGenerator(seed);
 	var clients = profile.clients.slice();
-	var header = ["clients " + clients.join(" "), "file " + FILE + " " + JSON.stringify(CONTENT), "open " + FILE, "dismiss"];
+	var file = profile.file || FILE;
+	var header = ["clients " + clients.join(" "), "file " + file + " " + JSON.stringify(profile.content || CONTENT), "open " + file, "dismiss"];
 	var body = [];
 	var bag = [];
 	Object.keys(profile.weights).forEach(function fill(name) {
@@ -84,6 +103,7 @@ function generate(profileName, seed) {
 	}
 
 	function text(client) {
+		if(profile.tokens) return random.pick(profile.tokens);
 		var alphabet = ALPHABETS[client] || "xyz";
 		var str = "";
 		var length = 1 + random.int(3);
@@ -103,6 +123,8 @@ function generate(profileName, seed) {
 		else if(action == "arrows") body.push(client + " key " + random.pick(["left", "right", "up", "down", "home", "end"]) + " " + (1 + random.int(3)));
 		else if(action == "select") body.push(client + " key shift+" + random.pick(["left", "right", "up", "down"]) + " " + (1 + random.int(4)));
 		else if(action == "click") body.push(client + " click " + position());
+		else if(action == "shiftClick") body.push(client + " click " + position() + " shift");
+		else if(action == "doubleClick") body.push(client + " doubleclick " + position());
 		else if(action == "drag") body.push(client + " drag " + position() + " " + position());
 		else if(action == "clipboard") body.push(client + " " + random.pick(["copy", "cut", "paste", "paste " + JSON.stringify(text(client) + "\n" + text(client))]));
 		else if(action == "undo") body.push(client + " key " + random.pick(["ctrl+z", "ctrl+z", "ctrl+y"]));
@@ -124,9 +146,9 @@ function generate(profileName, seed) {
 		if(profile.disconnect && random() < 0.06) {
 			body.push(random.pick(clients) + " disconnect", "advance 10000", "net flush", "dismiss");
 		}
-		if(random() < 0.08) {
+		if(profile.everyStep || random() < 0.08) {
 			profile.checks.forEach(function addCheck(check) { body.push("check " + check); });
-			body.push("dismiss");
+			if(!profile.everyStep) body.push("dismiss");
 		}
 	}
 	profile.checks.forEach(function addCheck(check) { body.push("check " + check); });
@@ -147,7 +169,7 @@ function signature(failure) {
 		var match = line.match(/at (\S+) \(?(client\/[^:]+)/);
 		return match ? match[1] + "@" + match[2] : null;
 	}).filter(Boolean)[0];
-	if(failure.kind == "check") return message.split(":")[0];
+	if(failure.kind == "check") return message.split(":").slice(0, /^(insane|parsed)/.test(message) ? 2 : 1).join(":").replace(/ is .*/, "");
 	return message + (frame ? " | " + frame : "");
 }
 

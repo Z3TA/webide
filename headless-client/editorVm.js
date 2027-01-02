@@ -31,6 +31,7 @@ module.exports = function createEditor(options) {
 		timers: {setTimeout, clearTimeout, setInterval, clearInterval} (default: the real ones)
 		console: {log, warn, error} used by the editor (default: prints to stdout/stderr)
 		deviceAlias: the deviceAlias cookie (default "headless", "" for none)
+		localStorage: {name: value} what the browser has saved since the last time (default: nothing)
 		skipModules: don't load ES modules (tree-sitter). Node never frees a vm context that has had a module in it
 		prepare: function(context) called after the core scripts have been loaded, before the plugins
 	*/
@@ -229,7 +230,7 @@ module.exports = function createEditor(options) {
 	// Items are kept in .items (not on the localStorage object itself) so a key can't overwrite getItem etc.
 	// Nothing is persisted between runs.
 	interfaceContext.localStorage = {
-		items: {}
+		items: options.localStorage || {}
 	};
 	interfaceContext.localStorage.getItem = function (name) {
 		//console.log("Get localStorage item=" + name);
@@ -292,7 +293,7 @@ module.exports = function createEditor(options) {
 			this.innerWidth = width;
 		},
 		console: hostConsole,
-		WebSocket: WebSocket,
+		WebSocket: typeof WebSocket == "undefined" ? undefined : WebSocket, // Not in Node 18
 		// Like in Chrome: performance.now() for timing and performance.memory for the heap size (used by client/tests/performance.js)
 		performance: {
 			now: function now() { return performance.now(); },
@@ -511,6 +512,12 @@ module.exports = function createEditor(options) {
 		{path: "client/ImageFile.js"},
 		{path: "client/EDITOR.js"}
 	];
+	// (settings_overload.js is left out: it measures fonts, which the fake canvas doesn't have)
+	// These have the async attribute in index.htm, so they can also be used by the editor
+	var asyncFiles = [
+		{path: "client/WysiwygEditor.js"},
+		{path: "client/component/folderPicker.js"}
+	];
 
 
 	// Find core plugins
@@ -533,13 +540,14 @@ module.exports = function createEditor(options) {
 
 	var includes = [];
 
-	includes = includes.concat(coreFiles, corePlugins);
+	includes = includes.concat(coreFiles, corePlugins, asyncFiles);
 
 	var lines = 0;
 
 	coreFiles.forEach(loadScript);
 	if(options.prepare) options.prepare(interfaceContext);
 	corePlugins.forEach(loadScript);
+	asyncFiles.forEach(loadScript);
 
 
 	return {

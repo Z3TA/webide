@@ -9,6 +9,9 @@
 
 	login, join, leave and echo work like in server/server.js. Files and storage are kept in memory.
 
+	With options.backend (see virtualBackend.js and realBackend.js) all other commands are run by the real server/user_worker.js.
+	The commands here are simpler, and only what most editor bugs need.
+
 */
 
 var crypto = require("crypto");
@@ -29,6 +32,9 @@ module.exports = function createFakeServer(options) {
 	var connectionIdCounter = 0;
 	var echoCounter = 1;
 	var unknownCommands = [];
+	var messageLog = []; // What has been sent between the editors and the server, for finding out what went wrong
+	var backend = options.backend || null;
+	var now = options.now || Date.now; // For messages that are delivered after some time
 
 	if(options.files) Object.keys(options.files).forEach(function addFile(path) {
 		files[path] = options.files[path];
@@ -49,7 +55,14 @@ module.exports = function createFakeServer(options) {
 	}
 
 	function send(conn, obj) {
-		conn.toClient.push(JSON.stringify(obj));
+		var message = JSON.stringify(obj);
+		logMessage(conn, "<=", message);
+		conn.toClient.push({data: message, time: now()});
+	}
+
+	function logMessage(conn, arrow, message) {
+		messageLog.push({cId: conn.cId, text: arrow + " " + message});
+		if(messageLog.length > 5000) messageLog.shift();
 	}
 
 	function sendToAll(obj) {
@@ -84,9 +97,6 @@ module.exports = function createFakeServer(options) {
 		},
 		memory: function memory(json, conn, callback) {
 			callback(fileError("The fake server has no memory info", "ENOSYS"));
-		},
-		ping: function ping(json, conn, callback) {
-			callback(null, json.data);
 		},
 		workingDirectory: function workingDirectory(json, conn, callback) {
 			callback(null, {path: HOME_DIR});
@@ -139,6 +149,7 @@ module.exports = function createFakeServer(options) {
 		var id = parseInt(parts[0]);
 		var command = parts[1];
 		var json = parts.length > 2 ? JSON.parse(parts[2]) : {};
+		logMessage(conn, "=>", id + " " + command + (parts.length > 2 ? " " + parts[2] : ""));
 
 		function reply(obj) {
 			obj.id = id;
@@ -163,6 +174,8 @@ module.exports = function createFakeServer(options) {
 			sendToAll({echo: json});
 		}
 		else if(command == "log" || command == "logout") return;
+		else if(command == "ping") reply({resp: json.data}); // server.js answers this itself
+		else if(backend) backend.request(conn.cId + "|" + id, command, json); // Same id as server.js gives the user worker
 		else if(commands.hasOwnProperty(command)) {
 			commands[command](json, conn, function commandDone(err, resp) {
 				if(err) reply({error: err.message, errorCode: err.code});
@@ -175,6 +188,21 @@ module.exports = function createFakeServer(options) {
 		}
 	}
 
+	function receiveFromBackend(onCrash) {
+		// Passes on what the real user worker has sent, like messageFromWorker in server/server.js. Returns the number of messages
+		var messages = backend ? backend.messages() : [];
+		messages.forEach(function passOn(message) {
+			if(message.crash !== undefined) onCrash(new Error("The user worker process crashed: " + message.crash));
+			else if(message.message) sendToAll(message.message);
+			else if(message.id) {
+				var parts = String(message.id).split("|");
+				message.id = parseInt(parts[1]);
+				loggedInConnections().forEach(function answer(conn) { if(conn.cId == parts[0]) send(conn, message); });
+			}
+		});
+		return messages.length;
+	}
+
 	function removeConnection(conn) {
 		var index = connections.indexOf(conn);
 		if(index == -1) return;
@@ -184,14 +212,18 @@ module.exports = function createFakeServer(options) {
 		}
 	}
 
-	function deliverToServer(conn) {
-		// Lets the server process the oldest message from this connection
-		if(conn.toServer.length == 0) return false;
-		handle(conn, conn.toServer.shift());
+	function deliverToServer(conn, minAge) {
+		// Lets the server process the oldest message from this connection. minAge: only if it was sent this many ms ago
+		if(conn.toServer.length == 0 || isYounger(conn.toServer[0], minAge)) return false;
+		handle(conn, conn.toServer.shift().data);
 		return true;
 	}
 
-	function deliverToClient(conn, onError) {
+	function isYounger(message, minAge) {
+		return minAge !== undefined && now() - message.time < minAge;
+	}
+
+	function deliverToClient(conn, onError, minAge) {
 		// Lets the client receive the oldest message from the server
 		if(!conn.socket) return false;
 		if(conn.socket.readyState == 0) {
@@ -199,8 +231,8 @@ module.exports = function createFakeServer(options) {
 			call(conn.socket.onopen, {}, onError);
 			return true;
 		}
-		if(conn.toClient.length == 0) return false;
-		call(conn.socket.onmessage, {data: conn.toClient.shift()}, onError);
+		if(conn.toClient.length == 0 || isYounger(conn.toClient[0], minAge)) return false;
+		call(conn.socket.onmessage, {data: conn.toClient.shift().data}, onError);
 		return true;
 	}
 
@@ -217,7 +249,16 @@ module.exports = function createFakeServer(options) {
 	return {
 		files: files,
 		storage: storage,
+		backend: backend,
+		receiveFromBackend: receiveFromBackend,
+		readFile: function readFile(path) { return backend ? backend.readFile(path) : files[path]; },
+		writeFile: function writeFile(path, content) {
+			if(backend) backend.writeFile(path, content);
+			else files[path] = content;
+		},
 		unknownCommands: unknownCommands,
+		messageLog: messageLog,
+		sendToAll: sendToAll,
 		createSocket: function createSocket(connectionsOfClient) {
 			// Returns a SockJS for one editor. connectionsOfClient is an Array that gets the connections that editor makes
 			return function FakeSockJS(url) {
@@ -226,7 +267,7 @@ module.exports = function createFakeServer(options) {
 				socket.url = url;
 				socket.readyState = 0;
 				socket.send = function sendToServer(message) {
-					if(socket.readyState == 1) conn.toServer.push(message);
+					if(socket.readyState == 1) conn.toServer.push({data: message, time: now()});
 				};
 				socket.close = function closeSocket() {
 					if(socket.readyState == 3) return;

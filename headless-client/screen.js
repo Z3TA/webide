@@ -32,6 +32,7 @@ function recordCanvas(EDITOR, view) {
 	if(!ctx) return;
 	var fillText = ctx.fillText;
 	var fillRect = ctx.fillRect;
+	var drawImage = ctx.drawImage;
 
 	ctx.fillText = function recordText(text, x, y) {
 		var gridWidth = EDITOR.settings.gridWidth;
@@ -43,9 +44,28 @@ function recordCanvas(EDITOR, view) {
 		return fillText.apply(this, arguments);
 	};
 
+	ctx.drawImage = function recordCopy(image, sx, sy, sWidth, sHeight, dx, dy) {
+		// When scrolling, the editor copies the part of the canvas that stays visible up or down
+		if(image === EDITOR.canvas && arguments.length == 9) {
+			var gridHeight = EDITOR.settings.gridHeight;
+			var ratio = EDITOR.view.canvasWidth ? sWidth / EDITOR.view.canvasWidth : 1; // The source is in real pixels
+			var moveRows = Math.round((dy - sy / ratio) / gridHeight);
+			var firstRow = Math.floor((sy / ratio - EDITOR.settings.topMargin) / gridHeight + 0.5);
+			var lastRow = firstRow + Math.ceil(sHeight / ratio / gridHeight);
+			var moved = {};
+			for (var row=firstRow; row<=lastRow; row++) moved[row + moveRows] = Object.assign({}, view.cells[row]);
+			Object.keys(moved).forEach(function paste(row) { view.cells[row] = moved[row]; });
+		}
+		return drawImage.apply(this, arguments);
+	};
+
 	ctx.fillRect = function recordRect(x, y, width, height) {
+		var rect = [x, y, width, height];
 		var gridWidth = EDITOR.settings.gridWidth;
 		var gridHeight = EDITOR.settings.gridHeight;
+		// The last row and column can be partly outside the canvas
+		if(x + width >= EDITOR.view.canvasWidth) width += gridWidth;
+		if(y + height >= EDITOR.view.canvasHeight) height += gridHeight;
 		// Only rectangles that cover whole cells clear them (eg. not the caret or underlines)
 		if(width >= gridWidth && height >= gridHeight) {
 			Object.keys(view.cells).forEach(function clearRow(row) {
@@ -57,7 +77,7 @@ function recordCanvas(EDITOR, view) {
 				});
 			});
 		}
-		return fillRect.apply(this, arguments);
+		return fillRect.apply(this, rect);
 	};
 }
 
@@ -73,7 +93,9 @@ function canvasRows(context, view) {
 	var rows = [];
 	for (var row=0; row<EDITOR.view.visibleRows; row++) {
 		var cells = view.cells[row] || {};
-		var cols = Object.keys(cells).map(Number).filter(function onScreen(col) { return col >= 0; });
+		var cols = Object.keys(cells).map(Number).filter(function onScreen(col) {
+			return col >= 0 && EDITOR.settings.leftMargin + col * EDITOR.settings.gridWidth < EDITOR.view.canvasWidth;
+		});
 		var str = "";
 		var max = cols.length ? Math.max.apply(null, cols) : -1;
 		for (var col=0; col<=max; col++) str += cells[col] === undefined ? " " : cells[col];
@@ -92,7 +114,7 @@ function layoutRow(context, bufferRow, caretCol) {
 	var special = [];
 	var caretX = null;
 	var caretInside = false;
-	var marks = {}; // column: {color, bgColor, wave}
+	var marks = {}; // column: {color, bgColor, wave, circle}
 	var previousCol = -1;
 
 	var walker = EDITOR.textWalker(bufferRow.text);
@@ -120,7 +142,7 @@ function layoutRow(context, bufferRow, caretCol) {
 		while(Array.from(str).length < x) str += " ";
 		str += shown;
 
-		["color", "bgColor", "wave"].forEach(function addMark(name) {
+		["color", "bgColor", "wave", "circle"].forEach(function addMark(name) {
 			var value = bufferRow[name] && bufferRow[name][walker.col];
 			if(value) {
 				if(!marks[x]) marks[x] = {};
@@ -208,8 +230,8 @@ function textScreen(context, view, options) {
 			var line = [];
 			Object.keys(row.marks).forEach(function mark(x) {
 				var m = row.marks[x];
-				var value = [m.color && ("color:" + m.color.value), m.bgColor && ("bg:" + m.bgColor.value), m.wave && "wave"].filter(Boolean).join(" ");
-				var width = (m.color || m.bgColor || m.wave).width;
+				var value = [m.color && ("color:" + m.color.value), m.bgColor && ("bg:" + m.bgColor.value), m.wave && "wave", m.circle && "circle"].filter(Boolean).join(" ");
+				var width = (m.color || m.bgColor || m.wave || m.circle).width;
 				for (var i=0; i<width; i++) line[Number(x)+i] = letterFor(value);
 			});
 			var str = "";
@@ -351,5 +373,6 @@ module.exports = {
 	layoutScreen: layoutScreen,
 	findAll: findAll,
 	isClickable: isClickable,
-	label: label
+	label: label,
+	ownText: function ownText(el) { return textOf(el).replace(/\s+/g, " ").trim(); } // Without the text of its children
 };

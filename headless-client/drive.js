@@ -4,36 +4,62 @@
 
 	Commands are read line by line, so it also works as a prompt. The commands are described in script.js.
 
-	Exit code 0: no errors. 1: an error in the editor or a failed check (printed). 2: the script is wrong.
+	Exit code 0: no errors. 1: an error in the editor, a failed check or a hang (printed). 2: the script is wrong.
 
-	Flags: --verbose (print what the editors log), --keep-going (don't stop at the first error)
+	Flags:
+		--verbose          print what the editors log
+		--keep-going       don't stop at the first error
+		--container        run in the test container, see below
+		--max-seconds=20   a command that takes longer than this is a hang: print where the editor is, and exit
+
+	Scripts with "backend real" or "backend virtual npm" need the npm modules of the server. If they are not installed here, a script file is run in
+	the test container (etc/docker-test), which has them and mounts this folder in /srv/webide. Set TEST_CONTAINER if it's
+	not named cloudide-test. (Commands on stdin: use --container)
 
 */
 
-if(!process.execArgv.includes("--experimental-vm-modules")) {
-	var child_process = require('child_process');
-	var args = ["--experimental-vm-modules", "--no-warnings"].concat(process.execArgv).concat(process.argv.slice(1));
-	var result = child_process.spawnSync(process.execPath, args, {stdio: "inherit"});
-	process.exit(result.status === null ? 1 : result.status);
-}
-
+var child_process = require('child_process');
 var fs = require("fs");
-var readline = require("readline");
-var createRunner = require("./script.js");
+var path = require("path");
+var createRealBackend = require("./realBackend.js");
 
 var flags = process.argv.slice(2).filter(function isFlag(arg) { return arg.indexOf("--") == 0; });
 var scriptFile = process.argv.slice(2).filter(function isFile(arg) { return arg.indexOf("--") != 0; })[0];
+
+if(!process.execArgv.includes("--experimental-vm-modules")) {
+	var wantsRealBackend = scriptFile && /^\s*backend (real|virtual npm)/m.test(fs.readFileSync(scriptFile, "utf8"));
+	var inContainer = flags.indexOf("--container") != -1 || wantsRealBackend && !createRealBackend.isAvailable();
+	var command = process.execPath;
+	var args = ["--experimental-vm-modules", "--no-warnings"].concat(process.execArgv);
+	if(inContainer) {
+		command = "docker";
+		args = ["exec", "-i", "-u", "ltest1", "-w", "/srv/webide", process.env.TEST_CONTAINER || "cloudide-test", "node"].concat(args);
+	}
+	args = args.concat(inContainer ? "headless-client/drive.js" : __filename, flags.filter(function keep(flag) { return flag != "--container"; }));
+	var result = child_process.spawnSync(command, args, {stdio: [scriptFile ? fs.openSync(scriptFile, "r") : "inherit", "inherit", "inherit"]});
+	process.exit(result.status === null ? 1 : result.status);
+}
+
+var readline = require("readline");
+var createRunner = require("./script.js");
+var startHangDetector = require("./hangDetector.js");
+
 var keepGoing = flags.indexOf("--keep-going") != -1;
+var maxSeconds = flags.reduce(function find(value, flag) { return flag.indexOf("--max-seconds=") == 0 ? Number(flag.split("=")[1]) : value; }, 20);
 
 // Keep our output separate from what the editor code prints with the host console
-var write = process.stdout.write.bind(process.stdout);
+function write(str) {
+	fs.writeSync(1, str);
+}
 if(flags.indexOf("--verbose") == -1) {
 	console.log = console.warn = console.error = function quiet() {};
 }
 
-var runner = createRunner({verbose: flags.indexOf("--verbose") != -1, print: function print(str) { write(str + "\n"); }});
+var stillAlive = startHangDetector({maxSeconds: maxSeconds});
+var heartbeat = setInterval(function beat() { stillAlive(); }, 500); // Waiting for input is not a hang
+var runner = createRunner({verbose: flags.indexOf("--verbose") != -1, onBusy: stillAlive, print: function print(str) { write(str + "\n"); }});
 
-var input = scriptFile ? fs.createReadStream(require("path").resolve(scriptFile), "utf8") : process.stdin;
+var input = process.stdin;
 var lines = readline.createInterface({input: input, terminal: false});
 
 var queue = [];
@@ -66,6 +92,7 @@ function runNext() {
 	var line = queue.shift();
 	lineNumber++;
 	if(/^\s*(check|expect)\s/.test(line)) checked = true;
+	stillAlive("line " + lineNumber + ": " + line);
 	runner.runLine(line, function ran(err, failure) {
 		if(err) {
 			write("Line " + lineNumber + ": " + err.message + "\n");

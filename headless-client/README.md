@@ -54,7 +54,28 @@ With several users, declare them with `clients` and start each editing command w
     ada screen
     check converged
 
+## Reproduce a bug
+
+See [repro/README.md](repro/README.md). If a command hangs, the place in the code is printed (after 20 seconds, see `--max-seconds`).
+
+Useful for finding out what happens: `messages` prints what was sent to and from the server, `screen styles`, `layout`, `display`.
+
+## The backend
+
+By default the commands are answered by a few simple functions in `fakeServer.js`. Put one of these at the top of the script to use the code in `server/`:
+
+* `backend virtual` runs `server/user_worker.js` inside the same process, on the virtual clock and with a virtual disk. Use this one if you can: it's fast, always does the same thing, and the disk can be slow or broken (`disk delay`, `disk error`)
+* `backend virtual npm` same, but fails without the npm modules of the server (they are used if they are installed)
+* `backend real` runs it as a process of its own. Needed for other programs (hg, git, terminal), and to check that a bug is not caused by the virtual disk. Runs in real time
+
+The last two need `npm install`. If the modules are missing, the script is run in the test container.
+
+`net latency 300` gives a slow connection, with all of them.
+
 ## Fuzzer for finding bugs in the client
 
     node headless-client/fuzz.js --profile collab --runs 200 --out /tmp/fuzz
     node headless-client/fuzz.js --list
+
+The profiles `selection*`, `javascript*`, `html` and `svg` check after each step that the selection is right, and that the functions, quotes, comments and
+indentation that the parser has updated are the same as after parsing the whole file.

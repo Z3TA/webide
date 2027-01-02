@@ -312,6 +312,8 @@ function createFakeDom(options) {
 			if(document.activeElement === el) document.activeElement = document.body || null;
 		}
 
+		el.scrollIntoView = function scrollIntoView() {} // There is no layout, so nothing can be outside the view
+
 		el.getBoundingClientRect = function() {
 			return {
 				x: 0,
@@ -519,6 +521,11 @@ function defineTextInputProperties(el) {
 
 	el.selectionStart = 0;
 	el.selectionEnd = 0;
+	el.select = function select() { el.setSelectionRange(0, el.value.length); };
+	el.setSelectionRange = function setSelectionRange(start, end) {
+		el.selectionStart = Math.min(start, el.value.length);
+		el.selectionEnd = Math.min(end, el.value.length);
+	};
 
 	Object.defineProperty(el, "value", {
 		get: function () {
