@@ -14261,11 +14261,13 @@ function mouseDown(mouseDownEvent) {
 			if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
 				//else console.log("mouseDown: Unable to blur active element!:");
 			
-				EDITOR.canvas.focus();
-			
 			// Delete selection outside of the canvas
 				//console.log("Removing selection!");
 			window.getSelection().removeAllRanges();
+			
+			// Give focus after the selection is removed: focus puts the browser caret in the (contentEditable) canvas,
+			// and without a browser caret Firefox on Linux will not fire the paste event
+			EDITOR.canvas.focus();
 			
 			/*
 				Try to steal focus from any textboxes like find/replace.
@@ -14677,16 +14679,19 @@ function dblclick(dblClickEvent) {
 		
 		if(EDITOR.currentFile && button == 0) {// 0=Left mouse button, 2=Right mouse button, 1=Center?
 			
-			// Remove focus from everything else
-			document.activeElement.blur();
-			
 			// Give focus
 			EDITOR.input = true;
-				EDITOR.canvas.focus();
+			
+			// Remove focus from everything else (also the canvas, or giving it focus below has no effect)
+			document.activeElement.blur();
 			
 			// Delete selection outside of the canvas
 				//console.log("Removing selection!");
 			window.getSelection().removeAllRanges();
+			
+			// Give focus after the selection is removed: focus puts the browser caret in the (contentEditable) canvas,
+			// and without a browser caret Firefox on Linux will not fire the paste event
+			EDITOR.canvas.focus();
 			
 		}
 		

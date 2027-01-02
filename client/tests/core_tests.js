@@ -617,6 +617,38 @@
 	});
 	
 	
+	EDITOR.addTest(false, function clickInTextKeepsBrowserCaretSoPasteWorksInFirefox(callback) {
+		// Firefox on Linux does not fire the paste event if the focused contentEditable canvas has no browser selection (caret)
+		if(!FIREFOX || !EDITOR.canvas.isContentEditable) return callback(true);
+		
+		EDITOR.openFile("clickInTextKeepsBrowserCaret.txt", 'foo bar', function fileOpened(err, file) {
+			if(err) throw err;
+			
+			EDITOR.dashboard.hide(); // The canvas can not have focus when it is hidden
+			
+			var rect = EDITOR.canvas.getBoundingClientRect();
+			
+			function mouse(type) {
+				EDITOR.canvas.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, button: 0, clientX: rect.left + 100, clientY: rect.top + 20}));
+				return window.getSelection().rangeCount;
+			}
+			
+			var afterMouseDown = mouse("mousedown");
+			mouse("mouseup");
+			var afterDoubleClick = mouse("dblclick");
+			var focused = document.activeElement == EDITOR.canvas;
+			
+			EDITOR.closeFile(file.path, true);
+			
+			if(!focused) throw new Error("The canvas did not get focus");
+			if(afterMouseDown == 0) throw new Error("Clicking in the text removed the browser caret, Ctrl+V will not work!");
+			if(afterDoubleClick == 0) throw new Error("Double clicking in the text removed the browser caret, Ctrl+V will not work!");
+			
+			callback(true);
+		});
+	});
+	
+	
 	EDITOR.addTest(function dblClickRemovedSpace(callback) {
 		// Double clicking on the first word (start of row) and then copy, then paste, will remove the space
 		// The space is lost becasue File.deleteSelection recreates the grid, and the space is treated as a indentation character!
