@@ -1,8 +1,0 @@
-# bob has not changed anything and presses redo, then undo: throws "Should not be able to reach the cealing"
-clients ada bob
-file /home/ltest1/a.txt "hello world\nsecond"
-open /home/ltest1/a.txt
-dismiss
-ada type "M"
-bob key ctrl+y
-bob key ctrl+z

@@ -1,7 +1,6 @@
-# The same file can be open several times if it's opened with different paths to it, and changes in one of them are not in the other
-# Reproduced when: gave ["/home/ltest1/a.txt","/home/ltest1//a.txt"] expected
-backend virtual
-file /home/ltest1/a.txt "a"
-open /home/ltest1/a.txt
-open /home/ltest1//a.txt
-check js 'Object.keys(EDITOR.files)' ["/home/ltest1/a.txt"]
+# The same file can be open several times if the paths to it are different, and changes in one of them are not in the other
+file ~/a.txt "a"
+open ~/a.txt
+open ~//a.txt
+expect js Object.keys(EDITOR.files).length => 1
+!! 2

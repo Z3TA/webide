@@ -1,15 +1,13 @@
-# JSX with a self closing tag at the end of a line that is balanced removes one level of indentation
-# Reproduced when: display: row 1
-file /home/ltest1/a.jsx <<EOT
+# A row of JSX with a self closing tag in it, that is balanced, loses one level of indentation
+file ~/a.jsx <<END
 function a() {
 	return <div><h1>Test</h1><List data={testData} /></div>
 }
-var b;
-EOT
-open /home/ltest1/a.jsx
-expect display <<EOT
+END
+open ~/a.jsx
+expect display <<END
 function a() {
 	return <div><h1>Test</h1><List data={testData} /></div>
 }
-var b;
-EOT
+END
+!! "row 1: return <div><h1>Test</h1><List data={testData} /></div>"

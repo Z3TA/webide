@@ -1,11 +1,10 @@
-# Characters that can't be seen (control characters, U+2028 line separator, U+200E left-to-right mark) are drawn as they are, so the text
-# looks like it has a gap, or nothing at all, and the columns are off. Something visible should be drawn instead
-# Reproduced when: gave ["\u001d","
-file /home/ltest1/a.txt "ab\u001dcd\u2028ef\u200egh\n"
-open /home/ltest1/a.txt
-eval 'window.drawn = ""; var ctx = EDITOR.canvasContext; var fillText = ctx.fillText; ctx.fillText = function(text) { drawn += text; return fillText.apply(ctx, arguments); }; 1'
-type "x"
-key backspace
-advance 100
-screen
-check js 'drawn.match(/[\u001d\u2028\u200e]/g)' null
+# Characters that can't be seen (a control character, U+2028 line separator, U+200E left-to-right mark) are drawn as they are, so there is nothing
+# on the screen and the columns look wrong. Something visible should be drawn instead
+file ~/a.txt "ab cd\n"
+open ~/a.txt
+eval window.drawn = ""; var fillText = EDITOR.canvasContext.fillText; EDITOR.canvasContext.fillText = function(text) { drawn += text; return fillText.apply(this, arguments); }
+click 0 2
+paste "\u001d\u2028\u200e"
+expect js EDITOR.currentFile.text.length => 9
+expect js (drawn.match(/[\u001d\u2028\u200e]/g) || []).filter(function(c, i, all) { return all.indexOf(c) == i; }).length => 0
+!! 3

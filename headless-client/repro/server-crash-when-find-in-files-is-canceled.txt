@@ -1,16 +1,18 @@
 # Canceling "Find in files": each folder and file that is being read when the search is aborted calls doneFinish, which throws the second time
-# Reproduced when: Already done!
-backend virtual
-generate /home/ltest1/a/one.js 100 "var foo%d;\n"
-file /home/ltest1/b/two.js "var bar;"
-file /home/ltest1/c/three.js "var baz;"
-file /home/ltest1/a.js ""
-open /home/ltest1/a.js
-disk delay /home/ltest1/ 300
+file ~/a/one.js "var foo;"
+file ~/b/two.js "var bar;"
+file ~/c/three.js "var baz;"
+file ~/a.js ""
+open ~/a.js
 key ctrl+shift+f
 fill inputFindInFiles "var"
-eval 'document.getElementById("subfolderOption").checked = true; 1'
+fill subfolderOption on
+disk delay ~/ 300
 press "Search in files"
-advance 500
+# It's now reading the three folders
+advance 800
 press "Cancel search"
-advance 5000
+advance 1000
+!! server/user_worker.js crashed: Already done!
+expect dialog "Find in files canceled!"
+expect js EDITOR.openDialogs.length => 1

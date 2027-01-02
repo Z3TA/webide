@@ -1,9 +1,12 @@
-# Searching with the regular expression ^bar does not find a line that starts with bar
-# Reproduced when: gave [] expected
-file /home/ltest1/a.txt "foo\nbar\nfoo\n"
-open /home/ltest1/a.txt
+# Searching with the regular expression ^bar doesn't find a line that starts with bar
+file ~/a.txt "foo\nbar\nfoo\n"
+open ~/a.txt
 key ctrl+f
-eval 'document.getElementById("regexOption").checked = true'
+fill regexOption on
+fill inputFind "^foo"
+press "Right"
+expect selection "foo"
 fill inputFind "^bar"
 press "Right"
-check js 'EDITOR.currentFile.selected' [{"start":4,"end":6}]
+expect selection "bar"
+!! "foo"

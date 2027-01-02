@@ -1,6 +1,5 @@
 # The closing TextInput tag and everything below it gets one level of indentation too much
-# Reproduced when: display: row 4
-file /home/ltest1/a.jsx <<EOT
+file ~/a.jsx <<END
 function a() {
 	return (
 	<TextInput name="livingArea">
@@ -8,10 +7,9 @@ function a() {
 	</TextInput>
 	);
 }
-var b;
-EOT
-open /home/ltest1/a.jsx
-expect display <<EOT
+END
+open ~/a.jsx
+expect display <<END
 function a() {
 	return (
 	<TextInput name="livingArea">
@@ -19,5 +17,5 @@ function a() {
 	</TextInput>
 	);
 }
-var b;
-EOT
+END
+!! "row 4: \t\t</TextInput>"

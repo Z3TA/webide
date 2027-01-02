@@ -1,10 +1,12 @@
-# Pressing right (or left) with text selected moves the caret one character outside the selection, instead of to the end (or start) of it
-# Reproduced when: js: EDITOR.currentFile.caret.col gave 8 expected 7
-file /home/ltest1/a.txt "one two three four five"
-open /home/ltest1/a.txt
+# Right (or left) with text selected moves the caret one character outside the selection, instead of to the end (or start) of it
+file ~/a.txt "one two three four five"
+open ~/a.txt
 drag 0 4 0 7
+expect selection "two"
 key right
-check js 'EDITOR.currentFile.caret.col' 7
+expect selection ""
+expect js EDITOR.currentFile.caret.col => 7
+!! 8
 drag 0 4 0 7
 key left
-check js 'EDITOR.currentFile.caret.col' 4
+expect js EDITOR.currentFile.caret.col => 4

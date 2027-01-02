@@ -1,7 +1,11 @@
-# "Replace in files" with nothing in "Replace with" (to remove a text) finds the text but doesn't replace it
-# Reproduced when: has "var foo = 1; // REMOVE ME\n"
-backend virtual
-file /home/ltest1/one.js "var foo = 1; // REMOVE ME\n"
-eval 'CLIENT.cmd("findReplaceInFiles", {searchPath: "/home/ltest1/", searchString: " // REMOVE ME", replaceWith: "", fileFilter: ".js$"}, function(err, resp) { window.answer = err ? err.message : resp; }); 1'
-advance 3000
-expect disk /home/ltest1/one.js "var foo = 1;\n"
+# "Replace in files" with nothing in "Replace with", to remove a text: it's found but not removed
+file ~/one.js "var foo = 1; // REMOVE ME\n"
+file ~/a.js ""
+open ~/a.js
+key ctrl+shift+f
+fill inputFindInFiles " // REMOVE ME"
+fill inputReplaceInFiles ""
+press "Replace in files"
+advance 2000
+expect disk ~/one.js "var foo = 1;\n"
+!! "var foo = 1; // REMOVE ME\n"

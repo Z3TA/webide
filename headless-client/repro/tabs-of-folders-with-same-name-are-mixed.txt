@@ -1,7 +1,7 @@
 # Files in different folders with the same name (one/client and two/client) are in the same tab folder, and can't be told apart
-# Reproduced when: gave 1 expected 2
-file /home/ltest1/one/client/a.txt "1"
-file /home/ltest1/two/client/a.txt "2"
-open /home/ltest1/one/client/a.txt
-open /home/ltest1/two/client/a.txt
-check js 'document.getElementById("tabList").childNodes.length' 2
+file ~/one/client/a.txt "1"
+file ~/two/client/a.txt "2"
+open ~/one/client/a.txt
+open ~/two/client/a.txt
+expect js document.getElementById("tabList").childNodes.length => 2
+!! 1

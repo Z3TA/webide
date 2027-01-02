@@ -1,0 +1,11 @@
+# Two users have a file with CRLF line breaks open. One of them presses Delete at the end of a line: the other one gets an error, and has another text
+# from then on. (Found with: fuzz.js --profile linesCrlf)
+clients ada bob
+file ~/a.htm "one\r\ntwo\r\n"
+open ~/a.htm
+dismiss
+ada key end
+ada key delete
+!! Last index can not be between line-break characters CRLF
+ada expect text "onetwo\r\n"
+expect converged

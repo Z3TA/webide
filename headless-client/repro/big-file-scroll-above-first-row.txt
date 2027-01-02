@@ -1,7 +1,9 @@
 # Scrolling up with the keyboard (Alt+Up) at the top of a big file throws an error
-# Reproduced when: y=-5 < 0
-backend virtual
-generate /home/ltest1/big.txt 60000 "row %d with some text\n"
-open /home/ltest1/big.txt
+generate ~/big.txt 60000 "row %d with some text\n"
+open ~/big.txt
 press "OK"
-key alt+up
+key alt+down
+expect js EDITOR.currentFile.startRow > 0 => true
+key alt+up 2
+!! y=-5 < 0
+expect js EDITOR.currentFile.startRow => 0

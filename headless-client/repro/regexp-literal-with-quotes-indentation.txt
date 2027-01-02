@@ -1,25 +1,19 @@
-# Quotes inside the character class of a regular expression are taken for strings, and the lines below are indented more and more
-# Reproduced when: display: row 3
-file /home/ltest1/a.js <<EOT
+# Quotes inside the character class of a regular expression are taken for strings, and the rows below are indented more and more
+file ~/a.js <<END
 foo([
-	[PR_PUNCTUATION,  /^[=<>\/]+/],
 	['lang-js',       /^on\w+\s*=\s*\"([^\"]+)\"/i],
 	['lang-js',       /^on\w+\s*=\s*\'([^\']+)\'/i],
-	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i],
-	['lang-css',      /^style\s*=\s*([^\"\'>\s]+)/i]
-]),
-['in.tag'];
+	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i]
+]);
 x;
-EOT
-open /home/ltest1/a.js
-expect display <<EOT
+END
+open ~/a.js
+expect display <<END
 foo([
-	[PR_PUNCTUATION,  /^[=<>\/]+/],
 	['lang-js',       /^on\w+\s*=\s*\"([^\"]+)\"/i],
 	['lang-js',       /^on\w+\s*=\s*\'([^\']+)\'/i],
-	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i],
-	['lang-css',      /^style\s*=\s*([^\"\'>\s]+)/i]
-]),
-['in.tag'];
+	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i]
+]);
 x;
-EOT
+END
+!! "row 2: \t\t['lang-js',       /^on\\w+\\s*=\\s*\\'([^\\']+)\\'/i],"

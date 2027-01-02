@@ -1,14 +1,12 @@
-# "Save as" saves the current file, not the file it was opened for: if another file is opened (eg. it took time to load) before pressing the
-# button, that file gets the new name, and the content ends up in the wrong place
-# Reproduced when: has "b"
-backend virtual
-file /home/ltest1/a.txt "a"
-file /home/ltest1/b.txt "b"
-open /home/ltest1/a.txt
+# "Save as" saves the current file, not the file it was opened for. If another file is opened before the button is pressed (eg. it took time to
+# load), that file gets the new name, and the content ends up in the wrong place
+file ~/a.txt "content of a"
+file ~/b.txt "content of b"
+open ~/a.txt
 menu "Save as"
-fill inputPath "/home/ltest1/c.txt"
-eval 'EDITOR.openFile("/home/ltest1/b.txt", undefined, function opened() {}); 1'
-advance 500
+fill inputPath "~/c.txt"
+eval EDITOR.openFile(EDITOR.user.homeDir + "b.txt", undefined, function opened() {})
 press "Save current file as"
 advance 1000
-expect disk /home/ltest1/c.txt "a"
+expect disk ~/c.txt "content of a"
+!! "content of b"

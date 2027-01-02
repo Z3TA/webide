@@ -1,7 +1,14 @@
 # Auto completing function arguments inside a script tag inserts </script>
-# Reproduced when: foobar(</script>)
-file /home/ltest1/a.htm "<html>\n<body>\n<script>\nfunction foobar(arg1) {\n\treturn arg1;\n}\nfoobar()\n</script>\n</body>\n</html>\n"
-open /home/ltest1/a.htm
-click 6 7
+file ~/a.htm <<END
+<script>
+function foobar(arg1) {
+	return arg1;
+}
+foobar()
+</script>
+END
+open ~/a.htm
+click 4 7
 key tab
-expect "<html>\n<body>\n<script>\nfunction foobar(arg1) {\n\treturn arg1;\n}\nfoobar()\n</script>\n</body>\n</html>\n"
+expect js EDITOR.currentFile.rowText(4, false).indexOf("script") == -1 ? "no tag" : EDITOR.currentFile.rowText(4, false) => "no tag"
+!! "foobar(</script>)"

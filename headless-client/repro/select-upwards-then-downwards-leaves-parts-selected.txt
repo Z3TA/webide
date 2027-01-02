@@ -1,7 +1,8 @@
-# Text is selected from the bottom up, and shift+down is used to make the selection smaller: the line breaks stay selected
-# Reproduced when: expected "\tindented\nlast"
-file /home/ltest1/a.txt "first\n\tsecond\n\tthird\n\tindented\nlast"
-open /home/ltest1/a.txt
+# Text is selected from the bottom up, and then shift+down is used to make the selection smaller: the line breaks stay selected
+file ~/a.txt "first\n\tsecond\n\tthird\n\tindented\nlast"
+open ~/a.txt
 drag 4 4 1 0
+expect selection "\tsecond\n\tthird\n\tindented\nlast"
 key shift+down 2
-check js 'EDITOR.currentFile.getSelectedText()' "\tindented\nlast"
+expect selection "\tindented\nlast"
+!! "\n\n\tindented\nlast"

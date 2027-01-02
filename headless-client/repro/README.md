@@ -1,23 +1,17 @@
-A place to reproduce things quickly, without opening a web browser.
+Scripts that reproduce bugs. The entries in todo/bugs.txt have the name of the script after "Repro:"
 
-This is not a test suite. Write what you want to reproduce as a new script (copy from the others) and run it:
+    node headless-client/drive.js headless-client/repro/find-regexp-line-start-only-matches-file-start.txt
+    node headless-client/run-repros.js            # Which bugs are still there?
 
-    node headless-client/drive.js headless-client/repro/concurrent-typing.txt
+To reproduce a bug, write what the user does and what should happen. Run it, and write how it fails after `!!` below the line that fails:
 
-Tests that should stay belong in the plugin files or in client/tests/
+    key right
+    expect js EDITOR.currentFile.caret.col => 7
+    !! 8
 
-## Scripts for bugs that have not been fixed
-
-The script says what should happen, so it fails as long as the bug is there. Write a part of the failure message in the header,
-so that it's not mistaken for some other error:
-
-    # bug: what goes wrong
-    # Reproduced when: gave 8 expected 7
-
-    node headless-client/run-repros.js            # Tells which bugs are still there (BUG) and which are fixed (PASSED)
-    node headless-client/run-repros.js find-      # Only the scripts with "find-" in the name
-
-The entries in todo/bugs.txt have the name of the script after "Repro:"
+* **BUG**: it still fails on that line, in that way
+* **FIXED**: nothing failed. Remove the script and the entry in todo/bugs.txt. This is not a test suite, tests that should stay belong in the plugin files or in client/tests/
+* **BROKEN**: something else failed, so the script says nothing about the bug
 
 ## Tried, but worked as it should (January 2027)
 
@@ -37,6 +31,6 @@ These entries in todo/bugs.txt are probably fixed. They were only tried in the h
 * Can't write after clicking OK on an alertBox
 * No undo after save
 * File was changed by another program, but is marked as saved
-* Replace all where the new text contains the old (getSourceCode => getSourceCodeBody)
+* Replace all where the new text contains the old (getSourceCode => getSourceCodeBody), or has a ( in it (shortString( => UTIL.shortString()
 
 ASP and PHP files are no longer parsed (see fileExtensions in js_parser.js), so the entries about them can't happen now.

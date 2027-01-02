@@ -1,7 +1,11 @@
-# "Find in files": the last character is missing in the result when the text is on the last line of a file that does not end with a line break
-# Reproduced when: gave "var last = 1" expected "var last = 1;"
-backend virtual
-file /home/ltest1/one.js "first\nvar last = 1;"
-eval 'CLIENT.on("foundInFile", function found(result) { window.lineText = result.lineText; }); CLIENT.cmd("findReplaceInFiles", {searchPath: "/home/ltest1/", searchString: "last", fileFilter: ".js$"}, function() {}); 1'
-advance 3000
-check js 'lineText' "var last = 1;"
+# "Find in files": the last character is missing in the result when the text is on the last line of a file that doesn't end with a line break
+file ~/one.js "first\nvar last = 1;"
+file ~/a.js ""
+open ~/a.js
+eval CLIENT.on("foundInFile", function found(result) { window.lineText = result.lineText; })
+key ctrl+shift+f
+fill inputFindInFiles "last"
+press "Search in files"
+advance 2000
+expect js lineText => "var last = 1;"
+!! "var last = 1"

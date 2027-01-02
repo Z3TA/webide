@@ -1,7 +1,7 @@
-# Typing " in front of a word to put quotes around it inserts "" and leaves the word outside
-# Reproduced when: has "{\n\t\"\"foo: \"bar\"\n}\n"
-file /home/ltest1/a.json "{\n\tfoo: \"bar\"\n}\n"
-open /home/ltest1/a.json
+# Typing " in front of a word, to put quotes around it, inserts "" and leaves the word outside
+file ~/a.json "{\n\tfoo: \"bar\"\n}\n"
+open ~/a.json
 click 1 0
 type "\""
-expect "{\n\t\"foo: \"bar\"\n}\n"
+expect text "{\n\t\"foo: \"bar\"\n}\n"
+!! "{\n\t\"\"foo: \"bar\"\n}\n"

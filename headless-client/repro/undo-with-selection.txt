@@ -1,8 +1,0 @@
-# Undo while text is selected replaces the selection, and puts the character in the wrong place
-file /home/ltest1/a.txt "hello world"
-open /home/ltest1/a.txt
-type "X"
-key backspace
-drag 0 6 0 11
-key ctrl+z
-expect "Xhello world"

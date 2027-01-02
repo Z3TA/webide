@@ -1,0 +1,11 @@
+# Selecting upwards to the end of a line: the line break there is not selected, so copying loses it. Both with the keyboard and the mouse
+file ~/a.txt "one\ntwo\nthree"
+open ~/a.txt
+drag 1 3 0 3
+copy
+expect clipboard "\ntwo"
+!! "two"
+click 1 3
+key shift+up
+copy
+expect clipboard "\ntwo"

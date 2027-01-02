@@ -1,13 +1,16 @@
-# "Find in files" has found the max number of matches: the files that are still being searched call doneMaybe, which throws
-# Reproduced when: We should not be calling doneMaybe() if done!
-backend virtual
-generate /home/ltest1/fast/one.js 600 "var foo%d;\n"
-file /home/ltest1/slow/two.js "var bar;"
-file /home/ltest1/a.js ""
-open /home/ltest1/a.js
-disk delay /home/ltest1/slow/two.js 1500
+# "Find in files" has found the max number of matches (500): the files that are still being searched call doneMaybe, which throws
+generate ~/fast/one.js 600 "var foo%d;\n"
+file ~/slow/two.js "var bar;"
+file ~/a.js ""
+open ~/a.js
+eval window.found = 0; CLIENT.on("foundInFile", function foundInFile() { found++; })
 key ctrl+shift+f
 fill inputFindInFiles "var"
-eval 'document.getElementById("subfolderOption").checked = true; 1'
+fill subfolderOption on
+disk delay ~/slow/two.js 1500
 press "Search in files"
-advance 8000
+advance 2500
+expect js found => 600
+advance 6000
+!! server/user_worker.js crashed: We should not be calling doneMaybe() if done!
+expect js found >= 600 => true

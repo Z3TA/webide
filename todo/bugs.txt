@@ -74,11 +74,6 @@ Repro: headless-client/repro/goto-file-slow-disk-lists-the-same-file-many-times.
 
 ---
 
-Find only searches the part of a big file that is loaded in the editor: it says there is no match, without a word about the rest of the file
-Repro: headless-client/repro/find-does-not-search-whole-big-file.txt
-
----
-
 When opening a new terminal you can no longer click on file tabs,
 you must first click on the new terminal tab, after that it works to click on other tabs...
 
@@ -338,7 +333,6 @@ theme_color="#FA709A"
 logged_in_greeting="Hej! Kan vi hjälpa till med något?"
 logged_out_greeting="Hej! Kan vi hjälpa till med något?">
 </div>
-Repro: headless-client/repro/html-two-statements-on-one-line-in-script-indentation.txt
 
 
 ---
@@ -670,7 +664,7 @@ Last server msg: {
 "alias": "Chrome(90.120.7.171)"
 }
 }
-Repro: headless-client/repro/collaboration-line-break-changes-in-crlf-file.txt
+Repro: headless-client/repro/collaboration-delete-line-break-in-crlf-file.txt
 
 
 
@@ -1239,7 +1233,7 @@ Last server msg: {
   "resp": 473,
   "id": "1955"
 } 
-Repro: headless-client/repro/collaboration-line-break-changes-in-crlf-file.txt
+Repro: headless-client/repro/collaboration-delete-line-break-in-crlf-file.txt
 
 
 -----------------------------------------------------------------------------------
@@ -1595,7 +1589,7 @@ files opened in the editor was not reloaded when doing hg update !!!
 bug: js-parser: anonymous functions get wrong name if foo: to the left. 
 Example in server/mercurial.js where anonymous function in execFile callback 
 get the name "env" because of exec env option.
-Repro: headless-client/repro/function-argument-after-object-literal.txt
+Repro: headless-client/repro/function-argument-after-object-literal-not-found.txt
 
 Autocompleting JS in html files doesn't work! It shows the result but doesn't complete. And often it completes with a html end tag!
 Repro: headless-client/repro/autocomplete-after-parenthesis-in-script-tag-inserts-end-tag.txt
@@ -1671,7 +1665,6 @@ Double clicking on a single letter in a large file takes forever to highlight. O
 
 Replace all using the same string in replace causes a endless loop. Example:
 replace shortString( with UTIL.shortString(
-Repro: headless-client/repro/replace-all-with-parenthesis-in-search-text.txt
 
 Inserting [ characters is slow in large .js files and seem to screw up indentation!
 
@@ -1785,7 +1778,6 @@ editor.connections[conn].close();
 }
 return true;
 }});
-Repro: headless-client/repro/named-function-in-object-gets-property-name.txt
 
 
 Can't save remote file after ftp timeout/disconnect -> reconnect 
@@ -1824,7 +1816,7 @@ Selecting using keyboard from bottom up, does not select all characters. And tex
 <td>Row1</td>
 <td>Still row 222!!!</td>
 </tr>
-Repro: headless-client/repro/select-upwards-from-line-end-misses-line-break.txt
+Repro: headless-client/repro/select-upwards-to-line-end-misses-line-break.txt
 
 
 Pushing WYSIWYG didnt work (needed to select a page first)
@@ -1975,7 +1967,6 @@ h.innerHTML = window.screen.availHeight;
 
 Selecting a chunk of text from buttom up scrambles the text ... Adds the same text but backwards ...
 Cutting text seems to parse the file/text many times!!?
-Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 var message = 'To: "Johan Zetterberg" <zeta@zetafiles.org>\n' +
 'Subject: JZedit ' + source + ' (line ' + lineno + ' col ' + colno + ')\n' +
@@ -2004,7 +1995,6 @@ When removing the name from a lamda function it's still in the function-list but
 
 Error when editing a function:
 function keyPressed(e)m{ inserting the m between ) and {
-Repro: headless-client/repro/function-name-with-character-after-arguments.txt
 
 Bracket /curly matching match against string or regexp!
 
@@ -2117,7 +2107,6 @@ End doesn't go to EOF/EOL
 Indent breaks in string concatenation!
 foo = "bar" +
 baz;
-Repro: headless-client/repro/string-concatenation-over-lines-indentation.txt
 
 
 bug: tab plugin: Files get placed in the same "folder" if their parent dir is the same as another parent dir even though the rest of the path is different.
@@ -2359,7 +2348,6 @@ Highlighted function in the function list, it sometimes to not highlight even th
 When using Ctrl+P to open/search for files, example functionlist, it doesn't update on some characters and the screen look weird.
 
 After failing gotofile once, it seems to fail all the time after (aborting, too much latency) possible fixed when the ftp queue was implemented.
-Repro: headless-client/repro/goto-file-never-finishes-with-unreadable-folder.txt
 
 Error when writing /" inside an function Ex:
 if(dir.indexOf(/"
@@ -2368,7 +2356,7 @@ if(dir.indexOf(/"
 When copying in code into a function, colors, quotes, comments will be off (by line)?
 
 When selecting text to copy, using the mouse, sometimes the last character drops out
-Repro: headless-client/repro/mouse-selection-to-below-line-misses-line-break.txt
+Repro: headless-client/repro/select-upwards-to-line-end-misses-line-break.txt
 
 ---
 
@@ -2377,7 +2365,6 @@ Cut/paste turned the text backwards!
 ---
 
 Sometimes it doesn't work to select text, or the selection is buggy.
-Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 ---
 

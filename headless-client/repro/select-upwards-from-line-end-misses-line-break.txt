@@ -1,7 +1,0 @@
-# Selecting upwards: when the caret ends up at the end of a line, the line break after it is not selected (one character less than in the status of the caret)
-# Reproduced when: selection: the caret is at index 4 but 5-50
-file /home/ltest1/a.htm "<tr>\n<td>Row1</td>\n<td>Still row 222!!!</td>\n</tr>\n"
-open /home/ltest1/a.htm
-click 3 5
-key shift+up 3
-check selection

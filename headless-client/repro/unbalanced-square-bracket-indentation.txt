@@ -1,21 +1,17 @@
 # A single ] without [ removes one level of indentation from the rest of the function
-# Reproduced when: display: row 3
-file /home/ltest1/a.js <<EOT
+file ~/a.js <<END
 function u() {
-	// Update the function
-	var firstFunction = js.functions[firstValueInObjectList(js.functions)];
 	f.variables = firstFunction].variables;
 	a;
 }
 b;
-EOT
-open /home/ltest1/a.js
-expect display <<EOT
+END
+open ~/a.js
+expect display <<END
 function u() {
-	// Update the function
-	var firstFunction = js.functions[firstValueInObjectList(js.functions)];
 	f.variables = firstFunction].variables;
 	a;
 }
 b;
-EOT
+END
+!! "row 1: f.variables = firstFunction].variables;"

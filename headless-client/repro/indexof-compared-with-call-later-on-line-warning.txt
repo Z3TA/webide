@@ -1,13 +1,9 @@
 # indexOf is compared to -1, but there is a function call later on the same line: false warning "indexOf returns a number!"
-# Reproduced when: gave 1 expected 0
-file /home/ltest1/a.js <<EOT
-function setMode(name) {
-	if(EDITOR.modes.indexOf(name) == -1) throw new Error("Available modes are: " + JSON.stringify(EDITOR.modes));
-	EDITOR.mode = name;
-}
-EOT
-open /home/ltest1/a.js
-key end
+file ~/a.js <<END
+if(EDITOR.modes.indexOf(name) == -1) throw new Error("Available modes are: " + JSON.stringify(EDITOR.modes));
+END
+open ~/a.js
 type " "
 key ctrl+s
-check js 'EDITOR.info.length' 0
+expect js EDITOR.info.length => 0
+!! 1

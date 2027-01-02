@@ -1,10 +1,8 @@
-# Typing in "open file" on a slow disk (eg. a network drive) starts several searches at the same time, and the file is in the list once for each of them
-# Reproduced when: gave 4 expected 1
-backend virtual
-file /home/ltest1/abc.txt "x"
-file /home/ltest1/foo/CLIENT.js "x"
-disk delay /home/ltest1/ 300
+# Typing in "open file" on a slow disk (eg. a network drive) starts several searches at the same time, and the file is listed once for each of them
+file ~/abc.txt "x"
+file ~/foo/CLIENT.js "x"
 key ctrl+p
+disk delay ~/ 300
 net latency 50
 type "C"
 advance 100
@@ -13,7 +11,6 @@ advance 100
 type "I"
 advance 100
 type "E"
-advance 100
-type "N"
 advance 60000
-check js 'document.getElementById("gotoList").childNodes.length' 1
+expect js document.getElementById("gotoList").childNodes.map(function(li) { return li.attributes.path.replace(/.*\//, ""); }) => ["CLIENT.js"]
+!! ["CLIENT.js","CLIENT.js","CLIENT.js","CLIENT.js"]

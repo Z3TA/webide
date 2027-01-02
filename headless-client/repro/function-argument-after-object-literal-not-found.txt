@@ -1,0 +1,9 @@
+# An anonymous function that comes after an object in the arguments is not in the function list
+file ~/a.js <<END
+execFile("hg", args, {cwd: dir, env: execFileOptions}, function (err, stdout, stderr) {
+	a();
+});
+END
+open ~/a.js
+expect js EDITOR.currentFile.parsed.functions.map(function(f) { return f.name + "(" + f.arguments + ")"; }) => ["(err, stdout, stderr)"]
+!! []
