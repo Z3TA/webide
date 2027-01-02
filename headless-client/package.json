@@ -1,0 +1,9 @@
+{
+  "name": "webide-headless-client",
+  "private": true,
+  "description": "Only needed for tests that open a new window (see popupWindow.js). Kept out of the package.json of the editor, so that the editor does not depend on it",
+  "license": "SEE LICENSE IN ../LICENSE.txt",
+  "dependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

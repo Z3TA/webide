@@ -84,6 +84,14 @@ Some plugins check the QUERY_STRING for feature flags
 
 The tests refuse to run if another client (browser tab, headless client) is logged in as the same user.
 
+### Tests that open a new window
+
+`window.open` gives a window with a real DOM ([jsdom](https://github.com/jsdom/jsdom)), that loads the page from the server and runs its scripts (`popupWindow.js`). It needs to be installed once, or those tests fail:
+
+    npm install --prefix headless-client
+
+There is no real layout and no typing in those windows. So the tests that opened a window are listed after the test results, with a link for running them in a real browser.
+
 ### Performance tests
 
     node --expose-gc headless-client/index.js -q "user=ltest1&pw=123&perf=1&testName=perf_suite&maxWait=1800000"

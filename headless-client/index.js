@@ -29,9 +29,22 @@ var queryString = getArg(["q", "queryString"]);
 var getLayout = getArg(["-l", "layout"])
 
 var createEditor = require("./editorVm.js");
+var createWindowOpener = require("./popupWindow.js");
 var editor = createEditor({queryString: queryString});
 var interfaceContext = editor.context;
 var globalElements = editor.globalElements;
+
+// Tests that open a window should also be tested in a real browser, so remember which they are.
+// The tests run one at a time (allInSync), so it's always the last started test that opens the window
+var lastStartedTest = "";
+var testsThatOpenedWindow = [];
+interfaceContext.open = createWindowOpener({
+	opener: interfaceContext,
+	console: console,
+	onOpen: function rememberWhichTestOpenedWindow() {
+		if(lastStartedTest && testsThatOpenedWindow.indexOf(lastStartedTest) == -1) testsThatOpenedWindow.push(lastStartedTest);
+	}
+});
 
 editor.start();
 
@@ -143,8 +156,32 @@ function doYourThing() {
 	// Otherwise the first tests run while the editor is still connecting and setting up (eg. they don't know about other clients logged in as the same user)
 	waitUntilLoggedIn(function editorReady() {
 		EDITOR.changeWorkingDir("/home/ltest1/wwwpub/");
+		rememberLastStartedTest();
 		runTests();
 	});
+
+	function rememberLastStartedTest() {
+		EDITOR.tests.forEach(function wrapTest(test) {
+			var originalTestFunction = test.fun;
+			test.fun = function startTest(callback) {
+				lastStartedTest = test.text;
+				return originalTestFunction.call(test, callback);
+			};
+		});
+	}
+
+	function printTestsThatNeedRealBrowser() {
+		if(testsThatOpenedWindow.length == 0) return;
+		var params = new URLSearchParams(queryString);
+		["testPrio", "maxTests", "maxFails"].forEach(function removeParam(name) { params.delete(name); });
+		params.set("testName", testsThatOpenedWindow.join(","));
+		params.set("maxFails", "all");
+		console.log("============== Also test in a real browser ==============");
+		console.log(testsThatOpenedWindow.length + " of the tests opened a new window. The headless client has no real layout and no typing in new windows (see popupWindow.js), so they also need to be tested in a real browser:");
+		console.log("\t" + testsThatOpenedWindow.join("\n\t"));
+		console.log("Open this page, allow popups, and choose \"Run tests\" in the menu (if it asks about the working directory, run them anyway):");
+		console.log("http://localhost/?" + params.toString().replace(/%2C/g, ","));
+	}
 
 	function waitUntilLoggedIn(callback) {
 		var CLIENT = interfaceContext.CLIENT;
@@ -232,6 +269,8 @@ function doYourThing() {
 		}
 
 		//if(testResults) console.log(testResults);
+
+		printTestsThatNeedRealBrowser();
 
 		process.exit(exitCode);
 

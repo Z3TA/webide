@@ -9,13 +9,6 @@ var vm = require('node:vm');
 var fs = require("fs");
 var createFakeDom = require("./fakeDom.js");
 
-// Test files that need a real browser (eg. a popup window with a live DOM), which the fake DOM doesn't provide
-// (Declared up here because scripts can be loaded while the editor starts, before the rest of this file has run)
-var SKIP_IN_HEADLESS = [
-	"client/tests/testWysiwygEditor.js"
-];
-
-
 // Compiled scripts are reused, so that only the first editor in a process pays for compiling
 var compiledScripts = {};
 function compile(path, code) {
@@ -357,6 +350,7 @@ module.exports = function createEditor(options) {
 
 	interfaceContext.WebAssembly = WebAssembly;
 	interfaceContext.Event = Event;
+	interfaceContext.Node = {ELEMENT_NODE: 1, TEXT_NODE: 3};
 	interfaceContext.Image = interfaceContext.window.Image = dom.Image;
 	// Web APIs that Node also has
 	interfaceContext.crypto = interfaceContext.window.crypto = globalThis.crypto;
@@ -487,6 +481,12 @@ module.exports = function createEditor(options) {
 		timeEnd: function() {},
 	}
 
+	// The WYSIWYG editor moves the window of the editor, to make room for the preview
+	interfaceContext.moveTo = function moveTo(x, y) {
+		interfaceContext.screenX = interfaceContext.screenLeft = x;
+		interfaceContext.screenY = interfaceContext.screenTop = y;
+	};
+
 	interfaceContext.alert = function alert(msg) {
 		hostConsole.log("ALERT: " + msg);
 	}
@@ -571,13 +571,6 @@ module.exports = function createEditor(options) {
 	function dynamicLoadScript(src, element) {
 
 		if(src == null) showError(new Error("Script has no source!"));
-
-		if(SKIP_IN_HEADLESS.indexOf(src) != -1) {
-			console.log("Skipping " + src + " (needs a real browser)");
-			scriptTagsLoaded++;
-			if(element && element.onload) element.onload(null);
-			return;
-		}
 
 		//console.log("Dynamic script load: " + src);
 
