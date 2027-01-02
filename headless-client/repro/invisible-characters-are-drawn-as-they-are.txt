@@ -1,0 +1,11 @@
+# Characters that can't be seen (control characters, U+2028 line separator, U+200E left-to-right mark) are drawn as they are, so the text
+# looks like it has a gap, or nothing at all, and the columns are off. Something visible should be drawn instead
+# Reproduced when: gave ["\u001d","
+file /home/ltest1/a.txt "ab\u001dcd\u2028ef\u200egh\n"
+open /home/ltest1/a.txt
+eval 'window.drawn = ""; var ctx = EDITOR.canvasContext; var fillText = ctx.fillText; ctx.fillText = function(text) { drawn += text; return fillText.apply(ctx, arguments); }; 1'
+type "x"
+key backspace
+advance 100
+screen
+check js 'drawn.match(/[\u001d\u2028\u200e]/g)' null

@@ -1,0 +1,9 @@
+# Searching left with a regular expression that can match an empty string (o*): it would loop forever, and now throws an error about it
+# Reproduced when: Infinitive loop detected!
+file /home/ltest1/a.txt "foo\nbar\nfoo\n"
+open /home/ltest1/a.txt
+key ctrl+f
+eval 'document.getElementById("regexOption").checked = true'
+fill inputFind "o*"
+press "Left"
+press "Left"

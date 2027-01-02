@@ -1,0 +1,6 @@
+# Dragging from the last line to the end of the line above: the line break is not in the selection, so the copied text lacks a character
+# Reproduced when: selection: the caret is at index 3 but 4-7
+file /home/ltest1/a.txt "one\ntwo"
+open /home/ltest1/a.txt
+drag 1 3 0 3
+check selection

@@ -1,0 +1,9 @@
+# An anonymous function that comes after an object in the arguments: wrong name ("env"), or not found at all
+# Reproduced when: gave [] expected
+file /home/ltest1/a.js <<EOT
+execFile("hg", args, {cwd: dir, env: execFileOptions}, function (err, stdout, stderr) {
+	a();
+});
+EOT
+open /home/ltest1/a.js
+check js 'EDITOR.currentFile.parsed.functions.map(function(f) { return f.name + "(" + f.arguments + ")"; })' ["(err, stdout, stderr)"]

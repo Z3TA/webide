@@ -1,0 +1,14 @@
+# "Save as" saves the current file, not the file it was opened for: if another file is opened (eg. it took time to load) before pressing the
+# button, that file gets the new name, and the content ends up in the wrong place
+# Reproduced when: has "b"
+backend virtual
+file /home/ltest1/a.txt "a"
+file /home/ltest1/b.txt "b"
+open /home/ltest1/a.txt
+menu "Save as"
+fill inputPath "/home/ltest1/c.txt"
+eval 'EDITOR.openFile("/home/ltest1/b.txt", undefined, function opened() {}); 1'
+advance 500
+press "Save current file as"
+advance 1000
+expect disk /home/ltest1/c.txt "a"

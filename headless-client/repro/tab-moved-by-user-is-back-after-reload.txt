@@ -1,0 +1,11 @@
+# The order of the tabs after moving one (Ctrl+Shift+PageUp) is lost when reloading the editor
+# Reproduced when: gave ["a.txt","b.txt"] expected ["b.txt","a.txt"]
+file /home/ltest1/a.txt "1"
+file /home/ltest1/b.txt "2"
+open /home/ltest1/a.txt
+open /home/ltest1/b.txt
+key ctrl+shift+pageup
+eval 'window.tabs = function tabs() { return document.getElementById("tab_folder_list_ltest1").childNodes.map(function(li) { return li.attributes.id.replace(/.*\//, ""); }); }; 1'
+check js 'tabs()' ["b.txt","a.txt"]
+reload
+check js 'document.getElementById("tab_folder_list_ltest1").childNodes.map(function(li) { return li.attributes.id.replace(/.*\//, ""); })' ["b.txt","a.txt"]

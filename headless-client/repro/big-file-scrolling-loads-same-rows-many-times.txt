@@ -1,0 +1,13 @@
+# Scrolling in a big file with a slow connection: each step asks the server for the same rows again, until the first answer has arrived
+# Reproduced when: gave false expected true
+backend virtual
+generate /home/ltest1/big.txt 60000 "row %d with some text\n"
+open /home/ltest1/big.txt
+press "OK"
+eval 'window.requests = 0; var cmd = CLIENT.cmd; CLIENT.cmd = function(name) { if(name == "readLines") requests++; return cmd.apply(CLIENT, arguments); }; 1'
+net latency 300
+eval 'EDITOR.currentFile.scrollTo(0, 3350); 1'
+wheel 20
+advance 1000
+print 'requests'
+check js 'requests <= 2' true

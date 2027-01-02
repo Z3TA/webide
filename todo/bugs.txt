@@ -268,6 +268,7 @@ Many readline request for the same lines in a row, and lag and timeout ...
  127.0.0.1 => 543readLines{"path":"/file/path","start":2001,"end":6001,"lineBreak":"\n","max":4000} (server.js:2328:3))
  127.0.0.1 => 544readLines{"path":"/file/path","start":2001,"end":6001,"lineBreak":"\n","max":4000} (server.js:2328:3))
  127.0.0.1 => 545ping{"data":115} (server.js:2328:3))
+Repro: headless-client/repro/big-file-scrolling-loads-same-rows-many-times.txt
 
 
 ---
@@ -296,6 +297,7 @@ theme_color="#FA709A"
 logged_in_greeting="Hej! Kan vi hjälpa till med något?"
 logged_out_greeting="Hej! Kan vi hjälpa till med något?">
 </div>
+Repro: headless-client/repro/html-two-statements-on-one-line-in-script-indentation.txt
 
 
 ---
@@ -318,6 +320,7 @@ Error: Already done! doneStack=Error
     at ontimeout (timers.js:436:11)
     at tryOnTimeout (timers.js:300:5)
     at listOnTimeout (timers.js:263:5) 
+Repro: headless-client/repro/server-crash-when-find-in-files-reaches-max-matches.txt
     
 ---
 
@@ -332,6 +335,7 @@ FATAL ERROR: CALL_AND_RETRY_LAST Allocation failed - JavaScript heap out of memo
 weird artifact : <h3>Foo- <wbr> & bar</h3>
 
 there is a special white space character there
+Repro: headless-client/repro/invisible-characters-are-drawn-as-they-are.txt
 
 ---
 
@@ -426,6 +430,7 @@ Current file: new file
 
 following JSX should not deindent:
 return <div><h1>Test</h1><List data={testData} /></div>
+Repro: headless-client/repro/jsx-self-closing-tag-on-one-line-indentation.txt
 
 ---
 
@@ -434,6 +439,7 @@ JSX parsing/indentation:
 <TextInput name="livingArea">
 <span>Foo km<sup>2</sup>)</span>
 </TextInput>
+Repro: headless-client/repro/jsx-sup-tag-in-text-indentation.txt
 
 ---
 
@@ -446,6 +452,7 @@ return (
 {url && <img src={url}></img>}
 </div>
 );
+Repro: headless-client/repro/jsx-conditional-elements-indentation.txt
 
 ---
 
@@ -622,6 +629,7 @@ Last server msg: {
 "alias": "Chrome(90.120.7.171)"
 }
 }
+Repro: headless-client/repro/collaboration-line-break-changes-in-crlf-file.txt
 
 
 
@@ -630,6 +638,7 @@ Last server msg: {
 False positive indexOf warning:
 else if( ( nextChar == '"' && (selectedText.indexOf('"') == -1 ) ) {
 }
+Repro: headless-client/repro/indexof-compared-inside-extra-parentheses-warning.txt
 
 
 ---
@@ -668,6 +677,7 @@ EDITOR.setMode = function setMode(name) {
 		EDITOR.mode = name;
 		console.warn("Set EDITOR.mode=" + EDITOR.mode);
 	}
+Repro: headless-client/repro/indexof-compared-with-call-later-on-line-warning.txt
 
 
 ---
@@ -704,6 +714,7 @@ if( file.fileExtension=="" ||
 			console.log("js_parser: shouldParse? Not parsing " + file.path + " because else");
 			return false;
 		}
+Repro: headless-client/repro/indexof-compared-inside-extra-parentheses-warning.txt
 
 
 ---
@@ -763,6 +774,7 @@ Error: Already done! doneStack=Error
     at tryOnTimeout (timers.js:300:5)
     at listOnTimeout (timers.js:263:5)
     at Timer.processTimers (timers.js:223:10)
+Repro: headless-client/repro/server-crash-when-find-in-files-reaches-max-matches.txt
 
 
 -----------------------------------------------------------------------------------
@@ -798,6 +810,7 @@ Error: Already done! doneStack=Error
     at tryOnTimeout (timers.js:300:5)
     at listOnTimeout (timers.js:263:5)
     at Timer.processTimers (timers.js:223:10)
+Repro: headless-client/repro/server-crash-when-find-in-files-is-canceled.txt
 
 
 -----------------------------------------------------------------------------------
@@ -1185,6 +1198,7 @@ Last server msg: {
   "resp": 473,
   "id": "1955"
 } 
+Repro: headless-client/repro/collaboration-line-break-changes-in-crlf-file.txt
 
 
 -----------------------------------------------------------------------------------
@@ -1342,6 +1356,7 @@ example: top_right_menu_button couln't be found using .*menu.*
 Bug in start.js, when restarting, it wont start the server!
 
 Sometimes when opening a file (goto file) it keeps searching the hdd, even though you have opened the file.
+Repro: headless-client/repro/goto-file-never-finishes-with-unreadable-folder.txt
 
 Can't rename a folder on SFTP! (test uncommented in tests/server.js)
 
@@ -1384,6 +1399,7 @@ Indentation characters get screwed up.
 
 ---
 Function get the name bar while it should be an anonymous function:
+Repro: headless-client/repro/arrow-function-named-after-object-property-to-the-left.txt
 
 foo({bar: 1}).then(() => {
 	// This should be an anonymous function
@@ -1398,6 +1414,7 @@ When Ctro+O to open a file and pressing Enter doesn't work and clicking on the p
 Uncaught Error: path=null
 
 When scrolling up in a big file: Uncaught Error: y=-3 < 0
+Repro: headless-client/repro/big-file-scroll-above-first-row.txt
 
 Annoying that when you click inside the preview/WYSIWYG it scrolls down
 
@@ -1407,8 +1424,10 @@ goto file doesn't really abort ... it globs the search folder ...
 When goto file searching and typing, restart the search in the original folder.
 
 Regexp search using ^ should match start of line, not just start of file!
+Repro: headless-client/repro/find-regexp-line-start-only-matches-file-start.txt
 
 Endless loop when searching left using regexp.
+Repro: headless-client/repro/find-left-with-regexp-that-matches-nothing-loops.txt
 
 Got an error when cutting text in a text file, then pasting it at the end of the file (but not at EOF)
 (it sais something like xxx can not be over file length)
@@ -1478,6 +1497,7 @@ nginx doesn't seem to log anything in the users /log/ folder! (after log files h
 ---
 
 Some characters wont show up (not even as question marks) for example: abortFindFile<-typehere
+Repro: headless-client/repro/invisible-characters-are-drawn-as-they-are.txt
 
 ---
 goto_file goes into a abortFindFile loop
@@ -1534,8 +1554,10 @@ files opened in the editor was not reloaded when doing hg update !!!
 bug: js-parser: anonymous functions get wrong name if foo: to the left. 
 Example in server/mercurial.js where anonymous function in execFile callback 
 get the name "env" because of exec env option.
+Repro: headless-client/repro/function-argument-after-object-literal.txt
 
 Autocompleting JS in html files doesn't work! It shows the result but doesn't complete. And often it completes with a html end tag!
+Repro: headless-client/repro/autocomplete-after-parenthesis-in-script-tag-inserts-end-tag.txt
 
 Parser doesn't seem to find variables inside for(var a, b, c)
 
@@ -1608,6 +1630,7 @@ Double clicking on a single letter in a large file takes forever to highlight. O
 
 Replace all using the same string in replace causes a endless loop. Example:
 replace shortString( with UTIL.shortString(
+Repro: headless-client/repro/replace-all-with-parenthesis-in-search-text.txt
 
 Inserting [ characters is slow in large .js files and seem to screw up indentation!
 
@@ -1641,6 +1664,7 @@ function foo()
 Auto complete in .htm document inside <script> tag eaither gives a html tag or it doesn't spell out when hitting tab.
 
 Auto completing inside <script> tag adds a script tag ... witch creates an error
+Repro: headless-client/repro/autocomplete-after-parenthesis-in-script-tag-inserts-end-tag.txt
 
 Move dialogs when resizing!
 
@@ -1657,6 +1681,7 @@ Text is blurry in Windows when the function list is visible ...
 
 Somehow the same file was openec twice ...  It happends when files are opened with / as path delimiters in windows,
 so you have one file with "C:\folder\file.txt" and another "C:/folder/file.txt"
+Repro: headless-client/repro/same-file-opened-twice-with-different-paths.txt
 
 linux ftp file names with åäö get scramled
 
@@ -1689,6 +1714,7 @@ When scrolled to the right and switching tab will throw an error
 Making a multi line JS comment at the top fucked up indentation on ALL lines, flattening them in source code. 
 
 Unicode characters that are not visible. for example: 5206 or 8206 "left-to-right mark" will cause the grid to show wrong
+Repro: headless-client/repro/invisible-characters-are-drawn-as-they-are.txt
 
 
 Deleting lines that start with spaces, and then Ctrl+Z ...
@@ -1698,6 +1724,7 @@ Annoying "" when adding " around json ...
 {
 ""foo: "bar"
 }
+Repro: headless-client/repro/auto-quote-before-existing-word-inserts-two-quotes.txt
 
 var in for() not found (when auto completing)
 function arguments not found when auto completing
@@ -1717,6 +1744,7 @@ editor.connections[conn].close();
 }
 return true;
 }});
+Repro: headless-client/repro/named-function-in-object-gets-property-name.txt
 
 
 Can't save remote file after ftp timeout/disconnect -> reconnect 
@@ -1747,6 +1775,7 @@ Indentation: (create new file and cipy this in)
 ---
 
 Saved as, then more files loaded and I saved as on another file, not the file I wanted to save as!
+Repro: headless-client/repro/save-as-saves-the-file-that-was-opened-meanwhile.txt
 
 
 Selecting using keyboard from bottom up, does not select all characters. And text is crazy when copy pasting
@@ -1754,12 +1783,14 @@ Selecting using keyboard from bottom up, does not select all characters. And tex
 <td>Row1</td>
 <td>Still row 222!!!</td>
 </tr>
+Repro: headless-client/repro/select-upwards-from-line-end-misses-line-break.txt
 
 
 Pushing WYSIWYG didnt work (needed to select a page first)
 
 
 Auto complete function arguments inside <script> inserts </script>
+Repro: headless-client/repro/autocomplete-after-parenthesis-in-script-tag-inserts-end-tag.txt
 
 
 When saving as or reloading a file, all white space are hidden! ... 
@@ -1831,6 +1862,7 @@ Indentation error:
 ['lang-css',      /^style\s*=\s*([^\"\'>\s]+)/i]
 ]),
 ['in.tag']);
+Repro: headless-client/repro/regexp-literal-with-quotes-indentation.txt
 
 
 When double clicking on a word, then pasting something to replace it, a space on the right is deleted!
@@ -1851,6 +1883,7 @@ FTP opened folder from both ftp:// and ftp:/// then I had two different versions
 Can't use the remote connection after we got an error. For example access denied after attempting to save a file. (need to re-connect)
 
 When selecting text then pressing left or right arrow, the caret should jump over the selected text (that will be unselected)
+Repro: headless-client/repro/arrow-key-with-selection-moves-past-the-selection.txt
 
 Unable to make a tilde character ~ (and other special characters) in Linux. 
 
@@ -1901,6 +1934,7 @@ h.innerHTML = window.screen.availHeight;
 
 Selecting a chunk of text from buttom up scrambles the text ... Adds the same text but backwards ...
 Cutting text seems to parse the file/text many times!!?
+Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 var message = 'To: "Johan Zetterberg" <zeta@zetafiles.org>\n' +
 'Subject: JZedit ' + source + ' (line ' + lineno + ' col ' + colno + ')\n' +
@@ -1929,6 +1963,7 @@ When removing the name from a lamda function it's still in the function-list but
 
 Error when editing a function:
 function keyPressed(e)m{ inserting the m between ) and {
+Repro: headless-client/repro/function-name-with-character-after-arguments.txt
 
 Bracket /curly matching match against string or regexp!
 
@@ -1970,6 +2005,7 @@ Function list selects the first function and the other were in child-function
 Escape key doesnt hide search in files.
 
 Selecting text using keyboard arrows from bttom up scrables the selection.
+Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 Auto completion, or copying in, and parseOnlyFunction optimizer: x characters entered while asuming only one.
 
@@ -1978,6 +2014,7 @@ Ctrl + P to open files can lag, so "todo" first blink with results for "todo", t
 Gets into a constant loop when replacing \\n with \n
 
 When selecting text using keyboard up/down arrows the text gets scrambled
+Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 When selecting this using keyboard, then copy/past it gets scrabled:
 <%
@@ -1988,6 +2025,7 @@ Indention bug:
 // Update the function
 var firstFunction = js.functions[firstValueInObjectList(js.functions)];
 f.variables = firstFunction].variables;
+Repro: headless-client/repro/unbalanced-square-bracket-indentation.txt
 
 
 When selecting and cutting large text:
@@ -2038,9 +2076,11 @@ End doesn't go to EOF/EOL
 Indent breaks in string concatenation!
 foo = "bar" +
 baz;
+Repro: headless-client/repro/string-concatenation-over-lines-indentation.txt
 
 
 bug: tab plugin: Files get placed in the same "folder" if their parent dir is the same as another parent dir even though the rest of the path is different.
+Repro: headless-client/repro/tabs-of-folders-with-same-name-are-mixed.txt
 
 Lots of errors (absolute paths when dragging the folder to nw.exe):
 Uncaught Error: ENOENT: no such file or directory, open 'C:\Users\Z\dev-repositories\js-editor\runtime\nwjs-v0.12.3-win-x64\version.inc'
@@ -2072,6 +2112,7 @@ Got a bug after opening a file with the exact same content and path as a file al
 When creating the first JS function in a file. And copying in the function name, will result in a a very thin function-list.
 
 When last file gets closed, the toolbar still show it's path
+Repro: headless-client/repro/close-last-file-title-still-shows-path.txt
 
 When auto completing JSON objects, ex: editor.settings.style.textColor, editor.settings.style. part gets removed.
 
@@ -2106,6 +2147,7 @@ Auto-completion in class-like object replace the text: ex: file.lineBreak; file.
 
 After: editor.tests.push({text: "All keyBindings should return true or false",fun: function testKeyBindings(callback) {
 // Next { will indent two times
+Repro: headless-client/repro/object-and-function-on-same-line-indentation.txt
 
 Didn't get file input focus when opening a file... 
 
@@ -2133,6 +2175,7 @@ Maybe have to fix auto complete ...
 Clicking 4 times to select with {} match doesn't work, stops at first }.
 
 Moving a tab doesn't "stay" after reload.
+Repro: headless-client/repro/tab-moved-by-user-is-back-after-reload.txt
 
 Source indentation in html documents might be "off" if you remove or add div's.
 
@@ -2143,6 +2186,7 @@ README.txt is opened with folder in tabs: JZEdit/README.txt
 Goto file doesn't work if you type too fast!
 
 JS parser seems to have problems finding variable type with single quoted strings.
+Repro: headless-client/repro/single-quoted-string-variable-value.txt
 
 Can't open Big files from FTP/SFTP because of the stream.
 
@@ -2274,6 +2318,7 @@ Highlighted function in the function list, it sometimes to not highlight even th
 When using Ctrl+P to open/search for files, example functionlist, it doesn't update on some characters and the screen look weird.
 
 After failing gotofile once, it seems to fail all the time after (aborting, too much latency) possible fixed when the ftp queue was implemented.
+Repro: headless-client/repro/goto-file-never-finishes-with-unreadable-folder.txt
 
 Error when writing /" inside an function Ex:
 if(dir.indexOf(/"
@@ -2282,6 +2327,7 @@ if(dir.indexOf(/"
 When copying in code into a function, colors, quotes, comments will be off (by line)?
 
 When selecting text to copy, using the mouse, sometimes the last character drops out
+Repro: headless-client/repro/mouse-selection-to-below-line-misses-line-break.txt
 
 ---
 
@@ -2290,6 +2336,7 @@ Cut/paste turned the text backwards!
 ---
 
 Sometimes it doesn't work to select text, or the selection is buggy.
+Repro: headless-client/repro/select-upwards-then-downwards-leaves-parts-selected.txt
 
 ---
 

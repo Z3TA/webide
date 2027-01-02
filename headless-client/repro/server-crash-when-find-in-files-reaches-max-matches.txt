@@ -1,0 +1,13 @@
+# "Find in files" has found the max number of matches: the files that are still being searched call doneMaybe, which throws
+# Reproduced when: We should not be calling doneMaybe() if done!
+backend virtual
+generate /home/ltest1/fast/one.js 600 "var foo%d;\n"
+file /home/ltest1/slow/two.js "var bar;"
+file /home/ltest1/a.js ""
+open /home/ltest1/a.js
+disk delay /home/ltest1/slow/two.js 1500
+key ctrl+shift+f
+fill inputFindInFiles "var"
+eval 'document.getElementById("subfolderOption").checked = true; 1'
+press "Search in files"
+advance 8000

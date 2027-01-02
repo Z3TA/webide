@@ -1,0 +1,9 @@
+# An anonymous arrow function gets the name of a property in an object to the left of it
+# Reproduced when: gave "bar" expected ""
+file /home/ltest1/a.js <<EOT
+foo({bar: 1}).then(() => {
+	// This should be an anonymous function
+});
+EOT
+open /home/ltest1/a.js
+check js 'EDITOR.currentFile.parsed.functions[0].name' ""

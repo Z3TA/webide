@@ -1,0 +1,11 @@
+# The value of a variable with a single quoted string is just the quote character (with double quotes it's the whole string)
+# Reproduced when: gave "'" expected
+file /home/ltest1/a.js <<EOT
+function f() {
+	var a = 'str';
+	var b = "str";
+}
+EOT
+open /home/ltest1/a.js
+check js 'EDITOR.currentFile.parsed.functions[0].variables.b.value' "\"str\""
+check js 'EDITOR.currentFile.parsed.functions[0].variables.a.value' "'str'"

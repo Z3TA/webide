@@ -1,0 +1,9 @@
+# Searching for a file when one of the folders can't be read: findFiles in server_api.js never answers, so the editor keeps searching until it gives up after some time
+# Reproduced when: expected "finished"
+backend virtual
+file /home/ltest1/abc.txt "x"
+file /home/ltest1/sub/secret/file.txt "x"
+disk error /home/ltest1/sub/secret/ EACCES
+eval 'window.answer = "waiting"; EDITOR.findFiles({folder: "/home/ltest1/", name: "abc", found: function found() {}, finish: function finished(err) { window.answer = err ? err.message : "finished"; }}); 1'
+advance 60000
+check js 'answer' "finished"

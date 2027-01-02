@@ -1,0 +1,9 @@
+# "{fun: function closeOpenConnections() {" is called "fun" in the function list, so it's not possible to find closeOpenConnections
+# Reproduced when: gave "fun" expected
+file /home/ltest1/a.js <<EOT
+editor.eventListeners.exit.push({fun: function closeOpenConnections() {
+	return true;
+}});
+EOT
+open /home/ltest1/a.js
+check js 'EDITOR.currentFile.parsed.functions[0].name' "closeOpenConnections"

@@ -1,0 +1,25 @@
+# Quotes inside the character class of a regular expression are taken for strings, and the lines below are indented more and more
+# Reproduced when: display: row 3
+file /home/ltest1/a.js <<EOT
+foo([
+	[PR_PUNCTUATION,  /^[=<>\/]+/],
+	['lang-js',       /^on\w+\s*=\s*\"([^\"]+)\"/i],
+	['lang-js',       /^on\w+\s*=\s*\'([^\']+)\'/i],
+	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i],
+	['lang-css',      /^style\s*=\s*([^\"\'>\s]+)/i]
+]),
+['in.tag'];
+x;
+EOT
+open /home/ltest1/a.js
+expect display <<EOT
+foo([
+	[PR_PUNCTUATION,  /^[=<>\/]+/],
+	['lang-js',       /^on\w+\s*=\s*\"([^\"]+)\"/i],
+	['lang-js',       /^on\w+\s*=\s*\'([^\']+)\'/i],
+	['lang-js',       /^on\w+\s*=\s*([^\"\'>\s]+)/i],
+	['lang-css',      /^style\s*=\s*([^\"\'>\s]+)/i]
+]),
+['in.tag'];
+x;
+EOT

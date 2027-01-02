@@ -1,0 +1,15 @@
+# JSX with a self closing tag at the end of a line that is balanced removes one level of indentation
+# Reproduced when: display: row 1
+file /home/ltest1/a.jsx <<EOT
+function a() {
+	return <div><h1>Test</h1><List data={testData} /></div>
+}
+var b;
+EOT
+open /home/ltest1/a.jsx
+expect display <<EOT
+function a() {
+	return <div><h1>Test</h1><List data={testData} /></div>
+}
+var b;
+EOT

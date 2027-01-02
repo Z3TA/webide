@@ -1,0 +1,7 @@
+# The window title (and toolbar) shows the path of a file after it has been closed, when no other file is open
+# Reproduced when: gave "/home/ltest1/a.txt" expected
+file /home/ltest1/a.txt "short"
+open /home/ltest1/a.txt
+key alt+q
+check js 'Object.keys(EDITOR.files).length' 0
+check js 'document.title.indexOf("a.txt") == -1 ? "no path" : document.title' "no path"

@@ -1,0 +1,7 @@
+# The same file can be open several times if it's opened with different paths to it, and changes in one of them are not in the other
+# Reproduced when: gave ["/home/ltest1/a.txt","/home/ltest1//a.txt"] expected
+backend virtual
+file /home/ltest1/a.txt "a"
+open /home/ltest1/a.txt
+open /home/ltest1//a.txt
+check js 'Object.keys(EDITOR.files)' ["/home/ltest1/a.txt"]

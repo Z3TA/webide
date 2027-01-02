@@ -1,0 +1,13 @@
+# A line that continues an expression from the line above is not indented
+# Reproduced when: display: row 1
+file /home/ltest1/a.js <<EOT
+foo = "bar" +
+	baz;
+var x;
+EOT
+open /home/ltest1/a.js
+expect display <<EOT
+foo = "bar" +
+	baz;
+var x;
+EOT

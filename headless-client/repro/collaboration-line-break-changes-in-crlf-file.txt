@@ -1,0 +1,14 @@
+# Two users add and remove line breaks at the same time in a file with CRLF line breaks: one of the changes ends up between CR and LF, and throws an error
+# Reproduced when: Last index can not be between line-break characters CRLF
+clients ada bob
+file /home/ltest1/a.htm "<p>\r\n\r\n\r\n</p>\r\n\r\nabc\r\n\r\ndef\r\n"
+open /home/ltest1/a.htm
+dismiss
+net manual
+ada click 5 0
+ada key backspace
+ada key backspace
+bob click 2 0
+bob key enter
+bob key backspace 2
+net flush

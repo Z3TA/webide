@@ -1,0 +1,27 @@
+# Each {condition && <element>} row indents the rows below it one more level
+# Reproduced when: display: row 4
+file /home/ltest1/a.jsx <<EOT
+function a() {
+	return (
+	<div className="App">
+		{error && <p>{error}</p>}
+		{file && <p>{progress}% uploaded</p>}
+		{url && <img src={url}></img>}
+	</div>
+	);
+}
+var b;
+EOT
+open /home/ltest1/a.jsx
+expect display <<EOT
+function a() {
+	return (
+	<div className="App">
+		{error && <p>{error}</p>}
+		{file && <p>{progress}% uploaded</p>}
+		{url && <img src={url}></img>}
+	</div>
+	);
+}
+var b;
+EOT

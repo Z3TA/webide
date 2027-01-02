@@ -1,0 +1,7 @@
+# Scrolling up with the keyboard (Alt+Up) at the top of a big file throws an error
+# Reproduced when: y=-5 < 0
+backend virtual
+generate /home/ltest1/big.txt 60000 "row %d with some text\n"
+open /home/ltest1/big.txt
+press "OK"
+key alt+up

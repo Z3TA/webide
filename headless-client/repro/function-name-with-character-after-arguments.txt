@@ -1,0 +1,7 @@
+# While typing between ) and { the function gets the name "(e)m"
+# Reproduced when: gave "(e)m" expected "keyPressed"
+file /home/ltest1/a.js "function keyPressed(e) {\n\ta;\n}\n"
+open /home/ltest1/a.js
+click 0 22
+type "m"
+check js 'EDITOR.currentFile.parsed.functions[0].name' "keyPressed"

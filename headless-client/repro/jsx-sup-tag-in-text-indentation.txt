@@ -1,0 +1,23 @@
+# The closing TextInput tag and everything below it gets one level of indentation too much
+# Reproduced when: display: row 4
+file /home/ltest1/a.jsx <<EOT
+function a() {
+	return (
+	<TextInput name="livingArea">
+		<span>Foo km<sup>2</sup>)</span>
+	</TextInput>
+	);
+}
+var b;
+EOT
+open /home/ltest1/a.jsx
+expect display <<EOT
+function a() {
+	return (
+	<TextInput name="livingArea">
+		<span>Foo km<sup>2</sup>)</span>
+	</TextInput>
+	);
+}
+var b;
+EOT
