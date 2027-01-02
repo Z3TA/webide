@@ -56,6 +56,7 @@
 	var bindTest = false;
 	var ignoreFileSave = "";
 	var winMenuUndo, winMenuRedo, winMenuInvite, winMenuRecord, winMenuTutorials, winMenuSetAlias;
+	var aliasPrompt; // The dialog that asks for an alias
 	
 	var recordTimeline, recordButton, playButton, isRecording = false, record = [], playbackFPS = 25;
 	var playbackInterval, isPlaying = false, recordInfo, lastRecordItem = -1;
@@ -222,6 +223,13 @@
 			var question = "Give this device an alias in order to identify it if you login from several devices";
 		}
 
+		if(aliasPrompt && aliasPrompt.div && aliasPrompt.isOpen()) {
+			// Already asking (another client joined before the user answered). Asking again would make the user write the alias twice
+			aliasPrompt.message = question.replace(/\n/g, "<br>");
+			aliasPrompt.div.getElementsByClassName("message")[0].innerHTML = aliasPrompt.message;
+			return;
+		}
+
 		var currentAlias = UTIL.getCookie("deviceAlias");
 
 		var options = {
@@ -235,7 +243,7 @@
 			options.placeholder = "Safari on Johans Macbook";
 		}
 
-		promptBox(question, options, function(answer) {
+		aliasPrompt = promptBox(question, options, function(answer) {
 			if(!answer) return;
 
 			UTIL.setCookie("deviceAlias", answer, 999);
@@ -3503,6 +3511,47 @@ isPlaying = true;
 			timers.push(timer);
 		}
 	}
+	
+	EDITOR.addTest(false, function testOnlyOneAliasPromptWhenSeveralClientsJoin(callback) {
+		
+		function openPrompts() {
+			return EDITOR.openDialogs.filter(function isPrompt(dialog) {
+				return dialog.input;
+			});
+		}
+		
+		var promptsBefore = openPrompts().length;
+		
+		// We only ask when this device does not have an alias yet
+		var savedAlias = UTIL.getCookie("deviceAlias");
+		UTIL.setCookie("deviceAlias", "", -1);
+		
+		setAlias("testFirefox joined your session.");
+		var aliasPrompt = openPrompts()[promptsBefore];
+		aliasPrompt.input.value = "Half written na";
+		
+		setAlias("testChromium joined your session.");
+		
+		var prompts = openPrompts();
+		var messageText = aliasPrompt.message;
+		var answer = aliasPrompt.input.value;
+		
+		EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
+		
+		// Should be able to ask again once the prompt has been closed
+		setAlias("testFirefox joined your session.");
+		var promptsAfterClose = openPrompts().length;
+		EDITOR.closeAllDialogs("COLLABORATION_NOTICE", true);
+		
+		if(savedAlias) UTIL.setCookie("deviceAlias", savedAlias, 999);
+		
+		if(prompts.length != promptsBefore + 1) throw new Error("Asked for an alias " + (prompts.length - promptsBefore) + " times!");
+		if(answer != "Half written na") throw new Error("Lost what the user had written: " + answer);
+		if(messageText.indexOf("testChromium") == -1) throw new Error("Not told about the last client that joined: " + messageText);
+		if(promptsAfterClose != promptsBefore + 1) throw new Error("Did not ask for an alias after the first prompt was closed!");
+		
+		callback(true);
+	});
 	
 	EDITOR.addTest(false, function testChangeByOtherUserKeepsSelection(callback) {
 		EDITOR.openFile("testChangeByOtherUserKeepsSelection.txt", "hello world\nsecond", function (err, file) {
